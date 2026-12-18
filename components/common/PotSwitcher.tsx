@@ -124,10 +124,10 @@ export function PotSwitcher() {
                                             }`}>
                                                 {pot.emoji}
                                             </div>
-                                            <div className="flex-1 text-left">
-                                                <p className="font-bold text-sm text-foreground">{pot.name}</p>
+                                            <div className="flex-1 min-w-0 text-left">
+                                                <p className="font-bold text-sm text-foreground truncate">{pot.name}</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {formatCurrency(pot.balance, pot.currency)} · {memberCount} members
+                                                    <span className="whitespace-nowrap">{formatCurrency(pot.balance, pot.currency)}</span> · {memberCount} members
                                                 </p>
                                             </div>
                                             {isActive && (

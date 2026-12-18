@@ -16,6 +16,7 @@ import { generateId } from "@/lib/utils/ulid";
 import { toast } from "sonner";
 import { parseLocalDate } from "@/lib/utils";
 import { formatCurrency } from "@/lib/utils/format";
+import { FitText } from "@/components/common/FitText";
 
 export default function TransactionsPage() {
     const { transactions, isLoading, refetch } = useTransactions({ limit: 200 });
@@ -111,29 +112,35 @@ export default function TransactionsPage() {
             {/* Summary Stats Bar */}
             <div className="bg-card border-y border-border">
                 <div className="flex divide-x divide-border">
-                    <div className="flex-1 py-3 px-4 flex flex-col items-center justify-center">
+                    <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center">
                         <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">
                             Spent
                         </span>
-                        <span className="text-sm font-bold text-destructive">
-                            -{formatCurrency(monthStats.spent, account?.currency || "GBP")}
-                        </span>
+                        <FitText
+                            text={`-${formatCurrency(monthStats.spent, account?.currency || "GBP")}`}
+                            maxPx={14}
+                            className="text-center font-bold text-destructive"
+                        />
                     </div>
-                    <div className="flex-1 py-3 px-4 flex flex-col items-center justify-center bg-muted/30">
+                    <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center bg-muted/30">
                         <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">
                             Funded
                         </span>
-                        <span className="text-sm font-bold text-primary">
-                            +{formatCurrency(monthStats.funded, account?.currency || "GBP")}
-                        </span>
+                        <FitText
+                            text={`+${formatCurrency(monthStats.funded, account?.currency || "GBP")}`}
+                            maxPx={14}
+                            className="text-center font-bold text-primary"
+                        />
                     </div>
-                    <div className="flex-1 py-3 px-4 flex flex-col items-center justify-center">
+                    <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center">
                         <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">
                             Balance
                         </span>
-                        <span className="text-sm font-bold text-foreground">
-                            {formatCurrency(monthStats.balance, account?.currency || "GBP")}
-                        </span>
+                        <FitText
+                            text={`${formatCurrency(monthStats.balance, account?.currency || "GBP")}`}
+                            maxPx={14}
+                            className="text-center font-bold text-foreground"
+                        />
                     </div>
                 </div>
             </div>

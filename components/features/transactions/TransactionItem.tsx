@@ -80,7 +80,7 @@ export function TransactionItem({ transaction, category, member, currency = "GBP
             {/* Amount and Status */}
             <div className="flex flex-col items-end gap-1 shrink-0">
                 <div className={cn(
-                    "font-semibold text-sm",
+                    "font-semibold text-sm whitespace-nowrap",
                     isExpense ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400"
                 )}>
                     {isExpense ? "-" : "+"}

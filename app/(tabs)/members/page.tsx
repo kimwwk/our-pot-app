@@ -10,6 +10,7 @@ import { Loader2, Plus, ArrowUpRight, AlertCircle, Mail, MoreHorizontal } from "
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { formatCurrency } from "@/lib/utils/format";
+import { FitText } from "@/components/common/FitText";
 import { useRouter } from "next/navigation";
 
 export default function MembersPage() {
@@ -61,9 +62,11 @@ export default function MembersPage() {
                             Contributed
                         </span>
                     </div>
-                    <p className="text-xl font-semibold">
-                        {formatCurrency(totals.totalContributed, account?.currency || "GBP")}
-                    </p>
+                    <FitText
+                        text={formatCurrency(totals.totalContributed, account?.currency || "GBP")}
+                        maxPx={20}
+                        className="font-semibold"
+                    />
                 </div>
                 <div className={`rounded-xl p-4 ${totals.totalOwed > 0 ? "bg-amber-50 dark:bg-amber-950 border border-amber-100 dark:border-amber-900" : "bg-muted border border-border"}`}>
                     <div className="flex items-center gap-2 mb-2">
@@ -72,9 +75,11 @@ export default function MembersPage() {
                             To Reimburse
                         </span>
                     </div>
-                    <p className="text-xl font-semibold">
-                        {formatCurrency(totals.totalOwed, account?.currency || "GBP")}
-                    </p>
+                    <FitText
+                        text={formatCurrency(totals.totalOwed, account?.currency || "GBP")}
+                        maxPx={20}
+                        className="font-semibold"
+                    />
                 </div>
             </div>
 
@@ -136,12 +141,12 @@ function MemberRow({ member, onClick }: { member: Member; onClick: () => void })
                     </div>
                 )}
                 {!isLoading && (
-                    <div className="flex items-center gap-2 mt-1.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5">
                         <span className="text-[10px] text-muted-foreground">
-                            Contributed <span className="text-foreground font-medium">{formatCurrency(contributed, account?.currency || "GBP")}</span>
+                            Contributed <span className="text-foreground font-medium whitespace-nowrap">{formatCurrency(contributed, account?.currency || "GBP")}</span>
                         </span>
                         {owedByKitty > 0 && (
-                            <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/50 px-1.5 py-0.5 rounded-md">
+                            <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-900/50 px-1.5 py-0.5 rounded-md whitespace-nowrap">
                                 Owed {formatCurrency(owedByKitty, account?.currency || "GBP")}
                             </span>
                         )}

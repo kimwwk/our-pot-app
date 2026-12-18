@@ -1,5 +1,38 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Large amounts shrink to fit their box instead of wrapping
+
+**Context**: A pot kept in yen reaches tens of millions. The home balance was a
+fixed 60px line that ran off a 360px screen past about 1,500,000, and other
+totals (Spending Insight, the transactions month bar, member cards, the amount
+input) wrapped, overlapped or left their cards.
+
+**Decision**: Amounts always show in full, on one line:
+- Where an amount has a box of its own (the balance, the amount input, stat
+  tiles, the month bar), `components/common/FitText.tsx` shrinks it to fit.
+  Pure CSS: the box is a size container and the font size is
+  `min(max, width / (characters x 0.7))` (`lib/utils/fit-text.ts`), 0.7 being
+  the widest digit's width in Plus Jakarta Sans as a share of the font size.
+- Where an amount shares a row with a label (lists, member cards, the AI
+  review), the amount keeps its width (`shrink-0 whitespace-nowrap`) and the
+  label truncates, except in the AI review, where it wraps: people must be
+  able to read what they approve.
+- The amount input groups thousands (98,765,432.00) and takes at most 10 whole
+  digits.
+`e2e/web/large-amounts.spec.ts` opens every screen with money on it at 360px
+and 412px with yen and euro pots in the tens of millions, and fails if a long
+number wraps, leaves the screen, or leaves any box around it.
+
+**Alternatives**: Abbreviating (¥98.8M) loses the exact figure people check
+against their bank; it may still suit tight summaries later. Measuring the text
+in JavaScript and scaling it fits more tightly but re-renders on every resize
+and font load; the CSS estimate is at most about 20% smaller than needed.
+
+**Consequences**: Very large two-decimal amounts get small in the narrowest
+places (about 9px for -€100,000,000.00 in the month bar at 360px). New screens
+that show money should use FitText or the shrink-0 pattern; the e2e test only
+covers the screens it visits.
+
 ## [2026-12-18] End-to-end tests drive the web build with Playwright
 
 **Context**: The core flows (adding an expense, approving or rejecting an AI

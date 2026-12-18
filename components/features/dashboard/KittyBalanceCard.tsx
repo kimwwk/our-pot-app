@@ -6,6 +6,7 @@ import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
 import { cn } from "@/lib/utils";
+import { FitText } from "@/components/common/FitText";
 
 interface KittyBalanceCardProps {
     className?: string;
@@ -58,10 +59,16 @@ export function KittyBalanceCard({ className }: KittyBalanceCardProps) {
             {/* Glow effect */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-primary/5 blur-[80px] rounded-full pointer-events-none" />
 
-            {/* Balance */}
-            <h1 className="relative z-10 text-[60px] font-extrabold tracking-tight text-foreground leading-none">
-                {mainPart}
-                {decimalPart && <span className="text-3xl text-muted-foreground font-bold">.{decimalPart}</span>}
+            {/* Balance: one line, shrinking from 60px to fit large amounts */}
+            <h1 className="relative z-10 w-full">
+                <FitText
+                    text={formattedBalance}
+                    maxPx={60}
+                    className="text-center font-extrabold tracking-tight text-foreground leading-none"
+                >
+                    {mainPart}
+                    {decimalPart && <span className="text-[0.5em] text-muted-foreground font-bold">.{decimalPart}</span>}
+                </FitText>
             </h1>
 
             {/* Label */}

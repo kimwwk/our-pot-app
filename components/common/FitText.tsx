@@ -1,0 +1,35 @@
+import type { ReactNode } from "react"
+import { cn } from "@/lib/utils"
+import { fitFontSize } from "@/lib/utils/fit-text"
+
+interface FitTextProps {
+    /** The text as shown, used to work out the size. */
+    text: string
+    /** Font size when the text fits, in px. */
+    maxPx: number
+    className?: string
+    /** Rich content to show instead of `text` (e.g. smaller decimals); size it in em. */
+    children?: ReactNode
+}
+
+/**
+ * One line of text that shrinks to fit the width of its box instead of
+ * wrapping or overflowing it. Pure CSS: the outer span is a size container and
+ * the font size never exceeds what `text` needs to fit it.
+ *
+ * It takes the full width of its parent, so its parent needs a width that does
+ * not come from its content (a block, a grid cell, a `flex-1 min-w-0` item, or
+ * `w-full` in a centred flex column).
+ */
+export function FitText({ text, maxPx, className, children }: FitTextProps) {
+    return (
+        <span className="@container block w-full min-w-0">
+            <span
+                className={cn("block whitespace-nowrap", className)}
+                style={{ fontSize: fitFontSize(text, maxPx) }}
+            >
+                {children ?? text}
+            </span>
+        </span>
+    )
+}
