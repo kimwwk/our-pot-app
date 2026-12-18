@@ -1,5 +1,47 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Currencies use their own decimals and symbol; amounts stay stored in hundredths
+
+**Context**: Pots could only be kept in GBP, USD, EUR, CAD or AUD, every
+amount showed 2 decimals, and the amount input knew symbols only for £ $ €.
+The owner keeps their pot in yen (stock-take F-5, F-18).
+
+**Decision**:
+- 19 currencies (`lib/constants/pot.ts`): the 5 before plus NZD, JPY, CNY,
+  HKD, TWD, KRW, SGD, INR, CHF, SEK, NOK, DKK, MXN, BRL.
+- Storage does not change: every amount is an integer number of hundredths of
+  the main unit, whatever the currency (¥1,500 is 150000). No migration;
+  existing pots keep their currency and every stored number.
+- Display and input use the currency's own decimals and symbol from Intl
+  (`lib/utils/format.ts`): en-GB number style, `narrowSymbol` (¥, $, €, ₩, kr),
+  decimals from Intl capped at 2 (JPY and KRW have none). Typed amounts are
+  rounded to the currency's decimals when stored (`toStoredAmount`,
+  `parseCurrency`); yen gets no decimal point key.
+- A pot's name, icon and currency can be changed in Settings → Name &
+  Currency. Changing the currency relabels the pot: amounts keep their
+  numbers ($1,500 becomes ¥1,500), nothing is converted. This is how a pot
+  that already holds yen amounts under another currency becomes a yen pot.
+- Contribution shortcuts are round sums per currency (¥10,000 / ¥30,000 /
+  ¥50,000 / ¥100,000 rather than ¥50).
+
+**Alternatives**:
+- Storing yen in whole units (minor units per currency) would need a data
+  migration of every amount and of the AI's conversion, for no gain: hundredths
+  hold any currency with at most 2 decimals, and JavaScript integers hold far
+  more than any household amount.
+- `currencyDisplay: 'symbol'` shows US$, CA$, JP¥; one pot has one currency,
+  so the shorter local symbol reads better, and the picker shows the code.
+- Converting amounts when the currency changes would need exchange rates and
+  would not be what the owner wants (their numbers are already yen).
+
+**Consequences**:
+- USD, CAD, AUD and other dollar pots now show "$" instead of "US$", "CA$",
+  "A$"; pots in different dollar currencies look alike in the pot switcher.
+- A yen amount stored with a fraction (typed under a 2-decimal currency
+  before switching) shows rounded (¥1,234.56 shows ¥1,235) and is stored
+  rounded the next time it is edited.
+- Currencies with 3 decimals (e.g. KWD) would show 2; none is offered.
+
 ## [2026-12-18] Large amounts shrink to fit their box instead of wrapping
 
 **Context**: A pot kept in yen reaches tens of millions. The home balance was a

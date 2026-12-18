@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils"
 import { Account } from "@/lib/data/types"
 import { POT_EMOJIS, CURRENCIES } from "@/lib/constants/pot"
+import { currencySymbol } from "@/lib/utils/format"
 
 interface PotSheetProps {
     isOpen: boolean
@@ -51,6 +52,7 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
 
     const canSubmit = name.trim().length > 0 && !isSubmitting
     const selectedCurrency = CURRENCIES.find(c => c.code === currency)
+    const currencyChanged = !!pot && pot.currency !== currency
 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
@@ -110,26 +112,34 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
                         <label className="text-[10px] text-muted-foreground/50 uppercase tracking-wider font-medium block mb-3">
                             Currency
                         </label>
-                        <div className="grid grid-cols-5 gap-2">
+                        <div className="grid grid-cols-4 gap-2">
                             {CURRENCIES.map((c) => (
                                 <button
                                     key={c.code}
                                     type="button"
                                     onClick={() => setCurrency(c.code)}
+                                    aria-label={c.name}
+                                    aria-pressed={currency === c.code}
                                     className={cn(
-                                        "py-2.5 px-3 rounded-xl text-sm font-medium transition-all",
+                                        "py-2 px-1 rounded-xl flex flex-col items-center leading-tight transition-all",
                                         currency === c.code
                                             ? "bg-primary text-primary-foreground ring-2 ring-primary/20"
                                             : "bg-muted/50 text-muted-foreground hover:bg-muted active:scale-95"
                                     )}
                                 >
-                                    {c.symbol}
+                                    <span className="text-sm font-semibold">{currencySymbol(c.code)}</span>
+                                    <span className="text-[10px] font-medium">{c.code}</span>
                                 </button>
                             ))}
                         </div>
                         <p className="text-xs text-muted-foreground/60 mt-2 text-center">
-                            {selectedCurrency?.name}
+                            {selectedCurrency?.name ?? currency}
                         </p>
+                        {currencyChanged && (
+                            <p className="text-xs text-warning mt-1 text-center">
+                                Amounts keep their numbers: {currencySymbol(pot.currency)}1,500 becomes {currencySymbol(currency)}1,500. Nothing is converted.
+                            </p>
+                        )}
                     </div>
                 </FormCard>
             </div>
@@ -141,7 +151,7 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
                 submitLabel={isEditMode ? "Save Changes" : "Create Pot"}
                 canSubmit={canSubmit}
                 isSubmitting={isSubmitting}
-                submittingLabel="Creating..."
+                submittingLabel={isEditMode ? "Saving..." : "Creating..."}
             />
         </AnimatedSheet>
     )

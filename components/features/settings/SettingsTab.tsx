@@ -11,9 +11,12 @@ import { BackupSheet } from "@/components/sheets/BackupSheet"
 import { RestoreSheet } from "@/components/sheets/RestoreSheet"
 import { ManageCategoriesSheet } from "@/components/sheets/ManageCategoriesSheet"
 import { ManageMembersSheet } from "@/components/sheets/ManageMembersSheet"
+import { PotSheet } from "@/components/sheets/PotSheet"
 import { useCategories } from "@/lib/data/hooks/useCategories"
 import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
+import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
+import { AccountRepository } from "@/lib/data/repositories/AccountRepository"
 // NOTE: getDebugLogs is only used by the debug button, which is disabled for release (v2.1.0).
 import { clearDebugLogs } from "@/lib/utils/debug-logger"
 import { toast } from "sonner"
@@ -21,11 +24,14 @@ import { cn } from "@/lib/utils"
 
 export function SettingsTab() {
   const { theme, setTheme } = useTheme()
-  const { account } = useAccount()
+  const { account, reloadAccount } = useAccount()
+  const { db } = useSQLite()
   const { categories, refetch: refetchCats } = useCategories()
   const { members, refetch: refetchMembers } = useMembers()
   const [showCategoryManager, setShowCategoryManager] = useState(false)
   const [showMemberManager, setShowMemberManager] = useState(false)
+  const [showPotEditor, setShowPotEditor] = useState(false)
+  const [isSavingPot, setIsSavingPot] = useState(false)
   const [showBackupSheet, setShowBackupSheet] = useState(false)
   const [showRestoreSheet, setShowRestoreSheet] = useState(false)
   const [showDebugLogs, setShowDebugLogs] = useState(false)
@@ -72,10 +78,34 @@ export function SettingsTab() {
   //   setShowDebugLogs(true)
   // }
 
+  // Renaming a pot or changing its currency keeps every amount as stored:
+  // the numbers stay the same, only the symbol and decimals shown change.
+  const handleSavePot = async (changes: { name: string; emoji: string; currency: string }) => {
+    if (!db || !account) return
+    setIsSavingPot(true)
+    try {
+      await new AccountRepository(db).update(account.id, changes)
+      await reloadAccount()
+      setShowPotEditor(false)
+      toast.success("Pot updated")
+    } catch (error) {
+      console.error("Failed to update pot:", error)
+      toast.error("Failed to update pot")
+    } finally {
+      setIsSavingPot(false)
+    }
+  }
+
   const settingGroups = [
     {
       title: "Pot Settings",
       items: [
+        {
+          icon: "savings",
+          label: "Name & Currency",
+          description: account ? `${account.name} · ${account.currency}` : "",
+          onClick: () => setShowPotEditor(true),
+        },
         {
           icon: "group",
           label: "Manage Members",
@@ -248,6 +278,15 @@ export function SettingsTab() {
           </button>
         </motion.div>
       </div>
+
+      {/* Pot name, icon and currency */}
+      <PotSheet
+        isOpen={showPotEditor}
+        onClose={() => setShowPotEditor(false)}
+        onSubmit={handleSavePot}
+        pot={account}
+        isSubmitting={isSavingPot}
+      />
 
       {/* Category Manager Sheet */}
       <ManageCategoriesSheet
