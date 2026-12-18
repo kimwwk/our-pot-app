@@ -1,0 +1,188 @@
+# Cuts a beta from develop and sends it to the Play internal testing track.
+# Run by hand only. See docs/RELEASING.md.
+name: Release Beta (Play internal testing)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the vX.Y.Z-beta.N tag
+
+concurrency:
+  group: release-beta
+  cancel-in-progress: false
+
+env:
+  BACKEND_URL: https://our-pot-api-beta.kivov-digital.workers.dev
+  PACKAGE_NAME: com.ourpot.app
+
+jobs:
+  beta:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Require develop
+        if: github.ref != 'refs/heads/develop'
+        run: |
+          echo "::error::Betas are cut from develop only. Run this workflow with 'Use workflow from: develop'."
+          exit 1
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # all tags, to number the beta
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Pick beta number
+        id: beta
+        run: |
+          base=$(node -p "require('./package.json').version")
+          latest=$(git tag -l 'v*' | sed -nE '/^v[0-9]+\.[0-9]+\.[0-9]+$/p' | sort -V | tail -1)
+          if [ -n "$latest" ]; then
+            newest=$(printf '%s\n' "$latest" "v$base" | sort -V | tail -1)
+            if [ "$latest" = "v$base" ] || [ "$newest" != "v$base" ]; then
+              echo "::error::package.json is $base but $latest is already in production. Bump the version on develop before cutting a beta."
+              exit 1
+            fi
+          fi
+          last=$(git tag -l "v$base-beta.*" | sed -nE 's/^v.*-beta\.([0-9]+)$/\1/p' | sort -n | tail -1)
+          number=$(( ${last:-0} + 1 ))
+          if [ "$number" -gt 98 ]; then
+            echo "::error::$base already has 98 betas, the most the versionCode scheme allows. Bump the version."
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "tag=v$base-beta.$number" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Next.js app
+        run: npm run build
+        env:
+          NEXT_PUBLIC_BACKEND_URL: ${{ env.BACKEND_URL }}
+
+      - name: Sync Capacitor
+        run: npx cap sync
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: Decode keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+
+      - name: Build Android AAB
+        working-directory: android
+        run: ./gradlew bundleRelease
+        env:
+          OURPOT_BETA_NUMBER: ${{ steps.beta.outputs.number }}
+          KEYSTORE_FILE: release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Read built version
+        id: version
+        working-directory: android
+        run: |
+          out=$(./gradlew -q :app:printVersion)
+          echo "$out"
+          echo "$out" | grep -E '^version(Name|Code)=' >> "$GITHUB_OUTPUT"
+        env:
+          OURPOT_BETA_NUMBER: ${{ steps.beta.outputs.number }}
+
+      - name: Check version matches the beta tag
+        env:
+          TAG: ${{ steps.beta.outputs.tag }}
+          NAME: ${{ steps.version.outputs.versionName }}
+        run: |
+          if [ "v$NAME" != "$TAG" ]; then
+            echo "::error::Built versionName $NAME does not match tag $TAG."
+            exit 1
+          fi
+
+      - name: Rename AAB
+        run: |
+          mv android/app/build/outputs/bundle/release/app-release.aab \
+             android/app/build/outputs/bundle/release/our-pot-${{ steps.version.outputs.versionName }}.aab
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: our-pot-${{ steps.version.outputs.versionName }}
+          path: |
+            android/app/build/outputs/bundle/release/our-pot-${{ steps.version.outputs.versionName }}.aab
+            android/app/build/outputs/mapping/release/mapping.txt
+
+      # The tag marks the exact commit of this beta. Production releases are
+      # rebuilt from it, and the next beta number is counted from these tags.
+      - name: Tag the beta
+        env:
+          TAG: ${{ steps.beta.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Check for Play credentials
+        id: play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Play upload skipped::PLAY_SERVICE_ACCOUNT_JSON is not set, so this beta was NOT uploaded to Google Play. The AAB is kept as a workflow artifact."
+          fi
+
+      - name: Upload to Play internal testing
+        if: steps.play.outputs.configured == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.PACKAGE_NAME }}
+          releaseFiles: android/app/build/outputs/bundle/release/our-pot-${{ steps.version.outputs.versionName }}.aab
+          mappingFile: android/app/build/outputs/mapping/release/mapping.txt
+          tracks: internal
+          status: completed
+          releaseName: ${{ steps.version.outputs.versionName }} (${{ steps.version.outputs.versionCode }})
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.beta.outputs.tag }}
+          NAME: ${{ steps.version.outputs.versionName }}
+          CODE: ${{ steps.version.outputs.versionCode }}
+          UPLOADED: ${{ steps.play.outputs.configured }}
+        run: |
+          if [ "$UPLOADED" = "true" ]; then
+            play="Uploaded to the internal testing track."
+          else
+            play="**SKIPPED**: PLAY_SERVICE_ACCOUNT_JSON is not set. Download the AAB artifact to upload it by hand."
+          fi
+          {
+            echo "## Beta $NAME"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| versionName | \`$NAME\` |"
+            echo "| versionCode | \`$CODE\` |"
+            echo "| Commit | \`$GITHUB_SHA\` |"
+            echo "| Tag | \`$TAG\` |"
+            echo "| API | $BACKEND_URL |"
+            echo "| Google Play | $play |"
+            echo ""
+            echo "To release this exact build to production after the owner approves it, run **Release Production** with \`beta_tag: $TAG\`."
+          } >> "$GITHUB_STEP_SUMMARY"
