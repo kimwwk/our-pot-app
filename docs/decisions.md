@@ -1,5 +1,39 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] The AI is told the pot's currency and the phone's date
+
+**Context**: The AI drafted every amount as a 2-decimal number ("42.50") and
+did not know what day it was, so in a yen pot it could propose 1500.50, and it
+could not resolve "yesterday" itself.
+
+**Decision**:
+- Every chat request carries `potContext: { currency, today }` in its body:
+  the open pot's currency code and the phone's local date (YYYY-MM-DD). It is
+  set on the chat transport (`lib/ai/pot-context.ts`, `AgentTab.tsx`), so the
+  automatic resends after tool outputs carry it too.
+- The API (our-pot-api, `src/lib/ai/pot-context.ts`) validates both fields and
+  adds a `<pot>` section to the system prompt in its own words: the currency,
+  that yen has no decimals, today's date and weekday. A missing or malformed
+  field is left out, so old apps and the new API (and the reverse) still work.
+- The app checks AI amounts against the pot's currency: a yen amount with
+  decimals (or any amount with more than 2) is returned to the AI as a tool
+  error ("JPY amounts must be whole numbers") for it to correct, never stored.
+
+**Alternatives**:
+- Sending the context only with the first message (`sendMessage` options):
+  the AI SDK drops it on the automatic resends after tool outputs, which make
+  up most of the AI's steps.
+- Rounding AI amounts silently: the AI would never learn, and the user would
+  approve an amount that differs from the one the AI described.
+- Sending the date from the API's clock: a UTC Worker gets the day wrong for
+  hours in most time zones; the phone knows the user's day.
+
+**Consequences**:
+- The currency code and the date reach OpenAI in the system prompt. Neither
+  is financial data, and the API does not log them.
+- The tool executors take an optional currency (GBP when absent), so callers
+  that don't pass one keep the 2-decimal rule.
+
 ## [2026-12-18] Currencies use their own decimals and symbol; amounts stay stored in hundredths
 
 **Context**: Pots could only be kept in GBP, USD, EUR, CAD or AUD, every

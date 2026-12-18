@@ -359,6 +359,8 @@ export async function handleToolCall(
   context: {
     db: SQLiteDBConnection;
     accountId: string;
+    /** The pot's currency; AI amounts may not have more decimals than it uses. Defaults to GBP. */
+    currency?: string;
     changeSetActions: {
       addChangeRequest: (key: string, request: NewChangeRequest) => void;
       removeChangeRequest: (key: string) => void;
@@ -383,13 +385,15 @@ export async function handleToolCall(
         result = await executors.executeCreateTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as Parameters<typeof executors.executeCreateTransactionChangeRequest>[2]
+          args as Parameters<typeof executors.executeCreateTransactionChangeRequest>[2],
+          context.currency
         );
       } else if (entity === 'transaction' && operation === 'update') {
         result = await executors.executeUpdateTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as Parameters<typeof executors.executeUpdateTransactionChangeRequest>[2]
+          args as Parameters<typeof executors.executeUpdateTransactionChangeRequest>[2],
+          context.currency
         );
       } else if (entity === 'transaction' && operation === 'delete') {
         result = await executors.executeDeleteTransactionChangeRequest(

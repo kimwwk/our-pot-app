@@ -12,7 +12,7 @@ import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
 import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { TransactionRepository, type TransactionFilters } from "@/lib/data/repositories/TransactionRepository";
-import { validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
+import { validateAndConvertAmount, validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
 import type { ChangeRequest } from "../types";
 import { getTodayDateString } from "@/lib/utils";
 
@@ -133,7 +133,8 @@ export async function executeCreateTransactionChangeRequest(
     categoryId: string;
     memberId?: string;
     date?: string;
-  }
+  },
+  currency?: string
 ): Promise<ExecutorResult> {
   // BUSINESS LOGIC: Validate
   const validation = validateTransactionProposal({
@@ -144,7 +145,7 @@ export async function executeCreateTransactionChangeRequest(
     categoryId: params.categoryId,
     memberId: params.memberId,
     date: params.date,
-  });
+  }, currency);
   if (!validation.valid) {
     return { success: false, errors: validation.errors };
   }
@@ -195,14 +196,15 @@ export async function executeUpdateTransactionChangeRequest(
     categoryId?: string;
     memberId?: string;
     date?: string;
-  }
+  },
+  currency?: string
 ): Promise<ExecutorResult> {
   // BUSINESS LOGIC: Build enriched tool input (only changed fields in database format)
   const enrichedToolInput: Record<string, unknown> = {
     transactionId: params.transactionId, // For extractEntityId to find
   };
 
-  if (params.amount !== undefined) enrichedToolInput.amount = Math.round(params.amount * 100); // Convert to cents
+  if (params.amount !== undefined) enrichedToolInput.amount = validateAndConvertAmount(params.amount, currency); // Convert to cents
   if (params.merchant !== undefined) enrichedToolInput.merchant = params.merchant;
   if (params.description !== undefined) enrichedToolInput.description = params.description;
   if (params.categoryId !== undefined) enrichedToolInput.category_id = params.categoryId;
