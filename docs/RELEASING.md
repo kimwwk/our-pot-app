@@ -11,17 +11,37 @@ flowchart LR
     B -->|owner tests on phone| OK{owner approves?}
     OK -->|no: fix on develop| D
     OK -->|yes| P["Release Production<br/>beta_tag = vX.Y.Z-beta.N<br/>production API<br/>Play production"]
+    P -->|PR from vX.Y.Z| M[main]
 ```
 
 | Workflow | Trigger | API | Version | Goes to |
 |---|---|---|---|---|
 | Release Beta (Play internal testing) | by hand, from `develop` | `our-pot-api-beta.kivov-digital.workers.dev` | `X.Y.Z-beta.N` | Play internal testing |
-| Release Production (Play production track) | by hand, with a beta tag | `our-pot-api.kivov-digital.workers.dev` | `X.Y.Z` | Play production + GitHub release |
-| Build Android AAB (Test) | by hand | production | `X.Y.Z` | workflow artifact only |
+| Release Production (Play production track) | by hand, from `develop`, with a beta tag, after the owner approves the run | `our-pot-api.kivov-digital.workers.dev` | `X.Y.Z` | Play production + GitHub release |
+| Build Android AAB (Test) | by hand | production | `X.Y.Z` | workflow artifact only, **never upload it to Play** |
 | Build Android APK (Dev) | by hand | production | `X.Y.Z`, app id `com.ourpot.app.dev` | workflow artifact only |
 
 Nothing runs on a push, tag, schedule or another workflow, and nothing moves a
-build from one track to another by itself.
+build from one track to another by itself. The Test AAB carries the production
+versionCode of its version: uploading it to Play would use up the code the real
+production release needs.
+
+## Branches, tags and keys
+
+- **`develop`** is the default branch. Betas and production builds are made from
+  it, and both workflows refuse to run from any other branch.
+- **`main`** is production. It is brought up to each production release
+  afterwards (see step 7 below), and Vercel deploys the production web app from it.
+- **Tags**: `vX.Y.Z-beta.N` are made only by Release Beta and `vX.Y.Z` only by
+  Release Production. A tag ruleset stops `v*` tags from being moved or deleted;
+  they are the record of what was tested and what shipped. `v*` tags do not start
+  any build.
+- **Play keys** are GitHub *environment* secrets, never repository secrets:
+  `PLAY_BETA_SERVICE_ACCOUNT_JSON` in the `play-beta` environment (can only release
+  to testing tracks) and `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` in the
+  `play-production` environment (can release to production). Both environments
+  only accept runs from `develop`, and `play-production` needs the owner's
+  approval for every run.
 
 ## Version scheme
 
@@ -56,60 +76,90 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
      Use workflow from **develop**, or
    - `gh workflow run release-beta.yml --ref develop -R kimwwk/our-pot-app`
 3. The workflow picks the next beta number from the existing `vX.Y.Z-beta.*` tags,
-   builds a signed AAB (`com.ourpot.app`, same upload key, beta API), keeps it as a
-   workflow artifact, tags the commit `vX.Y.Z-beta.N`, and uploads it to internal
-   testing. The run summary shows the version, versionCode, commit and tag.
-4. If `PLAY_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the run
-   shows a "Play upload skipped" warning). Download the AAB artifact and upload it
-   in Play Console → Test and release → Testing → Internal testing → Create new
+   runs the tests, builds a signed AAB (`com.ourpot.app`, same upload key, beta
+   API), keeps it as a workflow artifact, tags the commit `vX.Y.Z-beta.N`, and
+   uploads it to internal testing. The run summary shows the version, versionCode,
+   commit and tag.
+4. If `PLAY_BETA_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the
+   run shows a "Play upload skipped" warning). Download the AAB artifact and upload
+   it in Play Console → Test and release → Testing → Internal testing → Create new
    release.
 5. Internal testing has no review; the phone gets the update from the Play Store,
    usually within minutes.
 
 ## Release to production (only after the owner's go)
 
-1. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`.
+1. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`. It must be
+   the newest beta of its version.
 2. Run it:
    - GitHub → Actions → **Release Production (Play production track)** → Run
-     workflow → `beta_tag` = `v2.1.2-beta.3`, or
+     workflow → Use workflow from **develop** → `beta_tag` = `v2.1.2-beta.3`, or
    - `gh workflow run release-production.yml --ref develop -f beta_tag=v2.1.2-beta.3 -R kimwwk/our-pot-app`
-3. It checks out the tag, refuses if `vX.Y.Z` already exists or `package.json`
-   does not match, and rebuilds that commit with the production API. Only the API
-   address and the version (`2.1.2`, `2010299`) differ from the tested beta.
-4. It uploads to the production track with status `completed` (Google reviews it,
-   then it rolls out to everyone), then tags the commit `vX.Y.Z` and creates the
-   GitHub release with the AAB attached.
-5. If `PLAY_SERVICE_ACCOUNT_JSON` is not set, the upload is skipped with a warning;
-   upload the AAB from the GitHub release in Play Console → Production → Create new
-   release.
-6. Bring `main` up to the released commit (`main` is production).
+3. First, before the owner is asked anything, the run stops (nothing built,
+   tagged or released) if:
+   - it was not started from `develop`, or `beta_tag` is not a beta tag;
+   - `vX.Y.Z` already exists, or a newer `vX.Y.Z` is already in production;
+   - the beta's commit is not on `develop`, or a newer beta of the same version
+     exists (a phone on that newer beta would get older code over its data);
+   - `package.json` at the tag is not `X.Y.Z`, or no successful Release Beta run
+     exists for that commit.
+4. Then the run waits for the owner: on its page, **Review deployments** →
+   `play-production` → **Approve and deploy**.
+5. After approval it stops again, before building, if
+   `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` is not set or a newer beta was cut while
+   it waited. Otherwise it rebuilds the beta's commit with the production API.
+   Only the API address and the version (`2.1.2`, `2010299`) differ from the tested
+   beta.
+6. It uploads to the production track, then tags the commit `vX.Y.Z` and creates
+   the GitHub release with the AAB attached. If the upload fails, nothing is
+   tagged and the run can be repeated.
+7. The owner or the coordinator (never a worker) then syncs `main`: create a branch
+   at `vX.Y.Z` and open a PR from it into `main`. The first such PR also removes the
+   old tag-triggered `build-android.yml` from `main`. Vercel then redeploys the
+   production web app from `main`.
 
-`v*` tags no longer trigger any build. `vX.Y.Z` tags are created by Release
-Production; `vX.Y.Z-beta.N` tags by Release Beta. Do not delete them: they are the
-record of what was tested and what shipped.
+### Rollout
 
-## One-time setup in Play Console (owner)
+The upload uses status `completed`: once Google's review passes, the update goes to
+all users at once. If the owner wants more control, either:
+- turn on **Managed publishing** (Play Console → Publishing overview), so reviewed
+  changes wait until someone clicks Publish; or
+- switch to a staged rollout in a PR: on the "Upload to Play production" step set
+  `status: inProgress` and `userFraction: 0.2` (20%), then raise, complete or halt
+  the rollout in Play Console → Production.
 
-### 1. Service account for uploads
+## One-time setup (owner)
 
-1. In Google Cloud Console, in a project you own (the `ourpot` Firebase project is
-   fine), enable the **Google Play Android Developer API** (APIs & Services →
-   Library).
-2. IAM & Admin → Service accounts → **Create service account** (e.g.
-   `play-publisher`). Grant it **no** Cloud roles. Open it → Keys → Add key →
-   **JSON**; a key file downloads.
-3. Play Console → **Users and permissions** → **Invite new users** → enter the
-   service account's email (`...@....iam.gserviceaccount.com`).
-   - Account permissions: none.
-   - App permissions → Add app → **Our Pot** only, with just:
-     - **Release apps to testing tracks** (betas)
-     - **Release to production, exclude devices, and use Play App Signing**
-       (Release Production; leave this off until you want CI to publish to
-       production)
-   - Invite user. Google notes permission changes can take a while to apply.
-4. GitHub → `kimwwk/our-pot-app` → Settings → Secrets and variables → Actions →
-   New repository secret **`PLAY_SERVICE_ACCOUNT_JSON`** = the whole contents of
-   the JSON key file. Then delete the downloaded file.
+### 1. Beta upload key (do this now)
+
+1. **Turn on the Play API.** Open Google Cloud Console
+   (https://console.cloud.google.com), pick a project you own (the `ourpot`
+   Firebase project is fine), go to **APIs & Services → Library**, search for
+   **Google Play Android Developer API** and click **Enable**.
+2. **Create the service account.** **IAM & Admin → Service accounts → Create
+   service account**. Name it `play-beta-uploader`, click **Create and continue**,
+   skip the optional role and user steps (it gets **no** Cloud roles), click
+   **Done**.
+3. **Download its key.** Open `play-beta-uploader` → **Keys** tab → **Add key →
+   Create new key → JSON → Create**. A `.json` file downloads. Copy the account's
+   email address (it ends in `.iam.gserviceaccount.com`).
+4. **Give it beta-only access in Play.** Open Play Console
+   (https://play.google.com/console) → **Users and permissions → Invite new
+   users** → paste the email.
+   - **Account permissions**: leave everything off.
+   - **App permissions → Add app → Our Pot → Apply**, then turn on only **Release
+     apps to testing tracks** → **Apply**.
+   - Click **Invite user**.
+5. **Store the key in the beta environment on GitHub.** On
+   github.com/kimwwk/our-pot-app → **Settings → Environments → play-beta →
+   Environment secrets → Add environment secret**. Name:
+   `PLAY_BETA_SERVICE_ACCOUNT_JSON`. Value: the whole contents of the JSON file.
+   Click **Add secret**. Do not add it as a repository secret: any branch could
+   read that.
+6. **Delete the downloaded JSON file** from your computer.
+
+Play can take a few hours to apply new permissions. Until then the upload fails
+with "The caller does not have permission"; cut the beta again later.
 
 ### 2. Internal testers and the opt-in link
 
@@ -120,6 +170,33 @@ record of what was tested and what shipped.
 3. On the phone, signed in with that account, open the link and **accept** the
    invitation. The link works once the first beta is on the internal track. From
    then on the Play Store updates the installed app to the newest beta.
+
+### 3. Production upload key (later, before the first production release)
+
+Repeat steps 2-6 of section 1 with these differences:
+- name the service account `play-production-uploader`;
+- in Play's App permissions for Our Pot, turn on only **Release to production,
+  exclude devices, and use Play App Signing**;
+- store the key as `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` in the
+  **play-production** environment.
+
+Until this key exists, Release Production stops before building, and nothing is
+tagged or released.
+
+## First runs on Play
+
+- **"The caller does not have permission"**: Play has not applied the service
+  account's permissions yet (this can take hours), or the account lacks the
+  permission for that track. Check section 1 or 3, wait, and run again.
+- **"Changes cannot be sent for review automatically"**: Play Console has other
+  changes waiting or rejected (for example a store listing edit). Send or discard
+  them in Play Console → Publishing overview, then run again. Alternatively, a PR
+  can set `changesNotSentForReview: true` on the upload step; the owner then sends
+  the changes for review in Play Console.
+- **The internal track is outranked**: after a production release, the internal
+  track's beta has a lower versionCode than production. Play Console may show a
+  warning about it; that is expected, and testers get the production build until
+  the next beta.
 
 ## Things to know
 
@@ -133,6 +210,3 @@ record of what was tested and what shipped.
   higher versionCode arrives (the production build of that version, or later).
 - **Analytics**: betas report to the same Firebase app (`com.ourpot.app`); filter
   by app version.
-- **Dispatching needs `main`**: GitHub only runs `workflow_dispatch` for workflow
-  files that exist on the default branch (`main`). The run itself uses the
-  workflow file from the branch you pick.
