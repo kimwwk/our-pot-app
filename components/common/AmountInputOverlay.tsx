@@ -3,6 +3,9 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { Delete } from "lucide-react"
 
+/** Up to 9,999,999,999: more than any household amount, in any currency. */
+const MAX_WHOLE_DIGITS = 10
+
 interface AmountInputOverlayProps {
     isOpen: boolean
     onClose: () => void
@@ -25,9 +28,11 @@ export function AmountInputOverlay({
                 onAmountChange(amount === "" ? "0." : amount + ".")
             }
         } else {
+            const [whole, decimals] = amount.split(".")
             // Limit decimal places to 2
-            const parts = amount.split(".")
-            if (parts[1] && parts[1].length >= 2) return
+            if (decimals !== undefined && decimals.length >= 2) return
+            // Limit whole digits, so the amount stays readable on one line
+            if (decimals === undefined && whole.length >= MAX_WHOLE_DIGITS) return
             onAmountChange(amount + key)
         }
     }

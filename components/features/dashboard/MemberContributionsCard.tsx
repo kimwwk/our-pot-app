@@ -65,30 +65,30 @@ export function MemberContributionsCard() {
                             {member.name.charAt(0).toUpperCase()}
                         </div>
 
-                        {/* Info */}
+                        {/* Info: the name gives way so the amount always shows in full */}
                         <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between mb-1">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-sm font-bold text-foreground truncate">
-                                        {member.name}
-                                    </span>
-                                    <span className="text-[10px] font-bold text-warning bg-warning/10 px-1.5 py-0.5 rounded uppercase">
-                                        Low
-                                    </span>
-                                </div>
+                            <div className="flex items-center gap-2 mb-1">
+                                <span className="text-sm font-bold text-foreground truncate">
+                                    {member.name}
+                                </span>
+                                <span className="shrink-0 text-[10px] font-bold text-warning bg-warning/10 px-1.5 py-0.5 rounded uppercase">
+                                    Low
+                                </span>
+                            </div>
+                            <div className="flex items-baseline gap-2">
                                 <span className={cn(
-                                    "text-sm font-bold",
+                                    "shrink-0 whitespace-nowrap text-sm font-bold",
                                     member.balance < 0 ? "text-destructive" : "text-warning"
                                 )}>
                                     {member.balance < 0 ? "-" : ""}{formatCurrency(Math.abs(member.balance), currency)}
                                 </span>
+                                <span className="text-xs text-muted-foreground truncate">
+                                    {member.pendingReimbursement > 0
+                                        ? `${member.pendingDescription || `Owes ${formatCurrency(member.pendingReimbursement, currency)}`}`
+                                        : "Needs to top up"
+                                    }
+                                </span>
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                {member.pendingReimbursement > 0
-                                    ? `${member.pendingDescription || `Owes ${formatCurrency(member.pendingReimbursement, currency)}`}`
-                                    : "Needs to top up"
-                                }
-                            </p>
                         </div>
 
                         {/* Action button */}
@@ -123,11 +123,11 @@ export function MemberContributionsCard() {
 
                                 {/* Name and Progress */}
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between mb-1">
+                                    <div className="flex items-center justify-between gap-2 mb-1">
                                         <span className="text-sm font-semibold text-foreground truncate">
                                             {member.name}
                                         </span>
-                                        <span className="text-sm font-bold text-primary">
+                                        <span className="shrink-0 whitespace-nowrap text-sm font-bold text-primary">
                                             {formatCurrency(member.totalContributed, currency)}
                                         </span>
                                     </div>
@@ -141,7 +141,7 @@ export function MemberContributionsCard() {
                                             />
                                         </div>
                                         {member.pendingReimbursement > 0 && (
-                                            <span className="text-[10px] text-warning font-medium shrink-0">
+                                            <span className="text-[10px] text-warning font-medium shrink-0 whitespace-nowrap">
                                                 Owes {formatCurrency(member.pendingReimbursement, currency)}
                                             </span>
                                         )}

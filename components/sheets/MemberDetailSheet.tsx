@@ -5,6 +5,7 @@ import { Member, Transaction } from "@/lib/data/types"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { formatCurrency } from "@/lib/utils/format"
+import { FitText } from "@/components/common/FitText"
 import { useMemberStats } from "@/lib/data/hooks/useMemberStats"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
@@ -129,9 +130,11 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                             <p className="text-xs text-muted-foreground font-medium mb-1">
                                 Contributed
                             </p>
-                            <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                                {formatCurrency(contributed, currency)}
-                            </p>
+                            <FitText
+                                text={formatCurrency(contributed, currency)}
+                                maxPx={24}
+                                className="font-bold text-green-600 dark:text-green-400"
+                            />
                         </div>
 
                         {/* To Reimburse */}
@@ -144,9 +147,11 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                             <p className="text-xs text-muted-foreground font-medium mb-1">
                                 To Reimburse
                             </p>
-                            <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">
-                                {formatCurrency(owedByKitty, currency)}
-                            </p>
+                            <FitText
+                                text={formatCurrency(owedByKitty, currency)}
+                                maxPx={24}
+                                className="font-bold text-amber-600 dark:text-amber-400"
+                            />
                         </div>
                     </div>
                 )}

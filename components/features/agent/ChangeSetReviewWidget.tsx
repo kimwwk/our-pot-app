@@ -188,14 +188,14 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                       initial={{ opacity: 0, x: -8 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: index * 0.05 }}
-                      className="bg-muted/30 rounded-xl p-3 flex items-center justify-between border border-border"
+                      className="bg-muted/30 rounded-xl p-3 flex items-center justify-between gap-3 border border-border"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0">
                           <span className="material-symbols-outlined text-sm">{getCategoryIcon(change.categoryName)}</span>
                         </div>
-                        <div>
-                          <div className="font-semibold text-sm text-foreground">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-sm text-foreground break-words">
                             {change.proposedData?.description || change.proposedData?.merchant || "Transaction"}
                           </div>
                           <div className="text-[10px] text-muted-foreground">
@@ -203,7 +203,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                           </div>
                         </div>
                       </div>
-                      <div className="text-primary font-bold text-sm">
+                      <div className="shrink-0 whitespace-nowrap text-primary font-bold text-sm">
                         {formatCurrency(change.proposedData?.amount || 0, account?.currency || "GBP")}
                       </div>
                     </motion.div>
