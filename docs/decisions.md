@@ -1,5 +1,32 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Data-safety tests run the app's data code on a real SQLite engine
+
+**Context**: The owner runs betas on their phone with real data, and a release
+cannot be pulled back from a phone. The app had three unit test files, all with
+mocked databases, so a migration, balance trigger or restore bug could ship
+unnoticed.
+
+**Decision**: Jest tests in `lib/data/__tests__/` run repositories, migrations,
+the ChangeSet context and the backup importer against sql.js (already a
+dependency; the same SQLite build the web app uses), wrapped to behave like the
+Capacitor SQLite plugin where the app relies on it. Upgrades are tested from a
+frozen copy of the v2.1.1 schema plus real-looking data, record for record, on
+both the Android (`executeSet`) and web (`execute`) migration paths. The AI is
+replaced by scripted tool calls. CI (`.github/workflows/ci.yml`) runs lint,
+these tests and a production build on every pull request into develop and main.
+
+**Alternatives**: Mocked database calls (what existed) cannot catch SQL,
+trigger or migration bugs. better-sqlite3 would add a native dependency.
+Generating the v2.1.1 fixture from git at test time would need full history in
+CI and would silently change if the tag moved.
+
+**Consequences**:
+- Each release that adds a migration should add a frozen fixture for that
+  version (see `lib/data/__tests__/README.md`).
+- The plugin's own JSON export/import is not covered by these tests; the
+  end-to-end tests cover the full backup round trip.
+
 ## [2026-12-18] Beta channel on Play internal testing, production rebuilt from the approved beta
 
 **Context**: The owner's phone runs the Play build with real data, and a build on

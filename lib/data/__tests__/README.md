@@ -1,0 +1,41 @@
+# Data-safety tests
+
+These tests guard the owner's data. They run the app's own data code
+(repositories, migrations, the ChangeSet context, the backup importer)
+against a real SQLite database, not mocks. Run them with `npx jest lib/data/__tests__`.
+CI runs them on every pull request (`.github/workflows/ci.yml`).
+
+| File | What it proves |
+| --- | --- |
+| [upgrade-from-v2.1.1.test.ts](./upgrade-from-v2.1.1.test.ts) | A database left by the live v2.1.1 app keeps every record of every table, unchanged, after the current migrations run, on both the Android and the web migration paths. Balances still match transactions, a restart changes nothing, and the upgraded schema equals a fresh install's (catches edits to migrations that already shipped). Android and web build the same schema (catches statements the Android SQL splitter drops). |
+| [ledger.test.ts](./ledger.test.ts) | An expense entered by hand is stored field for field and lowers the pot balance by its amount. The balance stays equal to the transactions through deposits, edits, soft deletes, reimbursements, several pots and a long mix of changes. |
+| [ai-proposal-approval.test.ts](./ai-proposal-approval.test.ts) | With the AI replaced by scripted tool calls: nothing reaches the ledger while a proposal is built or reviewed; approving applies exactly the proposal; discarding leaves the ledger unchanged and keeps the proposal; asking for changes keeps the first proposal and applies only the revised one; a proposal is applied at most once; a proposal that fails part-way changes nothing. |
+| [backup-restore.test.ts](./backup-restore.test.ts) | Empty, random, truncated, unrelated and incomplete files, and a raw `.db` file, are refused before the current database is closed or changed. A good backup is checked before anything is replaced, and balances are recalculated after the import. |
+
+## How the database is made real
+
+[helpers/node-sqlite.ts](./helpers/node-sqlite.ts) wraps sql.js (the SQLite
+build the web app uses through jeep-sqlite) in the shape of the plugin's
+`SQLiteDBConnection`. It copies the plugin behaviour the app depends on:
+foreign keys on after open, `undefined` bound as NULL, `run`/`execute`/`executeSet`
+in a transaction that rolls back on error, and one statement per `executeSet`
+entry with anything after the first `;` ignored (as on Android).
+
+The plugin's own JSON export/import is not reimplemented here. The full backup
+round trip through the real plugin belongs to the end-to-end tests.
+
+## The v2.1.1 fixture
+
+`fixtures/v2.1.1/` holds the migration SQL exactly as shipped in tag `v2.1.1`
+and real-looking data written the way v2.1.1 writes it. Never edit these files:
+they stand for data already on phones.
+
+When a release that adds a migration ships, add `fixtures/<version>/` the same
+way (copy the migrations from that tag, add data that uses the new columns)
+and run the upgrade test from it too.
+
+## Known gap
+
+`backup-restore.test.ts` has one `test.failing`: a backup whose tables lack
+columns the app needs is accepted, because the importer only checks table
+names. When the importer is fixed, that test will fail; change it to `test`.

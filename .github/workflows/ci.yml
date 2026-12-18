@@ -1,0 +1,49 @@
+name: CI
+
+# Lint, data-safety tests and a production build on every pull request.
+# The Android emulator checks live in their own workflow files.
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Runs even if lint failed, so one push shows every problem.
+      - name: Unit and data-safety tests
+        if: ${{ !cancelled() }}
+        run: npx jest --ci
+
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: npm run build
+        env:
+          NEXT_PUBLIC_BACKEND_URL: https://our-pot-api.kivov-digital.workers.dev
