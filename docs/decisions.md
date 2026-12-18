@@ -1,5 +1,31 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] End-to-end tests drive the web build with Playwright
+
+**Context**: The core flows (adding an expense, approving or rejecting an AI
+proposal, backup and restore) cross the UI, the AI chat transport and the
+database. Unit tests cannot show that the buttons the owner presses do the
+right thing.
+
+**Decision**: Playwright tests in `e2e/web/` run the static export in Chromium,
+where the same UI and data code runs on jeep-sqlite. The AI API is mocked at
+the network level: each test answers `/api/chat` with a scripted AI SDK stream
+of tool calls, so the real transport, tool handling and review widget run.
+The tests read the database through the app's own SQLite element.
+`.github/workflows/e2e-web.yml` runs them on every pull request into develop
+and main. Shared screen actions live in `e2e/ui.ts` so the Android emulator
+tests can use them too.
+
+**Alternatives**: Calling the real AI API would cost money and give different
+answers each run. Cypress or a component-level harness would not reach the
+Android WebView, which Playwright can drive with the same code.
+
+**Consequences**:
+- Every PR builds the web app twice (once for the production URL in CI, once
+  pointing the AI calls at the test server).
+- A test that is expected to fail (`test.fail()`) marks a known gap; it turns
+  red when the gap is fixed so the marker gets removed.
+
 ## [2026-12-18] Data-safety tests run the app's data code on a real SQLite engine
 
 **Context**: The owner runs betas on their phone with real data, and a release
