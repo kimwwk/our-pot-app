@@ -7,6 +7,7 @@
  */
 import fs from 'fs';
 import { _android, expect, type AndroidDevice, type Page } from '@playwright/test';
+import { balanceHeading } from '../ui';
 
 /** CI builds use the dev application id (see build-debug-apk.sh). */
 export const APP_ID = process.env.APP_ID ?? 'com.ourpot.app.dev';
@@ -34,13 +35,16 @@ export async function uninstall(device: AndroidDevice) {
     await device.shell(`pm uninstall ${APP_ID}`);
 }
 
-/** Start the app and wait until its database is open and migrated. */
+/**
+ * Start the app and wait until it has finished starting: the home screen's
+ * balance only renders after the database is open, migrated and seeded.
+ */
 export async function launch(device: AndroidDevice): Promise<Page> {
     const output = (await device.shell(`am start -W -n ${APP_ID}/${MAIN_ACTIVITY}`)).toString();
     if (/Error|Exception/.test(output)) throw new Error(`The app did not start:\n${output}`);
     const webview = await device.webView({ pkg: APP_ID });
     const page = await webview.page();
-    await expect.poll(() => databaseIsReady(page), { timeout: 60_000, message: 'app database never became ready' }).toBe(true);
+    await expect(balanceHeading(page), 'the app never finished starting').toBeVisible({ timeout: 60_000 });
     return page;
 }
 
@@ -48,15 +52,6 @@ export async function launch(device: AndroidDevice): Promise<Page> {
 export async function stop(device: AndroidDevice) {
     await device.shell(`am force-stop ${APP_ID}`);
     await expect.poll(() => device.webViews().filter((w) => w.pkg() === APP_ID).length, { timeout: 30_000 }).toBe(0);
-}
-
-async function databaseIsReady(page: Page): Promise<boolean> {
-    try {
-        const rows = await query(page, 'SELECT COUNT(*) AS n FROM accounts');
-        return Number(rows[0]?.n) > 0;
-    } catch {
-        return false;
-    }
 }
 
 /** Call a method of the app's native SQLite plugin, from inside the app. */
@@ -88,6 +83,21 @@ export async function snapshotAll(page: Page, database = DATABASE): Promise<Reco
         snapshot[String(name)] = await query(page, `SELECT * FROM ${name} ORDER BY rowid`, [], database);
     }
     return snapshot;
+}
+
+/** The schema, with comments and spacing removed so that equal schemas compare equal. */
+export async function readSchema(page: Page): Promise<string[]> {
+    const rows = await query(page, `SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%' ORDER BY type, name`);
+    return rows.map((row) => {
+        const sql = String(row.sql ?? '')
+            .split('\n')
+            .filter((line) => !line.trim().startsWith('--'))
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .replace(/\s*([(),;])\s*/g, '$1')
+            .trim();
+        return `${row.type} ${row.name}: ${sql}`;
+    });
 }
 
 /** Pots whose stored balance differs from the sum of their live transactions. */
