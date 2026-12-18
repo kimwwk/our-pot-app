@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
+import { DefaultChatTransport } from "ai";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
@@ -11,6 +11,7 @@ import { handleToolCall } from "@/lib/ai/transformation";
 import { ChangeSetRepository } from "@/lib/data/repositories/ChangeSetRepository";
 import { buildContextAfterDecision, buildErrorContext } from "@/lib/ai/prompts";
 import { potContextBody } from "@/lib/ai/pot-context";
+import { gaveUpAfterToolErrors, shouldResendToAi } from "@/lib/ai/tool-error-rounds";
 import { ChangeSetReviewWidget } from "./ChangeSetReviewWidget";
 import { AgentStateIndicator, deriveAgentState } from "./AgentStateIndicator";
 import { toast } from "sonner";
@@ -55,6 +56,7 @@ export function AgentTab() {
   const [lastSubmittedInput, setLastSubmittedInput] = useState("");
 
   const {
+    messages,
     sendMessage,
     addToolOutput,
     status,
@@ -67,7 +69,9 @@ export function AgentTab() {
       api: process.env.NEXT_PUBLIC_BACKEND_URL + "/api/chat",
       body: () => potContextBody(accountRef.current),
     }),
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    // Tool results go back to the AI on their own, until its tool calls have
+    // failed a few rounds in a row: each resend is another paid AI call.
+    sendAutomaticallyWhen: shouldResendToAi,
     async onToolCall({ toolCall }) {
       const currentDb = dbRef.current;
       const currentAccount = accountRef.current;
@@ -222,6 +226,7 @@ export function AgentTab() {
   };
 
   const isProcessing = status === "submitted" || status === "streaming";
+  const gaveUp = status === "ready" && gaveUpAfterToolErrors(messages);
 
   if (!isInitialized || !account) {
     return (
@@ -439,11 +444,27 @@ export function AgentTab() {
           )}
 
       {/* Agent State Indicator */}
-      <AgentStateIndicator
-        chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
-        changeSetStatus={changeSetContext.status}
-        lastError={changeSetContext.lastError}
-      />
+      {!gaveUp && (
+        <AgentStateIndicator
+          chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
+          changeSetStatus={changeSetContext.status}
+          lastError={changeSetContext.lastError}
+        />
+      )}
+
+      {/* The AI's tool calls kept failing and the app stopped resending */}
+      {gaveUp && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          role="status"
+          className="rounded-xl bg-destructive/10 border border-destructive/20 p-4"
+        >
+          <p className="text-sm text-destructive font-medium">
+            Couldn&apos;t draft that, try rephrasing
+          </p>
+        </motion.div>
+      )}
 
       {/* Error display */}
       {error && (
@@ -469,7 +490,7 @@ export function AgentTab() {
       )}
 
       {/* Simple empty state hint */}
-      {agentState === "idle" && (
+      {agentState === "idle" && !gaveUp && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

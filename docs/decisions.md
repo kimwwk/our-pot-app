@@ -1,5 +1,34 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] The app stops resending to the AI after 3 failed tool rounds in a row
+
+**Context**: When an AI tool call fails (for example a yen amount with
+decimals), the app sends the error back to the AI on its own so it can correct
+it (`sendAutomaticallyWhen` in `AgentTab.tsx`). The API's step limit applies to
+one request, and every resend is a new request, so a model that kept making the
+same mistake would loop forever, paying for one AI call per round. The likeliest
+case is a new app talking to an API that does not tell the AI the pot's
+currency yet.
+
+**Decision**:
+- `lib/ai/tool-error-rounds.ts` counts the rounds at the end of the AI's reply
+  in which at least one tool call failed. After 3 in a row the app stops
+  resending and shows "Couldn't draft that, try rephrasing" in place of the
+  agent state.
+- A round in which every tool call worked starts the count again, and so does
+  a new message from the user: rephrasing gives the AI 3 more tries.
+
+**Alternatives**:
+- Counting only rounds in which every tool call failed: a model that gets one
+  item right and one wrong every time would still loop.
+- A cap on all automatic resends, failed or not: a long list legitimately
+  takes many rounds of successful tool calls.
+
+**Consequences**:
+- At most 3 AI calls are spent on one unfixable mistake.
+- Proposals the AI made before giving up stay in the draft; if the user
+  rephrases, the AI can still see and build on them.
+
 ## [2026-12-18] The AI is told the pot's currency and the phone's date
 
 **Context**: The AI drafted every amount as a 2-decimal number ("42.50") and

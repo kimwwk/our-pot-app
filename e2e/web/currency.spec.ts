@@ -110,3 +110,44 @@ test('the AI is told the pot is in yen and what day it is, and a yen amount with
     await expect.poll(() => query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Konbini', amount: 150000 }]);
     expect(await wrongBalances(page)).toEqual([]);
 });
+
+test('the AI gets three tries at a yen amount with decimals, then the app stops asking it and says so', async ({ page }, testInfo) => {
+    await openApp(page);
+    await changeCurrency(page, 'Japanese Yen');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText(/Our Pot · JPY/)).toBeVisible();
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    const expense = (amount: number) => toolCalls({
+        toolName: 'createTransactionChangeRequest',
+        input: { type: 'EXPENSE', amount, merchant: 'Konbini', description: 'Snacks', categoryId: String(groceries.id) },
+    });
+    const requests = await mockAiApi(page, [
+        expense(1500.5),
+        expense(1500.5),
+        expense(1500.5),
+        expense(1500),
+        toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Konbini snacks' } }),
+        text('Added it.'),
+    ]);
+
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await page.getByPlaceholder(/Paste notes/).fill('Konbini 1500.5');
+    await page.getByRole('button', { name: /Parse/ }).click();
+    const gaveUp = page.getByRole('status').filter({ hasText: "Couldn't draft that, try rephrasing" });
+    await expect(gaveUp).toHaveCSS('opacity', '1');
+    const path = testInfo.outputPath('ai-gave-up.png');
+    await page.screenshot({ path });
+    await testInfo.attach('the AI gave up', { path, contentType: 'image/png' });
+
+    // Three requests, each refused; nothing was proposed or written.
+    expect(requests).toHaveLength(3);
+    expect(await query(page, 'SELECT COUNT(*) AS n FROM change_requests')).toEqual([{ n: 0 }]);
+    expect(await query(page, 'SELECT COUNT(*) AS n FROM transactions')).toEqual([{ n: 0 }]);
+
+    // Rephrasing starts the count again, and this time the AI gets it right.
+    await page.getByPlaceholder(/Paste notes/).fill('Konbini 1500 yen');
+    await page.getByRole('button', { name: /Parse/ }).click();
+    await expect(page.getByText('Konbini snacks')).toBeVisible();
+    await expect(gaveUp).toHaveCount(0);
+    expect(requests).toHaveLength(5);
+});
