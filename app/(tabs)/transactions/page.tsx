@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import { TransactionList } from "@/components/features/transactions/TransactionList";
 import { MonthSlider } from "@/components/features/transactions/MonthSlider";
 import { useTransactions } from "@/lib/data/hooks/useTransactions";
-import { AddExpenseSheet } from "@/components/sheets/AddExpenseSheet";
+import { AddExpenseSheet, type NewExpense } from "@/components/sheets/AddExpenseSheet";
 import { AddContributeSheet } from "@/components/sheets/AddContributeSheet";
 import { EditExpenseSheet } from "@/components/sheets/EditExpenseSheet";
 import { EditContributionSheet } from "@/components/sheets/EditContributionSheet";
@@ -32,7 +32,7 @@ export default function TransactionsPage() {
         return transactions.find(t => t.id === editingTransactionId);
     }, [editingTransactionId, transactions]);
 
-    const handleAddExpense = async (data: any) => {
+    const handleAddExpense = async (data: NewExpense) => {
         if (!db || !account) return;
 
         try {

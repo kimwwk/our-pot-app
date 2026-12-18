@@ -92,7 +92,7 @@ export async function validateBackupFile(fileData: Uint8Array): Promise<boolean>
         }
 
         // Check for required tables
-        const tables = exportData.tables.map((t: any) => t.name);
+        const tables = exportData.tables.map((t: { name: string }) => t.name);
         console.log('[DEBUG] Found tables:', tables);
 
         const requiredTables = ['accounts', 'transactions', 'members', 'categories', 'changesets', 'change_requests'];
@@ -133,21 +133,21 @@ export async function getBackupMetadata(fileData: Uint8Array): Promise<BackupMet
         const exportData = jsonData.export || jsonData;
 
         // Extract metadata from tables
-        const transactionsTable = exportData.tables.find((t: any) => t.name === 'transactions');
-        const accountsTable = exportData.tables.find((t: any) => t.name === 'accounts');
-        const membersTable = exportData.tables.find((t: any) => t.name === 'members');
-        const categoriesTable = exportData.tables.find((t: any) => t.name === 'categories');
+        const transactionsTable = exportData.tables.find((t: { name: string }) => t.name === 'transactions');
+        const accountsTable = exportData.tables.find((t: { name: string }) => t.name === 'accounts');
+        const membersTable = exportData.tables.find((t: { name: string }) => t.name === 'members');
+        const categoriesTable = exportData.tables.find((t: { name: string }) => t.name === 'categories');
 
         const transactions = transactionsTable?.values || [];
-        const transactionCount = transactions.filter((t: any) => !t[transactions.findIndex((tx: any) => tx.deleted_at)]).length;
+        const transactionCount = transactions.filter((t: unknown[]) => !t[transactions.findIndex((tx: { deleted_at?: unknown }) => tx.deleted_at)]).length;
 
         // Find oldest and newest transaction dates
         let oldestTransaction: string | null = null;
         let newestTransaction: string | null = null;
 
         if (transactions.length > 0) {
-            const dateIndex = transactionsTable.schema.findIndex((col: any) => col.column === 'date');
-            const dates = transactions.map((t: any) => t[dateIndex]).filter(Boolean).sort();
+            const dateIndex = transactionsTable.schema.findIndex((col: { column: string }) => col.column === 'date');
+            const dates = transactions.map((t: unknown[]) => t[dateIndex]).filter(Boolean).sort();
             oldestTransaction = dates[0] || null;
             newestTransaction = dates[dates.length - 1] || null;
         }

@@ -34,7 +34,7 @@ export class CategoryRepository extends BaseRepository {
 
         const values = Object.keys(changes)
             .filter(key => key !== 'id')
-            .map(key => (changes as any)[key]);
+            .map(key => (changes as Record<string, unknown>)[key]);
 
         const now = new Date().toISOString();
 

@@ -47,7 +47,7 @@ export function AgentTab() {
     changeSetContextRef.current = changeSetContext;
   }, [db, account, isInitialized, changeSetContext]);
 
-  const pendingConfirmationResolver = useRef<((result: any) => void) | null>(null);
+  const pendingConfirmationResolver = useRef<((result: unknown) => void) | null>(null);
 
   const [activeMode, setActiveMode] = useState<AgentMode>("direct");
   const [inputValue, setInputValue] = useState("");
@@ -107,7 +107,7 @@ export function AgentTab() {
           errorText: result.errorText,
         });
       } else if (result.type === 'pause') {
-        pendingConfirmationResolver.current = (resultData: any) => {
+        pendingConfirmationResolver.current = (resultData: unknown) => {
           addToolOutput({
             tool: toolCall.toolName,
             toolCallId: toolCall.toolCallId,
@@ -302,7 +302,7 @@ export function AgentTab() {
               </div>
               <div className="bg-muted/50 rounded-2xl rounded-bl-sm p-4 max-w-[85%]">
                 <p className="text-sm text-foreground">
-                  Hi! I'm ready to help you log expenses. Just tell me what you spent and I'll organize it for you.
+                  Hi! I&apos;m ready to help you log expenses. Just tell me what you spent and I&apos;ll organize it for you.
                 </p>
               </div>
             </div>
@@ -352,7 +352,7 @@ export function AgentTab() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-0.5">Original Note</p>
-                <p className="text-sm text-foreground truncate font-medium">"{lastSubmittedInput}"</p>
+                <p className="text-sm text-foreground truncate font-medium">&quot;{lastSubmittedInput}&quot;</p>
               </div>
               <button
                 onClick={() => {

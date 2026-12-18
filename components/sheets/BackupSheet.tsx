@@ -164,7 +164,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                         {isNative ? (
                             <p>💡 After creating the backup, you can share it to Google Drive, Dropbox, or email.</p>
                         ) : (
-                            <p>💡 The file will download to your browser's Downloads folder.</p>
+                            <p>💡 The file will download to your browser&apos;s Downloads folder.</p>
                         )}
                     </div>
                 )}

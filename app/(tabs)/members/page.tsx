@@ -83,7 +83,7 @@ export default function MembersPage() {
                 <div className="text-center py-12">
                     <p className="text-muted-foreground">No members yet</p>
                     <p className="text-sm text-muted-foreground mt-2">
-                        Click "Add Member" to invite people
+                        Click &quot;Add Member&quot; to invite people
                     </p>
                 </div>
             ) : (
