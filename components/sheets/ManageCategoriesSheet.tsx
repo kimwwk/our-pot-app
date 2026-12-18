@@ -164,7 +164,7 @@ export function ManageCategoriesSheet({
                                 <div className="space-y-2">
                                     {filteredCategories.length === 0 ? (
                                         <div className="text-center py-12 text-muted-foreground">
-                                            No categories match "{searchQuery}"
+                                            No categories match &quot;{searchQuery}&quot;
                                         </div>
                                     ) : (
                                         <>

@@ -205,7 +205,7 @@ export function ManageMembersSheet({
                                         <div className="space-y-2">
                                             {humanMembers.length === 0 && searchQuery ? (
                                                 <div className="text-center py-8 text-muted-foreground">
-                                                    No members match "{searchQuery}"
+                                                    No members match &quot;{searchQuery}&quot;
                                                 </div>
                                             ) : (
                                                 <>
