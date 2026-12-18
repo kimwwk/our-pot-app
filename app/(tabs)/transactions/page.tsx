@@ -15,7 +15,7 @@ import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { generateId } from "@/lib/utils/ulid";
 import { toast } from "sonner";
 import { parseLocalDate } from "@/lib/utils";
-import { formatCurrency } from "@/lib/utils/format";
+import { formatCurrency, toStoredAmount } from "@/lib/utils/format";
 import { FitText } from "@/components/common/FitText";
 
 export default function TransactionsPage() {
@@ -39,7 +39,7 @@ export default function TransactionsPage() {
         try {
             const transactionRepo = new TransactionRepository(db);
             const memberRepo = new MemberRepository(db);
-            const cents = Math.round(data.amount * 100);
+            const cents = toStoredAmount(data.amount, account.currency);
 
             const member = await memberRepo.getById(data.memberId);
             const status = member?.is_kitty ? 'completed' : 'pending_reimbursement';

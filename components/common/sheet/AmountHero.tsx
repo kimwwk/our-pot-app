@@ -1,11 +1,13 @@
 "use client"
 
 import { cn } from "@/lib/utils"
+import { currencyDecimals, currencySymbol } from "@/lib/utils/format"
 import { FitText } from "@/components/common/FitText"
 
 interface AmountHeroProps {
     amount: string
-    currencySymbol?: string
+    /** The pot's currency: sets the symbol and the decimals shown. */
+    currency?: string
     onTap?: () => void
     className?: string
 }
@@ -16,42 +18,40 @@ function groupThousands(whole: string): string {
 }
 
 /**
- * Format amount string for display with thousands separators and 2 decimal places.
- * - "" → "0.00"
- * - "100" → "100.00"
+ * Format amount string for display with thousands separators and the
+ * currency's decimals (2 unless stated).
+ * - "" → "0.00" ("0" with 0 decimals)
+ * - "100" → "100.00" ("100" with 0 decimals)
  * - "100.5" → "100.50"
- * - "98765432" → "98,765,432.00"
+ * - "98765432" → "98,765,432.00" ("98,765,432" with 0 decimals)
  * - "0." → "0." (typing in progress)
  */
-function formatDisplayAmount(amount: string): string {
-    if (!amount) return "0.00"
-
-    const [whole, decimal] = amount.split(".")
+export function formatDisplayAmount(amount: string, decimals: number = 2): string {
+    const [whole, typedDecimals] = (amount || "0").split(".")
+    const grouped = groupThousands(whole || "0")
 
     // If user is typing decimal (ends with .), show as-is
-    if (amount.endsWith(".")) return `${groupThousands(whole)}.`
+    if (amount.endsWith(".")) return `${grouped}.`
 
-    // If has decimal point, pad to 2 places
-    if (decimal !== undefined) return `${groupThousands(whole)}.${decimal.padEnd(2, "0")}`
-
-    // No decimal, add .00
-    return `${groupThousands(whole)}.00`
+    if (typedDecimals !== undefined) return `${grouped}.${typedDecimals.padEnd(decimals, "0")}`
+    return decimals > 0 ? `${grouped}.${"0".repeat(decimals)}` : grouped
 }
 
 /**
  * Large tappable amount display for sheets.
  * Shows currency symbol and amount in hero style at top of sheet.
  * Amount updates live when used with AmountInputOverlay.
- * Automatically formats to 2 decimal places for display, and shrinks to stay
- * on one line for large amounts.
+ * Formats with the currency's decimals, and shrinks to stay on one line for
+ * large amounts.
  */
 export function AmountHero({
     amount,
-    currencySymbol = "£",
+    currency = "GBP",
     onTap,
     className
 }: AmountHeroProps) {
-    const displayAmount = formatDisplayAmount(amount)
+    const symbol = currencySymbol(currency)
+    const displayAmount = formatDisplayAmount(amount, currencyDecimals(currency))
 
     return (
         <button
@@ -60,9 +60,9 @@ export function AmountHero({
             type="button"
             disabled={!onTap}
         >
-            <FitText text={`${currencySymbol}${displayAmount}`} maxPx={60} className="text-center leading-none">
+            <FitText text={`${symbol}${displayAmount}`} maxPx={60} className="text-center leading-none">
                 <span className="text-[0.5em] text-muted-foreground/40 mr-1 font-light">
-                    {currencySymbol}
+                    {symbol}
                 </span>
                 <span className={cn(
                     "font-bold tracking-tight transition-colors",

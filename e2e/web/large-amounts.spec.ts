@@ -201,7 +201,7 @@ for (const width of WIDTHS) {
 
             await openApp(page);
             await page.getByRole('button', { name: /Add Funds/ }).click();
-            await page.getByRole('dialog').getByRole('button', { name: /0\.00/ }).click();
+            await page.getByRole('dialog').getByRole('button', { name: /^\D*0(\.00)?$/ }).click(); // the amount, still 0
             for (const key of '98765432') await page.getByRole('button', { name: key, exact: true }).click();
             await page.getByRole('button', { name: 'Done' }).click();
             await expectAmountsFit(page, testInfo, 'add contribution');

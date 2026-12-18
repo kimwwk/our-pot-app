@@ -25,6 +25,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { Transaction } from "@/lib/data/types"
 import { toast } from "sonner"
+import { parseCurrency, toAmountInput } from "@/lib/utils/format"
 
 interface EditExpenseSheetProps {
     transactionId: string | null
@@ -39,6 +40,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
     const { categories } = useCategories()
     const { members } = useMembers()
     const { account, reloadAccount } = useAccount()
+    const currency = account?.currency || "GBP"
     const { db } = useSQLite()
 
     const [transaction, setTransaction] = useState<Transaction | null>(null)
@@ -76,7 +78,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                 if (data) {
                     setTransaction(data)
                     setMerchant(data.description)
-                    setAmount((Math.abs(data.amount) / 100).toString())
+                    setAmount(toAmountInput(data.amount, currency))
                     setSelectedCategory(data.category_id || "")
                     setMemberId(data.member_id)
                     setDate(data.date)
@@ -95,7 +97,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         }
 
         fetchTransaction()
-    }, [db, transactionId, isOpen, onClose])
+    }, [db, transactionId, isOpen, onClose, currency])
 
     const handleUpdate = async () => {
         if (!db || !account || !transaction || !merchant || !amount || !selectedCategory) return
@@ -103,7 +105,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         setIsSaving(true)
         try {
             const repo = new TransactionRepository(db)
-            const cents = Math.round(parseFloat(amount) * 100)
+            const cents = parseCurrency(amount, currency)
 
             await repo.update(transaction.id, {
                 member_id: memberId,
@@ -168,12 +170,6 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         }
     }
 
-    const getCurrencySymbol = (curr?: string) => {
-        const symbols: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" }
-        return symbols[curr || "GBP"] || curr || "£"
-    }
-
-    const currencySymbol = getCurrencySymbol(account?.currency)
 
     return (
         <>
@@ -187,7 +183,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                         {/* Amount Hero - Tappable, updates live when numpad is open */}
                         <AmountHero
                             amount={amount}
-                            currencySymbol={currencySymbol}
+                            currency={currency}
                             onTap={() => setActiveOverlay("amount")}
                         />
 
@@ -290,7 +286,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                 onClose={() => setActiveOverlay(null)}
                 amount={amount}
                 onAmountChange={setAmount}
-                currencySymbol={currencySymbol}
+                currency={currency}
             />
 
             <CategoryPickerOverlay

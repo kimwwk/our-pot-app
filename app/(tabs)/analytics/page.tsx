@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { TrendingDown, Calendar, Sparkles } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
+import { formatCurrency } from "@/lib/utils/format";
 
 export default function AnalyticsPage() {
   const { account } = useAccount();
@@ -60,8 +61,8 @@ export default function AnalyticsPage() {
 
         <div className="flex items-end justify-between mb-4">
           <div>
-            <p className="text-3xl font-bold text-foreground">£{totalSpent.toFixed(0)}</p>
-            <p className="text-sm text-muted-foreground">of £{totalBudget} budget</p>
+            <p className="text-3xl font-bold text-foreground">{formatCurrency(totalSpent, account.currency)}</p>
+            <p className="text-sm text-muted-foreground">of {formatCurrency(totalBudget, account.currency)} budget</p>
           </div>
           <div className="text-right">
             <div className="flex items-center gap-1 text-emerald-600">

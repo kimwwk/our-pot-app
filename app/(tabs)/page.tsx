@@ -14,6 +14,7 @@ import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { generateId } from "@/lib/utils/ulid";
+import { toStoredAmount } from "@/lib/utils/format";
 import { toast } from "sonner";
 import { TransactionList } from "@/components/features/transactions/TransactionList";
 import { useTransactions } from "@/lib/data/hooks/useTransactions";
@@ -40,7 +41,7 @@ export default function HomePage() {
             const transactionRepo = new TransactionRepository(db);
             const memberRepo = new MemberRepository(db);
 
-            const cents = Math.round(data.amount * 100);
+            const cents = toStoredAmount(data.amount, account.currency);
             const member = await memberRepo.getById(data.memberId);
             const status = member?.is_kitty ? 'completed' : 'pending_reimbursement';
 

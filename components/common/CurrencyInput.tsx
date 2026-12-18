@@ -2,6 +2,7 @@
 
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { currencySymbol } from "@/lib/utils/format"
 
 interface CurrencyInputProps {
     value: string
@@ -22,15 +23,6 @@ export function CurrencyInput({
     size = "default",
     disabled = false,
 }: CurrencyInputProps) {
-    const getCurrencySymbol = (curr: string) => {
-        const symbols: Record<string, string> = {
-            GBP: "£",
-            USD: "$",
-            EUR: "€",
-        }
-        return symbols[curr] || curr
-    }
-
     const sizeClasses = {
         default: {
             symbol: "text-2xl",
@@ -50,7 +42,7 @@ export function CurrencyInput({
                     sizeClasses[size].symbol
                 )}
             >
-                {getCurrencySymbol(currency)}
+                {currencySymbol(currency)}
             </span>
             <Input
                 type="number"
