@@ -4,7 +4,7 @@
  * keeps every stored number as it is.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { openApp, query, snapshot, wrongBalances, LEDGER_TABLES } from './app';
+import { execute, openApp, query, snapshot, wrongBalances, LEDGER_TABLES } from './app';
 import { mockAiApi, text, toolCalls } from './ai-mock';
 import { addExpense, balanceHeading } from '../ui';
 
@@ -150,4 +150,48 @@ test('the AI gets three tries at a yen amount with decimals, then the app stops 
     await expect(page.getByText('Konbini snacks')).toBeVisible();
     await expect(gaveUp).toHaveCount(0);
     expect(requests).toHaveLength(5);
+});
+
+test('saving an edit that leaves the amount alone keeps a yen amount stored with a fraction', async ({ page }) => {
+    await openApp(page);
+    // Typed while the pot was in pounds, then the pot became a yen pot: ¥333.33 and ¥66.67.
+    const [account] = await query(page, 'SELECT id FROM accounts');
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    const stamp = new Date().toISOString();
+    const today = stamp.slice(0, 10);
+    await execute(page, `
+        UPDATE accounts SET currency = 'JPY';
+        INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
+            VALUES ('member-haruto', '${account.id}', 'Haruto', 'member', 0, '${stamp}', '${stamp}');
+        INSERT INTO transactions (id, account_id, member_id, category_id, type, amount, merchant, description, date, status, created_at, updated_at) VALUES
+            ('tx-dinner', '${account.id}', 'member-haruto', '${groceries.id}', 'EXPENSE', 33333, 'Dinner', 'Dinner', '${today}', 'completed', '${stamp}', '${stamp}'),
+            ('tx-top-up', '${account.id}', 'member-haruto', NULL, 'DEPOSIT', 6667, 'Top-up', 'Top-up', '${today}', 'completed', '${stamp}', '${stamp}');
+    `);
+    await page.reload();
+    await openApp(page);
+    await page.getByRole('link', { name: /Transactions/ }).click();
+    const amountOf = async (id: string) => (await query(page, 'SELECT amount FROM transactions WHERE id = ?', [id]))[0].amount;
+
+    // Renaming the expense keeps its amount.
+    await page.getByText('Dinner', { exact: true }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: '¥333' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Where did you spend?' }).fill('Team dinner');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await query(page, `SELECT description, amount FROM transactions WHERE id = 'tx-dinner'`)).toEqual([{ description: 'Team dinner', amount: 33333 }]);
+
+    // A note on the contribution keeps its amount; a new amount is stored in whole yen.
+    await page.getByText('Top-up', { exact: true }).click();
+    await page.getByRole('button', { name: /More options/ }).click();
+    await page.getByRole('textbox', { name: 'Add a note...' }).fill('Monthly top-up');
+    await page.getByRole('button', { name: 'Save ¥67' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await query(page, `SELECT description, amount FROM transactions WHERE id = 'tx-top-up'`)).toEqual([{ description: 'Monthly top-up', amount: 6667 }]);
+
+    await page.getByText('Top-up', { exact: true }).click();
+    await page.getByRole('button', { name: '¥10,000', exact: true }).click();
+    await page.getByRole('button', { name: 'Save ¥10,000' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await amountOf('tx-top-up')).toBe(1000000);
+    expect(await wrongBalances(page)).toEqual([]);
 });

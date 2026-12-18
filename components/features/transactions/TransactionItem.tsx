@@ -37,7 +37,7 @@ export function TransactionItem({ transaction, category, member, currency = "GBP
     return (
         <div
             onClick={onClick}
-            className="flex items-center justify-between p-3 border-b last:border-0 hover:bg-muted/50 cursor-pointer transition-colors active:scale-[0.98] transition-transform"
+            className="flex items-center justify-between gap-3 p-3 border-b last:border-0 hover:bg-muted/50 cursor-pointer transition-colors active:scale-[0.98] transition-transform"
         >
             <div className="flex items-center gap-3 flex-1 min-w-0">
                 {/* Avatar / Icon */}

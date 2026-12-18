@@ -8,10 +8,8 @@
  * attached to the report.
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { openApp, query } from './app';
+import { execute, openApp, query } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
-
-const DATABASE = 'ourpot_db';
 
 /** Amounts are stored in hundredths of the currency's main unit. */
 const units = (amount: number) => amount * 100;
@@ -58,19 +56,6 @@ const POTS: Pot[] = [
 ];
 
 const WIDTHS = [360, 412];
-
-/** Write straight into the app's database (its triggers keep the balance) and save it. */
-async function execute(page: Page, statements: string) {
-    await page.evaluate(async ({ database, statements }) => {
-        type JeepSqlite = HTMLElement & {
-            execute(options: { database: string; statements: string; transaction: boolean }): Promise<unknown>;
-            saveToStore(options: { database: string }): Promise<void>;
-        };
-        const element = document.querySelector('jeep-sqlite') as JeepSqlite;
-        await element.execute({ database, statements, transaction: true });
-        await element.saveToStore({ database });
-    }, { database: DATABASE, statements });
-}
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
@@ -182,6 +167,14 @@ for (const width of WIDTHS) {
                 await expect(page.getByRole('dialog').getByText('Recent Activity')).toBeInViewport();
                 await expectAmountsFit(page, testInfo, 'member detail');
                 await page.keyboard.press('Escape');
+                if (pot.transactions.some((t) => t.member === 'Yui' && t.owed)) {
+                    // Yui paid for something herself: the pot owes her, and the sheet shows the reimbursement.
+                    await expect(page.getByRole('dialog')).toBeHidden();
+                    await page.getByText('Yui', { exact: true }).click();
+                    await expect(page.getByRole('button', { name: /^Reimburse / })).toBeInViewport();
+                    await expectAmountsFit(page, testInfo, 'member detail, reimbursement pending');
+                    await page.keyboard.press('Escape');
+                }
 
                 await page.goto('/transactions');
                 await expect(page.getByText('Savings transfer')).toBeVisible();
