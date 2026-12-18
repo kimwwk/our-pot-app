@@ -136,12 +136,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
         }
     }
 
-    const getCurrencySymbol = (curr?: string) => {
-        const symbols: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" }
-        return symbols[curr || "GBP"] || curr || "£"
-    }
-
-    const currencySymbol = getCurrencySymbol(account?.currency)
+    const currency = account?.currency || "GBP"
     const hasDetails = !!note || date !== getTodayDateString()
 
     return (
@@ -150,7 +145,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                 {/* Amount Hero - Tappable, updates live when numpad is open */}
                 <AmountHero
                     amount={amount}
-                    currencySymbol={currencySymbol}
+                    currency={currency}
                     onTap={() => setActiveOverlay("amount")}
                 />
 
@@ -240,7 +235,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                 onClose={() => setActiveOverlay(null)}
                 amount={amount}
                 onAmountChange={setAmount}
-                currencySymbol={currencySymbol}
+                currency={currency}
             />
 
             <CategoryPickerOverlay

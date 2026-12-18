@@ -2,6 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import { Delete } from "lucide-react"
+import { currencyDecimals } from "@/lib/utils/format"
 
 /** Up to 9,999,999,999: more than any household amount, in any currency. */
 const MAX_WHOLE_DIGITS = 10
@@ -11,7 +12,8 @@ interface AmountInputOverlayProps {
     onClose: () => void
     amount: string
     onAmountChange: (amount: string) => void
-    currencySymbol?: string
+    /** The pot's currency: yen and won get no decimal point key. */
+    currency?: string
 }
 
 export function AmountInputOverlay({
@@ -19,7 +21,10 @@ export function AmountInputOverlay({
     onClose,
     amount,
     onAmountChange,
+    currency = "GBP",
 }: AmountInputOverlayProps) {
+    const maxDecimals = currencyDecimals(currency)
+
     const handleNumpadPress = (key: string) => {
         if (key === "delete") {
             onAmountChange(amount.slice(0, -1))
@@ -29,8 +34,8 @@ export function AmountInputOverlay({
             }
         } else {
             const [whole, decimals] = amount.split(".")
-            // Limit decimal places to 2
-            if (decimals !== undefined && decimals.length >= 2) return
+            // Limit decimal places to the currency's
+            if (decimals !== undefined && decimals.length >= maxDecimals) return
             // Limit whole digits, so the amount stays readable on one line
             if (decimals === undefined && whole.length >= MAX_WHOLE_DIGITS) return
             onAmountChange(amount + key)
@@ -41,7 +46,7 @@ export function AmountInputOverlay({
         ["1", "2", "3"],
         ["4", "5", "6"],
         ["7", "8", "9"],
-        [".", "0", "delete"],
+        [maxDecimals > 0 ? "." : "", "0", "delete"],
     ]
 
     return (
@@ -58,7 +63,9 @@ export function AmountInputOverlay({
                     {/* Numpad Grid - No amount display, it shows on the form behind */}
                     <div className="px-4 pt-4 pb-6">
                         <div className="grid grid-cols-3 gap-3">
-                            {numpadKeys.flat().map((key) => (
+                            {numpadKeys.flat().map((key) => key === "" ? (
+                                <div key="no-decimal-point" aria-hidden="true" />
+                            ) : (
                                 <button
                                     key={key}
                                     onClick={() => handleNumpadPress(key)}

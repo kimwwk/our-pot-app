@@ -23,6 +23,7 @@ import { TransactionRepository } from "@/lib/data/repositories/TransactionReposi
 import { ulid } from "ulid"
 import { toast } from "sonner"
 import { getTodayDateString } from "@/lib/utils"
+import { formatCurrency, parseCurrency, toStoredAmount } from "@/lib/utils/format"
 
 interface AddContributeSheetProps {
     isOpen: boolean
@@ -85,8 +86,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
             const repo = new TransactionRepository(db)
             const now = new Date().toISOString()
 
-            // Convert amount to cents
-            const amountInCents = Math.round(amountNum * 100)
+            const amountInCents = toStoredAmount(amountNum, currency)
 
             await repo.create({
                 id: ulid(),
@@ -103,7 +103,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 updated_at: now,
             })
 
-            toast.success(`Added ${currencySymbol}${amountNum.toFixed(2)} contribution`)
+            toast.success(`Added ${formatCurrency(amountInCents, currency)} contribution`)
             await reloadAccount()
             onSuccess?.()
             onClose()
@@ -115,12 +115,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
         }
     }
 
-    const getCurrencySymbol = (currency?: string) => {
-        const symbols: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" }
-        return symbols[currency || "GBP"] || currency || "£"
-    }
-
-    const currencySymbol = getCurrencySymbol(account?.currency)
+    const currency = account?.currency || "GBP"
     const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId
     const hasDetails = !!note || date !== getTodayDateString()
 
@@ -130,7 +125,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 {/* Amount Hero - Tappable */}
                 <AmountHero
                     amount={amount}
-                    currencySymbol={currencySymbol}
+                    currency={currency}
                     onTap={() => setActiveOverlay("amount")}
                 />
 
@@ -138,8 +133,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 <div className="flex-1 overflow-y-auto px-4">
                     {/* Quick Amount Buttons */}
                     <QuickAmountButtons
-                        amounts={[50, 100, 200, 500]}
-                        currencySymbol={currencySymbol}
+                        currency={currency}
                         onSelect={handleQuickAmount}
                         selectedAmount={parseFloat(amount) || undefined}
                         className="mb-4"
@@ -191,7 +185,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 <SheetActions
                     onCancel={onClose}
                     onSubmit={handleSubmit}
-                    submitLabel={amount ? `Add ${currencySymbol}${amount}` : "Add Contribution"}
+                    submitLabel={amount ? `Add ${formatCurrency(parseCurrency(amount, currency), currency)}` : "Add Contribution"}
                     canSubmit={!!canSubmit}
                     isSubmitting={isSubmitting}
                     submittingLabel="Adding..."
@@ -204,7 +198,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 onClose={() => setActiveOverlay(null)}
                 amount={amount}
                 onAmountChange={setAmount}
-                currencySymbol={currencySymbol}
+                currency={currency}
             />
 
             <MemberPickerOverlay
