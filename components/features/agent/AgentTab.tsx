@@ -10,6 +10,7 @@ import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { handleToolCall } from "@/lib/ai/transformation";
 import { ChangeSetRepository } from "@/lib/data/repositories/ChangeSetRepository";
 import { buildContextAfterDecision, buildErrorContext } from "@/lib/ai/prompts";
+import { potContextBody } from "@/lib/ai/pot-context";
 import { ChangeSetReviewWidget } from "./ChangeSetReviewWidget";
 import { AgentStateIndicator, deriveAgentState } from "./AgentStateIndicator";
 import { toast } from "sonner";
@@ -59,8 +60,12 @@ export function AgentTab() {
     status,
     error,
   } = useChat({
+    // The body is added to every request, automatic resends after tool outputs
+    // included, and names the pot open at that moment.
+    // eslint-disable-next-line react-hooks/refs -- the ref is read when a request is sent, not during render
     transport: new DefaultChatTransport({
       api: process.env.NEXT_PUBLIC_BACKEND_URL + "/api/chat",
+      body: () => potContextBody(accountRef.current),
     }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     async onToolCall({ toolCall }) {
@@ -83,6 +88,7 @@ export function AgentTab() {
         {
           db: currentDb,
           accountId: currentAccount.id,
+          currency: currentAccount.currency,
           changeSetActions: {
             addChangeRequest: changeSetContextRef.current.addChangeRequest,
             removeChangeRequest: changeSetContextRef.current.removeChangeRequest,

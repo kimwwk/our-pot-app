@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseLocalDate } from "@/lib/utils";
+import { currencyDecimals } from "@/lib/utils/format";
 
 /**
  * Validation error structure
@@ -13,21 +14,28 @@ export interface ValidationError {
 
 /**
  * Convert decimal amount to integer cents/pence
- * AI speaks in decimals (42.50), database stores integers (4250)
+ * AI speaks in the currency's main unit (42.50, or 1500 for yen), the database
+ * stores hundredths of it (4250, 150000)
  *
- * @param amount - Decimal amount (e.g., 42.50)
+ * @param amount - Amount in the currency's main unit (e.g., 42.50)
+ * @param currency - The pot's currency; the amount may not have more decimals than it uses
  * @returns Integer cents/pence (e.g., 4250)
  */
-export function validateAndConvertAmount(amount: number): number {
+export function validateAndConvertAmount(amount: number, currency: string = "GBP"): number {
   // Validation: must be positive
   if (amount <= 0) {
     throw new Error("Amount must be positive");
   }
 
-  // Validation: max 2 decimal places
+  // Validation: no more decimal places than the currency uses (0 for yen)
   const decimals = (amount.toString().split(".")[1] || "").length;
-  if (decimals > 2) {
-    throw new Error("Amount cannot have more than 2 decimal places");
+  const allowed = currencyDecimals(currency);
+  if (decimals > allowed) {
+    throw new Error(
+      allowed === 0
+        ? `${currency} amounts must be whole numbers`
+        : `Amount cannot have more than ${allowed} decimal places`
+    );
   }
 
   // Convert to cents/pence (multiply by 100 and round)
@@ -93,7 +101,7 @@ export const CategoryProposalSchema = z.object({
 /**
  * Validate transaction proposal and convert amount
  */
-export function validateTransactionProposal(data: unknown): {
+export function validateTransactionProposal(data: unknown, currency: string = "GBP"): {
   valid: boolean;
   errors?: ValidationError[];
   converted?: {
@@ -111,7 +119,7 @@ export function validateTransactionProposal(data: unknown): {
     const parsed = TransactionProposalSchema.parse(data);
 
     // Convert amount to cents
-    const amountInCents = validateAndConvertAmount(parsed.amount);
+    const amountInCents = validateAndConvertAmount(parsed.amount, currency);
 
     // Business rule validations
     if (parsed.date) {
