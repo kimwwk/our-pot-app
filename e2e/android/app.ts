@@ -38,20 +38,72 @@ export async function uninstall(device: AndroidDevice) {
 /**
  * Start the app and wait until it has finished starting: the home screen's
  * balance only renders after the database is open, migrated and seeded.
+ *
+ * Returns the page that shows the home screen, looked up afresh on every try.
+ * Right after a fresh install, the first page Playwright finds for the app is
+ * sometimes not the live one: in CI it stayed on "Loading..." while the screen
+ * showed the app ready, or it was closed. Holding on to that first page made
+ * launches fail at random.
  */
 export async function launch(device: AndroidDevice): Promise<Page> {
+    // Every caller has stopped or reinstalled the app, so a WebView still listed
+    // is from the old process: wait until it is gone so it can't be picked below.
+    await expect.poll(() => appWebViews(device).length, { message: 'the app from before is still running', timeout: 30_000 }).toBe(0);
     const output = (await device.shell(`am start -W -n ${APP_ID}/${MAIN_ACTIVITY}`)).toString();
     if (/Error|Exception/.test(output)) throw new Error(`The app did not start:\n${output}`);
-    const webview = await device.webView({ pkg: APP_ID });
-    const page = await webview.page();
-    await expect(balanceHeading(page), 'the app never finished starting').toBeVisible({ timeout: 60_000 });
-    return page;
+
+    const deadline = Date.now() + 60_000;
+    let seen = 'no WebView of the app';
+    while (Date.now() < deadline) {
+        const found = await findHomePage(device);
+        if (found.page) return found.page;
+        seen = found.seen;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error(`the app never finished starting (last seen: ${seen})`);
 }
 
 /** Kill the app the way Android does, and wait until its WebView is gone. */
 export async function stop(device: AndroidDevice) {
     await device.shell(`am force-stop ${APP_ID}`);
-    await expect.poll(() => device.webViews().filter((w) => w.pkg() === APP_ID).length, { timeout: 30_000 }).toBe(0);
+    await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
+}
+
+function appWebViews(device: AndroidDevice) {
+    return device.webViews().filter((webView) => webView.pkg() === APP_ID);
+}
+
+/** The app's page that shows the home screen's balance, and what was found, for the error message. */
+async function findHomePage(device: AndroidDevice): Promise<{ page?: Page; seen: string }> {
+    const seen: string[] = [];
+    for (const webView of appWebViews(device)) {
+        const pages = await within(5_000, async () => (await webView.page()).context().pages());
+        if (!pages) {
+            seen.push(`process ${webView.pid()}: no answer`);
+            continue;
+        }
+        for (const page of pages) {
+            if (await within(5_000, () => balanceHeading(page).isVisible())) return { page, seen: '' };
+            seen.push(`process ${webView.pid()}: ${page.url()} without the balance`);
+        }
+    }
+    return { seen: seen.join('; ') || 'no WebView of the app' };
+}
+
+/**
+ * The result of `task`, or undefined if it fails or takes longer than `ms`. A page that has
+ * gone away can make Playwright wait forever, and must not hold up looking at the others.
+ */
+async function within<T>(ms: number, task: () => Promise<T>): Promise<T | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), ms);
+    });
+    try {
+        return await Promise.race([task().catch(() => undefined), timeout]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /** Call a method of the app's native SQLite plugin, from inside the app. */
