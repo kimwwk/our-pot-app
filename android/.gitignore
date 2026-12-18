@@ -56,6 +56,8 @@ captures/
 # Uncomment the following lines if you do not want to check your keystore files in.
 #*.jks
 #*.keystore
+# Decoded from secrets by the release workflows
+release.keystore
 
 # External native build folder generated in Android Studio 2.2 and later
 .externalNativeBuild
