@@ -7,7 +7,8 @@
 //
 // The service account key comes in PLAY_SERVICE_ACCOUNT_JSON and is never
 // printed or written to disk. This repo's run logs are public, so the output
-// is also scrubbed of the account's email and key id.
+// is also scrubbed of the access token and of anything that identifies the
+// service account or its Cloud project.
 import { createSign } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 
@@ -17,6 +18,7 @@ const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const PACKAGE = process.env.PACKAGE_NAME;
 
 let key;
+let token = null;
 try {
   key = JSON.parse(process.env.PLAY_SERVICE_ACCOUNT_JSON ?? '');
 } catch {
@@ -27,12 +29,15 @@ delete process.env.PLAY_SERVICE_ACCOUNT_JSON;
 if (!key?.client_email || !key?.private_key) {
   fail('PLAY_SERVICE_ACCOUNT_JSON has no client_email or private_key.');
 }
-for (const value of [key.client_email, key.private_key_id]) {
+// project_id is only scrubbed, not masked: a mask would also hide it inside
+// the package name (e.g. "ourpot" in com.ourpot.app) everywhere in the log.
+for (const value of [key.client_email, key.private_key_id, key.client_id]) {
   if (value) console.log(`::add-mask::${value}`);
 }
 
 const errors = [];
-const token = await getToken();
+token = await getToken();
+console.log(`::add-mask::${token}`);
 const auth = { authorization: `Bearer ${token}` };
 
 // edits.insert, edits.tracks.list, edits.testers.get, edits.delete
@@ -60,6 +65,7 @@ if (editId) {
         testers.push([t.track, `${groups.length} Google Group${groups.length === 1 ? '' : 's'}`]);
       } catch (e) {
         testers.push([t.track, `error: ${e.message}`]);
+        warn('edits.testers.get', `${t.track}: ${e.message}`);
       }
     }
   } finally {
@@ -75,9 +81,11 @@ if (editId) {
 // applications.tracks.releases.list (no edit needed): the review state.
 const trackNames = tracks?.map((t) => t.track) ?? ['internal', 'alpha', 'beta', 'production'];
 const reviews = [];
+let reviewsRead = false;
 for (const name of trackNames) {
   try {
     const releases = (await call('GET', `/tracks/${encodeURIComponent(name)}/releases`)).releases ?? [];
+    reviewsRead = true;
     if (releases.length === 0) reviews.push([name, '(none)', '', '']);
     for (const r of releases) {
       reviews.push([
@@ -89,6 +97,7 @@ for (const name of trackNames) {
     }
   } catch (e) {
     reviews.push([name, '', '', `error: ${e.message}`]);
+    warn('tracks.releases.list', `${name}: ${e.message}`);
   }
 }
 
@@ -140,8 +149,8 @@ if (errors.length) {
   lines.push('', '### Errors', '', table(['Call', 'Error'], errors));
 }
 report(lines.join('\n'));
-// The run fails only if the tracks could not be read; every error is reported above.
-process.exit(tracks ? 0 : 1);
+// The run fails only if nothing at all could be read; every error is reported above.
+process.exit(tracks || reviewsRead ? 0 : 1);
 
 async function getToken() {
   const now = Math.floor(Date.now() / 1000);
@@ -168,10 +177,11 @@ async function getToken() {
         assertion: `${unsigned}.${signature}`,
       }),
     });
-    return body.access_token;
+    if (body.access_token) return body.access_token;
   } catch (e) {
     fail(`Could not get an access token from Google: ${e.message}`);
   }
+  fail('Google returned no access token.');
 }
 
 function call(method, path, json) {
@@ -204,7 +214,11 @@ async function request(url, init) {
 
 function note(callName, e) {
   errors.push([callName, e.message]);
-  console.log(`::warning title=${callName} failed::${forCommand(e.message)}`);
+  warn(callName, e.message);
+}
+
+function warn(callName, message) {
+  console.log(`::warning title=${callName} failed::${forCommand(message)}`);
 }
 
 // Workflow commands treat % and line breaks specially.
@@ -223,16 +237,27 @@ function cell(value) {
   return clean(String(value ?? '')).replace(/\|/g, '\\|');
 }
 
-// Removes anything identifying the key, in case Google echoes it in an error.
+// Removes the token and anything identifying the key or its Cloud project, in
+// case Google echoes them in an error. The package name is left whole.
 function clean(text) {
-  let out = String(text).replace(/\s+/g, ' ').trim();
+  const out = String(text).replace(/\s+/g, ' ').trim();
+  return PACKAGE ? out.split(PACKAGE).map(scrub).join(PACKAGE) : scrub(out);
+}
+
+function scrub(text) {
+  let out = text;
   for (const [secret, label] of [
+    [token, '[token]'],
     [key?.client_email, '[service account]'],
     [key?.private_key_id, '[key id]'],
+    [key?.client_id, '[client id]'],
+    [key?.project_id, '[project]'],
   ]) {
-    if (secret) out = out.split(secret).join(label);
+    if (secret) out = out.split(String(secret)).join(label);
   }
-  return out.replace(/-----BEGIN [^-]*-----.*?-----END [^-]*-----/g, '[private key]');
+  return out
+    .replace(/(projects?[/=: ]+)\d{6,}/gi, '$1[project number]')
+    .replace(/-----BEGIN [^-]*-----.*?-----END [^-]*-----/g, '[private key]');
 }
 
 function report(markdown) {

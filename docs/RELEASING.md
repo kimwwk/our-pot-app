@@ -117,11 +117,18 @@ It refuses to run from any other branch. The run summary (and the log) shows:
   testers, or the error Play returns. The addresses are left out because this
   repo's run logs are public. Email-list testers (the usual internal testing
   setup) cannot be read through the API; check them in Play Console.
-- **Errors**: any call the beta key may not make. The other calls still run; the
-  run fails only if the key does not work or the track list could not be read.
+- **Errors**: any call the beta key may not make, also shown as warnings on the
+  run. The other calls still run; the run fails only if the key does not work or
+  nothing at all could be read (neither the track list nor any review state).
 
 It changes nothing on Play: it opens an edit only to read, then deletes it
-without committing.
+without committing. But Play allows one open edit per app per service account,
+so opening one ends any other open edit made with the beta key, such as the one
+Release Beta uploads through. Play status therefore shares Release Beta's
+concurrency group: it waits while a beta is being cut, and a beta started
+meanwhile waits for it (about a minute). GitHub keeps only one waiting run per
+group, so do not start it while a second beta is queued: it would replace that
+queued beta.
 
 If the internal track shows the beta as `completed` and `PUBLISHED`, Play is
 serving it and the cause is on the phone's side: the Google account signed in to

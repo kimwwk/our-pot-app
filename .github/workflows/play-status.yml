@@ -2,6 +2,9 @@
 # releases, their review state, and the testers Play returns for testing tracks.
 # Run by hand only. It opens a Play edit only to read and always deletes it; it
 # never commits an edit or changes anything on Play. See docs/RELEASING.md.
+# Play allows one open edit per app per service account, so opening one ends
+# any other open edit made with the beta key: the job therefore never runs
+# while a Release Beta run is in progress.
 name: Play status (read-only)
 
 on:
@@ -25,7 +28,14 @@ jobs:
   status:
     needs: check-ref
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Each Play call may take up to 30 s; this covers about 25 of them.
+    timeout-minutes: 15
+    # Release Beta's group (release-beta.yml), so this waits for a running
+    # beta upload and a beta waits for this. GitHub keeps one pending run per
+    # group: starting this while a second beta is queued replaces that beta.
+    concurrency:
+      group: release-beta
+      cancel-in-progress: false
     # Holds PLAY_BETA_SERVICE_ACCOUNT_JSON; only develop may use it.
     environment: play-beta
     permissions:
