@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Build a debug APK of the app in <source-dir> for the emulator tests.
 # Usage: e2e/android/build-debug-apk.sh <source-dir> <output-apk>
+# It runs npm ci in <source-dir> (replacing node_modules) and puts back the two
+# tracked files it edits when it exits.
 #
 # Test builds differ from release builds only in this:
 # - debug build type (WebView debugging on, so Playwright can drive the app);
@@ -13,6 +15,17 @@ source_dir=$(cd "$1" && pwd)
 output_apk=$(realpath -m "$2")
 manifest="$source_dir/android/app/src/main/AndroidManifest.xml"
 gradle_file="$source_dir/android/app/build.gradle"
+
+# The edits below are for this build only.
+saved=$(mktemp -d)
+cp "$gradle_file" "$saved/build.gradle"
+cp "$manifest" "$saved/AndroidManifest.xml"
+restore_tracked_files() {
+    cp "$saved/build.gradle" "$gradle_file"
+    cp "$saved/AndroidManifest.xml" "$manifest"
+    rm -rf "$saved"
+}
+trap restore_tracked_files EXIT
 
 cd "$source_dir"
 npm ci --no-audit --no-fund

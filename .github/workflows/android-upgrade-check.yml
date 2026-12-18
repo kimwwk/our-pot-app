@@ -1,10 +1,12 @@
 name: Android upgrade check
 
-# Run before each beta: installs the baseline version on an emulator, fills it with
-# real-looking data, installs the candidate over it like a Play Store update,
-# and checks that every record survived. The candidate is the branch or tag
-# this workflow runs on; the baseline is the tag of the version on the owner's
-# phone (see docs/RELEASING.md, "Cut a beta").
+# Run before each beta and each production release: installs the baseline
+# version on an emulator, fills it with real-looking data, installs the
+# candidate over it like a Play Store update, and checks that every record
+# survived the candidate's migrations and that the schema matches a fresh
+# install. The candidate is the branch or tag this workflow runs on; the
+# baseline is the tag of the version being upgraded from (see docs/RELEASING.md,
+# "Cut a beta" and "Release to production").
 #
 #   gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app
 
@@ -12,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       baseline_ref:
-        description: 'Tag of the version on the owner''s phone'
+        description: 'Tag of the version being upgraded from (see docs/RELEASING.md)'
         required: true
         default: 'v2.1.1'
 
@@ -36,6 +38,8 @@ jobs:
     steps:
       - name: Checkout candidate
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -61,6 +65,7 @@ jobs:
         with:
           ref: ${{ env.BASELINE_REF }}
           path: build/baseline-src
+          persist-credentials: false
 
       - name: Build baseline debug APK
         run: bash e2e/android/build-debug-apk.sh build/baseline-src build/baseline.apk
@@ -82,7 +87,7 @@ jobs:
 
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ env.API_LEVEL }}
           target: google_apis
@@ -93,7 +98,7 @@ jobs:
           script: echo "Emulator snapshot created"
 
       - name: Run upgrade check on the emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           BASELINE_APK: ${{ github.workspace }}/build/baseline.apk
           CANDIDATE_APK: ${{ github.workspace }}/build/candidate.apk
