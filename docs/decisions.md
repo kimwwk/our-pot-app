@@ -53,6 +53,49 @@ CI and would silently change if the tag moved.
 - The plugin's own JSON export/import is not covered by these tests; the
   end-to-end tests cover the full backup round trip.
 
+## [2026-12-18] Android emulator checks: smoke test on every PR, upgrade check before each release
+
+**Context**: The data tests run the app's code on sql.js, not on the phone's
+native SQLite plugin, and nothing checked that the installed app starts, keeps
+its data across a restart, or survives being updated over the version on the
+owner's phone. A build on the phone cannot be pulled back.
+
+**Decision**: Playwright drives the debug app's WebView on an Android emulator
+(API 34, google_apis, x86_64) in GitHub Actions. `android-smoke.yml` runs on
+every pull request: fresh install, add an expense through the UI, kill and
+relaunch, check the row and the balance, and run the plugin's JSON export and
+import (the format of the app's backups) into a scratch database.
+`android-upgrade-check.yml` is started by hand before each beta and each
+production release: it builds the baseline tag and the candidate with the same
+debug key, installs the baseline, adds an expense through the UI plus the
+v2.1.1 test fixture data, and installs the candidate over it with
+`adb install -r`. Once the candidate has run its newest migration, it compares
+every row of every table, then compares the schema with a fresh install of the
+candidate.
+CI builds use the application id `com.ourpot.app.dev` and turn Firebase
+Analytics collection off, so test runs never mix with the owner's app or
+analytics.
+
+**Alternatives**: Running the emulator on the developer machine overloads it.
+Espresso or Appium would need Java test code or another server to drive a UI
+that is a web page. Firebase Test Lab costs money and needs a service account.
+Testing the upgrade with the release AABs would need the signing keys in a
+workflow anyone can start.
+
+**Consequences**:
+- The smoke test adds about 4 minutes of wall time to each PR, in parallel with
+  the other checks.
+- The upgrade check proves the data survives; it does not test Play's own
+  update path or the release signing key.
+- `baseline_ref` must be set to the version being upgraded from: the owner's
+  beta before a beta, the production version before a production release (see
+  `docs/RELEASING.md`).
+- The atomic apply of a ChangeSet is tested on sql.js; that the native plugin
+  rolls back a failed `executeSet` is assumed, not tested on a device.
+- No test runs the app's own restore screen on Android (the system file picker
+  cannot be driven); the smoke test covers the plugin's export and import, and
+  the web tests cover the restore screen.
+
 ## [2026-12-18] Beta channel on Play internal testing, production rebuilt from the approved beta
 
 **Context**: The owner's phone runs the Play build with real data, and a build on

@@ -31,7 +31,7 @@ production release needs.
 - **`develop`** is the default branch. Betas and production builds are made from
   it, and both workflows refuse to run from any other branch.
 - **`main`** is production. It is brought up to each production release
-  afterwards (see step 7 below), and Vercel deploys the production web app from it.
+  afterwards (see step 8 below), and Vercel deploys the production web app from it.
 - **Tags**: `vX.Y.Z-beta.N` are made only by Release Beta and `vX.Y.Z` only by
   Release Production. A tag ruleset stops `v*` tags from being moved or deleted;
   they are the record of what was tested and what shipped. `v*` tags do not start
@@ -71,31 +71,49 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
 1. Check `version` in `package.json` on `develop` is the **next, unreleased**
    version (e.g. `2.1.2` while `2.1.1` is live). If it is already released, bump it
    in a PR first; the workflow refuses to build betas of a released version.
-2. Run it:
+2. Check the upgrade first. Run **Android upgrade check** on develop, with
+   `baseline_ref` set to the version on the owner's phone (`v2.1.1` until the
+   first beta, then the newest `vX.Y.Z-beta.N` tag):
+   - GitHub → Actions → **Android upgrade check** → Run workflow, or
+   - `gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app`
+
+   It installs the baseline on an emulator, fills it with real-looking data,
+   installs develop over it like a Play update and fails if any record changed or
+   went missing (about 7 minutes). If it fails, do not cut the beta; the run's
+   report artifact lists the records.
+3. Run it:
    - GitHub → Actions → **Release Beta (Play internal testing)** → Run workflow →
      Use workflow from **develop**, or
    - `gh workflow run release-beta.yml --ref develop -R kimwwk/our-pot-app`
-3. The workflow picks the next beta number from the existing `vX.Y.Z-beta.*` tags,
+4. The workflow picks the next beta number from the existing `vX.Y.Z-beta.*` tags,
    runs the tests, builds a signed AAB (`com.ourpot.app`, same upload key, beta
    API), keeps it as a workflow artifact, tags the commit `vX.Y.Z-beta.N`, and
    uploads it to internal testing. The run summary shows the version, versionCode,
    commit and tag.
-4. If `PLAY_BETA_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the
+5. If `PLAY_BETA_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the
    run shows a "Play upload skipped" warning). Download the AAB artifact and upload
    it in Play Console → Test and release → Testing → Internal testing → Create new
    release.
-5. Internal testing has no review; the phone gets the update from the Play Store,
+6. Internal testing has no review; the phone gets the update from the Play Store,
    usually within minutes.
 
 ## Release to production (only after the owner's go)
 
-1. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`. It must be
+1. Check the upgrade production users would get from the beta you will propose
+   (e.g. `v2.1.2-beta.3`). They go from the current production version straight
+   to that beta's code, skipping the other betas, so run **Android upgrade check**
+   from the beta tag, with `baseline_ref` set to the current production tag
+   (`v2.1.1` until 2.1.2 ships):
+   - `gh workflow run android-upgrade-check.yml --ref v2.1.2-beta.3 -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app`
+
+   If it fails, do not ask the owner for the go.
+2. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`. It must be
    the newest beta of its version.
-2. Run it:
+3. Run it:
    - GitHub → Actions → **Release Production (Play production track)** → Run
      workflow → Use workflow from **develop** → `beta_tag` = `v2.1.2-beta.3`, or
    - `gh workflow run release-production.yml --ref develop -f beta_tag=v2.1.2-beta.3 -R kimwwk/our-pot-app`
-3. First, before the owner is asked anything, the run stops (nothing built,
+4. First, before the owner is asked anything, the run stops (nothing built,
    tagged or released) if:
    - it was not started from `develop`, or `beta_tag` is not a beta tag;
    - `vX.Y.Z` already exists, or a newer `vX.Y.Z` is already in production;
@@ -103,17 +121,17 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
      exists (a phone on that newer beta would get older code over its data);
    - `package.json` at the tag is not `X.Y.Z`, or no successful Release Beta run
      exists for that commit.
-4. Then the run waits for the owner: on its page, **Review deployments** →
+5. Then the run waits for the owner: on its page, **Review deployments** →
    `play-production` → **Approve and deploy**.
-5. After approval it stops again, before building, if
+6. After approval it stops again, before building, if
    `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` is not set or a newer beta was cut while
    it waited. Otherwise it rebuilds the beta's commit with the production API.
    Only the API address and the version (`2.1.2`, `2010299`) differ from the tested
    beta.
-6. It uploads to the production track, then tags the commit `vX.Y.Z` and creates
+7. It uploads to the production track, then tags the commit `vX.Y.Z` and creates
    the GitHub release with the AAB attached. If the upload fails, nothing is
    tagged and the run can be repeated.
-7. The owner or the coordinator (never a worker) then syncs `main`: create a branch
+8. The owner or the coordinator (never a worker) then syncs `main`: create a branch
    at `vX.Y.Z` and open a PR from it into `main`. The first such PR also removes the
    old tag-triggered `build-android.yml` from `main`. Vercel then redeploys the
    production web app from `main`.
