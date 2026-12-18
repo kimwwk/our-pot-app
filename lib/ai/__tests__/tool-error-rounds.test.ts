@@ -24,6 +24,13 @@ const waiting = (): Part => ({
   state: 'input-available',
   input: { title: 'Konbini' },
 });
+const decided = (): Part => ({
+  type: 'tool-confirmChangeSet',
+  toolCallId: `call_${++nextId}`,
+  state: 'output-available',
+  input: { title: 'Konbini' },
+  output: { success: true },
+});
 const text = (value: string): Part => ({ type: 'text', text: value });
 
 /** A conversation whose AI reply went through the given rounds, one array of parts per round. */
@@ -77,6 +84,19 @@ describe('shouldResendToAi', () => {
     const messages = conversation([failed()], [failed()], [succeeded()], [failed()], [failed()]);
     expect(shouldResendToAi({ messages })).toBe(true);
     expect(gaveUpAfterToolErrors(messages)).toBe(false);
+  });
+
+  it("always sends back the user's decision on a proposal, even in a third failed round", () => {
+    // The AI proposed in the same round as a failed call: the review waits for the user.
+    const proposed = conversation([failed()], [failed()], [failed(), waiting()]);
+    expect(shouldResendToAi({ messages: proposed })).toBe(false);
+    expect(gaveUpAfterToolErrors(proposed)).toBe(false);
+
+    // The user approved or asked for changes: the decision goes to the AI, no "try rephrasing".
+    const answered = conversation([failed()], [failed()], [failed(), decided()]);
+    expect(trailingToolErrorRounds(answered)).toBe(0);
+    expect(shouldResendToAi({ messages: answered })).toBe(true);
+    expect(gaveUpAfterToolErrors(answered)).toBe(false);
   });
 
   it('does not resend while a tool call still waits for the user, or after a text answer', () => {
