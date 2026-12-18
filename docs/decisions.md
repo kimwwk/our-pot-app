@@ -1,5 +1,71 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Beta channel on Play internal testing, production rebuilt from the approved beta
+
+**Context**: The owner's phone runs the Play build with real data, and a build on
+a phone can't be pulled back. We want every change to reach that phone as a beta
+first, talking to a beta API (`our-pot-api-beta.kivov-digital.workers.dev`), and
+only an approved beta to go to production. Releases used to be built by pushing a
+`v*` tag (`build-android.yml`) and uploaded to Play by hand. The versionCode was
+`MAJOR*10000 + MINOR*100 + PATCH`, which leaves no room for betas below the
+production build of the same version.
+
+**Decision**: Two hand-run workflows (details and owner setup in
+[RELEASING.md](./RELEASING.md)):
+- **Release Beta** (from `develop` only) runs the tests, builds `com.ourpot.app`
+  with the same upload key and the beta API as `X.Y.Z-beta.N`, tags the commit
+  `vX.Y.Z-beta.N`, and uploads to the Play internal testing track. Without its Play
+  key it still builds, keeps the AAB as an artifact and reports the upload as
+  skipped.
+- **Release Production** (from `develop` only, approved by the owner in GitHub)
+  takes an approved beta tag and refuses it unless it is the newest beta of its
+  version, is on `develop`, came from a successful Release Beta run and is newer
+  than the latest production release. It rebuilds that commit with the production
+  API as `X.Y.Z`, uploads to the production track, then tags `vX.Y.Z` and creates
+  the GitHub release. Without its Play key it stops before building. It has no
+  push, tag or schedule trigger.
+- **Two Play keys, two environments**: the beta service account can only release
+  to testing tracks and lives in the `play-beta` environment
+  (`PLAY_BETA_SERVICE_ACCOUNT_JSON`). The production one lives in
+  `play-production` (`PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON`), which needs the
+  owner's approval. Both environments accept only `develop`, so no other branch
+  can read either key, and an edited beta workflow cannot reach production.
+
+New versionCode scheme in `android/app/build.gradle`:
+`MAJOR*1000000 + MINOR*10000 + PATCH*100 + BUILD`, where BUILD is the beta number
+(1-98) or 99 for production. Beta numbers come from the existing beta tags.
+`build-android.yml` (tag-triggered release) is removed: Release Production replaces
+it, and a second path creating `vX.Y.Z` tags would conflict with it.
+
+**Alternatives**:
+- *Separate beta app id* (like `com.ourpot.app.dev`): rejected; it installs
+  next to the real app instead of upgrading it, so betas never see real data.
+- *Promote the beta AAB itself to production*: rejected; the API address is baked
+  in at build time, so the beta binary talks to the beta API. Rebuilding the same
+  commit changes only the API address and the version.
+- *One Play key as a repository secret*: rejected; every branch's workflows can
+  read repository secrets, and a key with the production permission in the beta
+  workflow is one edit away from publishing betas to production.
+- *versionCode from the run number or a timestamp*: rejected; it can't guarantee
+  that production of a version outranks its betas while the next version's betas
+  outrank that production build.
+
+**Consequences**:
+- versionCode jumps from `20101` (2.1.1) to seven digits (`2010201` for
+  `2.1.2-beta.1`, `2010299` for `2.1.2`); every new code is higher than every old
+  one. Limits: MINOR and PATCH at most 99, 98 betas per version.
+- Betas refuse to build a version that is already released: bump `package.json`
+  on `develop` before the first beta of a release.
+- Each version can go to production once (the `vX.Y.Z` tag check).
+- `develop` is the default branch (so the workflows can be dispatched) and is
+  protected. `main` stays production and is synced after each production release
+  through a PR from the `vX.Y.Z` commit, by the owner or the coordinator.
+- A tag ruleset keeps `v*` tags from being moved or deleted, so a beta tag always
+  points at the commit the owner tested.
+- Betas and production share the on-device database and the Firebase app, so beta
+  migrations run on real data and beta analytics mix with production (filter by
+  app version).
+
 ## [2026-06-04] Migrate workers to the kivov-digital Cloudflare account (v2.1.1)
 
 **Context**: The backend API and landing page moved to a new Cloudflare account.

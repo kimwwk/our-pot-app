@@ -62,6 +62,11 @@ npx cap sync android            # copy web assets into the native project
 ./build-android-production.sh   # signed release build
 ```
 
+### Releasing
+
+Betas go to Google Play internal testing and approved betas to production through
+two hand-run GitHub Actions workflows. See [RELEASING.md](./docs/RELEASING.md).
+
 ## Project layout
 
 ```
