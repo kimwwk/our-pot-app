@@ -1,5 +1,35 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Read-only Play status workflow with the beta key
+
+**Context**: Release Beta reported 2.1.2-beta.2 as uploaded to internal testing,
+but the owner's phone saw no update, and nobody but the owner can open Play
+Console. We need to see what Play has for each beta without it.
+
+**Decision**: `play-status.yml`, run by hand from `develop` in the `play-beta`
+environment, runs `.github/scripts/play-status.mjs`. The script signs a JWT with
+the beta service account key using Node's own crypto and calls the Play
+Developer API with plain `fetch`. It opens an edit, lists every track and the
+testers of each testing track, deletes the edit without committing, and reads
+each track's review state with `tracks.releases.list`. A failed call is
+reported and the rest still run. The key comes in only through the step's
+environment. The output is scrubbed of the account's email and key id, and
+lists only how many tester Google Groups each track has, because this repo's
+run logs are public.
+
+**Alternatives**: `googleapis` or `google-auth-library` would add an install
+step and a dependency to pin, for a few HTTP calls. A separate read-only service
+account would need the owner to create a key and grant it access; the beta key
+can already open edits, and any call it may not make is reported, not fatal.
+Putting the key in a file for a CLI tool would leave it on disk.
+
+**Consequences**:
+- Opening an edit is not a change on Play. If a Release Beta upload commits
+  while the edit is open, Play may invalidate it and the run reports that
+  deleting it failed; avoid running both at once.
+- Email-list testers cannot be read through the API, so the workflow cannot show
+  whether the owner's account is on the internal testers list.
+
 ## [2026-12-18] The app stops resending to the AI after 3 failed tool rounds in a row
 
 **Context**: When an AI tool call fails (for example a yen amount with
