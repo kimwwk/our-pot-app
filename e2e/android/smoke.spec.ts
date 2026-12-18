@@ -28,9 +28,14 @@ test.afterAll(async () => {
     await device?.close();
 });
 
-test('an expense added by hand is still there after the app restarts', async () => {
+/** Each test starts from a fresh install, so it does not depend on another test. */
+async function freshInstall() {
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
+}
+
+test('an expense added by hand is still there after the app restarts', async () => {
+    await freshInstall();
     let page = await launch(device);
     await expect(balanceHeading(page)).toHaveText(/0\.00/);
 
@@ -52,7 +57,9 @@ test('an expense added by hand is still there after the app restarts', async () 
 });
 
 test('the native backup format brings back every record', async () => {
+    await freshInstall();
     let page = await launch(device);
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
     await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Groceries' });
     await stop(device);
     page = await launch(device);
