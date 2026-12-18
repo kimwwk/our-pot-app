@@ -8,17 +8,19 @@
  */
 
 import { ulid } from "ulid";
+import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
 import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
-import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
-import { validateTransactionProposal, validateCategoryProposal } from "../validation";
+import { TransactionRepository, type TransactionFilters } from "@/lib/data/repositories/TransactionRepository";
+import { validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
+import type { ChangeRequest } from "../types";
 import { getTodayDateString } from "@/lib/utils";
 
 // ============================================================================
 // READ TOOL EXECUTORS
 // ============================================================================
 
-export async function executeGetCategories(db: any, accountId: string) {
+export async function executeGetCategories(db: SQLiteDBConnection, accountId: string) {
   const repo = new CategoryRepository(db);
   const categories = await repo.getAllByAccount(accountId);
 
@@ -33,7 +35,7 @@ export async function executeGetCategories(db: any, accountId: string) {
   };
 }
 
-export async function executeGetMembers(db: any, accountId: string) {
+export async function executeGetMembers(db: SQLiteDBConnection, accountId: string) {
   const repo = new MemberRepository(db);
   const members = await repo.getHumanMembersByAccount(accountId);
 
@@ -48,7 +50,7 @@ export async function executeGetMembers(db: any, accountId: string) {
 }
 
 export async function executeSearchTransactions(
-  db: any,
+  db: SQLiteDBConnection,
   accountId: string,
   params: {
     query?: string;
@@ -62,7 +64,7 @@ export async function executeSearchTransactions(
 ) {
   const repo = new TransactionRepository(db);
 
-  const filters: any = {
+  const filters: TransactionFilters & { accountId: string } = {
     accountId,
     limit: params.limit || 20,
   };
@@ -100,7 +102,7 @@ export async function executeSearchTransactions(
 // HELPER: Get Kitty Member
 // ============================================================================
 
-export async function getKittyMemberId(db: any, accountId: string): Promise<string> {
+export async function getKittyMemberId(db: SQLiteDBConnection, accountId: string): Promise<string> {
   const repo = new MemberRepository(db);
   const kitty = await repo.getKittyMember(accountId);
 
@@ -117,11 +119,11 @@ export async function getKittyMemberId(db: any, accountId: string): Promise<stri
 
 // Executor result types
 export type ExecutorResult =
-  | { success: true; enrichedToolInput: Record<string, unknown>; [key: string]: any }
-  | { success: false; error?: string; errors?: any[] };
+  | { success: true; enrichedToolInput: Record<string, unknown>; [key: string]: unknown }
+  | { success: false; error?: string; errors?: ValidationError[] };
 
 export async function executeCreateTransactionChangeRequest(
-  db: any,
+  db: SQLiteDBConnection,
   accountId: string,
   params: {
     type: "EXPENSE";
@@ -183,7 +185,7 @@ export async function executeCreateTransactionChangeRequest(
 }
 
 export async function executeUpdateTransactionChangeRequest(
-  _db: any,
+  _db: SQLiteDBConnection,
   _accountId: string,
   params: {
     transactionId: string;
@@ -217,7 +219,7 @@ export async function executeUpdateTransactionChangeRequest(
 }
 
 export async function executeDeleteTransactionChangeRequest(
-  _db: any,
+  _db: SQLiteDBConnection,
   _accountId: string,
   params: {
     transactionId: string;
@@ -237,7 +239,7 @@ export async function executeDeleteTransactionChangeRequest(
 }
 
 export async function executeCreateCategoryChangeRequest(
-  _db: any,
+  _db: SQLiteDBConnection,
   accountId: string,
   params: {
     name: string;
@@ -291,9 +293,9 @@ export interface ChangeSetConfirmationActions {
     title: string;
     description?: string;
     toolCallId?: string;
-  }, db: any) => Promise<string>;
+  }, db: SQLiteDBConnection) => Promise<string>;
   clearBuffer: () => void;
-  getBufferAsArray: () => any[];
+  getBufferAsArray: () => ChangeRequest[];
 }
 
 export async function executeConfirmChangeSet(
@@ -303,7 +305,7 @@ export async function executeConfirmChangeSet(
     description?: string;
   },
   toolCallId: string | undefined,
-  db: any // Database instance
+  db: SQLiteDBConnection // Database instance
 ) {
   // Check if there are changes
   const buffer = changeSetActions.getBufferAsArray();

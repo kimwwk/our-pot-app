@@ -77,9 +77,9 @@ export const SQLiteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
                 setDb(database);
                 setIsInitialized(true);
 
-            } catch (err: any) {
+            } catch (err) {
                 console.error('SQLite initialization failed', err);
-                setError(err);
+                setError(err as Error);
                 setIsInitialized(true); // Set to true even on error so UI can show error state
             }
         };

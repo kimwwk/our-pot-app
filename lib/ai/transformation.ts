@@ -9,11 +9,17 @@
  */
 
 import { ulid } from 'ulid';
+import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import type {
   ChangeRequest,
+  ChangeSetMetadata,
   OperationType,
   EntityType,
 } from './types';
+import type { ExecutorResult } from './tools/tool-executors';
+
+/** A change request before the ChangeSet context gives it an id and an order. */
+type NewChangeRequest = Omit<ChangeRequest, 'id' | 'createdAt' | 'executionOrder' | 'changesetId'>;
 
 // ============================================================================
 // Tool Name Parsing
@@ -214,7 +220,7 @@ export function makeBufferKeyFromRequest(request: ChangeRequest): string {
  * This provides the "before" snapshot for the ChangeRequest
  */
 async function fetchCurrentData(
-  db: any,
+  db: SQLiteDBConnection,
   entityType: EntityType,
   entityId: string
 ): Promise<Record<string, unknown> | null> {
@@ -264,14 +270,14 @@ function isTempId(entityId: string | null): boolean {
  */
 async function addToBuffer(
   changeSetActions: {
-    addChangeRequest: (key: string, request: any) => void;
+    addChangeRequest: (key: string, request: NewChangeRequest) => void;
     removeChangeRequest: (key: string) => void;
-    getBufferAsArray?: () => any[];
+    getBufferAsArray?: () => ChangeRequest[];
   },
   entityType: EntityType,
   operation: OperationType,
   enrichedToolInput: Record<string, unknown>,
-  db: any
+  db: SQLiteDBConnection
 ) {
   // Handle delete with temp ID - remove from buffer instead of creating delete operation
   if (operation === 'delete') {
@@ -303,7 +309,7 @@ async function addToBuffer(
   );
 
   // For buffer key: use entityId (for updates/deletes) or proposedData.id (for creates)
-  const keyId = changeRequest.entityId || (changeRequest.proposedData as any)?.id;
+  const keyId = changeRequest.entityId || (changeRequest.proposedData?.id as string | null);
   const key = makeBufferKey(entityType, keyId);
 
   changeSetActions.addChangeRequest(key, changeRequest);
@@ -351,14 +357,14 @@ export async function handleToolCall(
   toolName: string,
   args: unknown,
   context: {
-    db: any;
+    db: SQLiteDBConnection;
     accountId: string;
     changeSetActions: {
-      addChangeRequest: (key: string, request: any) => void;
+      addChangeRequest: (key: string, request: NewChangeRequest) => void;
       removeChangeRequest: (key: string) => void;
-      transitionToPendingApproval: (metadata: any, db: any) => Promise<string>;
+      transitionToPendingApproval: (metadata: ChangeSetMetadata, db: SQLiteDBConnection) => Promise<string>;
       clearBuffer: () => void;
-      getBufferAsArray: () => any[];
+      getBufferAsArray: () => ChangeRequest[];
     };
   }
 ): Promise<ToolHandlerResult> {
@@ -371,31 +377,31 @@ export async function handleToolCall(
       const { entity, operation } = parseChangeRequestToolName(toolName);
 
       // Route to appropriate executor based on entity and operation
-      let result: any;
+      let result: ExecutorResult;
 
       if (entity === 'transaction' && operation === 'create') {
         result = await executors.executeCreateTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          args as Parameters<typeof executors.executeCreateTransactionChangeRequest>[2]
         );
       } else if (entity === 'transaction' && operation === 'update') {
         result = await executors.executeUpdateTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          args as Parameters<typeof executors.executeUpdateTransactionChangeRequest>[2]
         );
       } else if (entity === 'transaction' && operation === 'delete') {
         result = await executors.executeDeleteTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          args as Parameters<typeof executors.executeDeleteTransactionChangeRequest>[2]
         );
       } else if (entity === 'category' && operation === 'create') {
         result = await executors.executeCreateCategoryChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          args as Parameters<typeof executors.executeCreateCategoryChangeRequest>[2]
         );
       } else {
         return { type: 'error', errorText: `Unsupported changeset tool: ${toolName}` };
@@ -433,7 +439,7 @@ export async function handleToolCall(
       const result = await executors.executeSearchTransactions(
         context.db,
         context.accountId,
-        args as any
+        args as Parameters<typeof executors.executeSearchTransactions>[2]
       );
       return { type: 'success', output: result };
     }
@@ -455,7 +461,7 @@ export async function handleToolCall(
 
       const result = await executors.executeConfirmChangeSet(
         context.changeSetActions,
-        args as any,
+        args as Parameters<typeof executors.executeConfirmChangeSet>[1],
         undefined, // toolCallId will be set by caller
         context.db
       );

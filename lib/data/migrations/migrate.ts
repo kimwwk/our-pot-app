@@ -53,7 +53,7 @@ export async function runMigrations(db: SQLiteDBConnection) {
                         .filter(line => !line.startsWith('--') && line.length > 0)
                         .join('\n');
 
-                    const statements: { statement: string; values: any[] }[] = [];
+                    const statements: { statement: string; values: unknown[] }[] = [];
                     let currentStatement = '';
                     let insideBeginEnd = false;
 
@@ -103,7 +103,7 @@ export async function runMigrations(db: SQLiteDBConnection) {
                     [migration.version, migration.description]
                 );
                 console.log(`Migration ${migration.version} applied successfully`);
-            } catch (error: any) {
+            } catch (error) {
                 console.error(`Failed to apply migration ${migration.version}:`, error);
                 throw error;
             }

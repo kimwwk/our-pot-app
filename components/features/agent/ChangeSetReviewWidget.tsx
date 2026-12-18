@@ -17,12 +17,21 @@ interface ChangeSetReviewWidgetProps {
   onModifyRequest: (message: string) => void;
 }
 
+interface ChangeFields {
+  name?: string;
+  description?: string;
+  merchant?: string;
+  amount?: number;
+  category_id?: string;
+  [key: string]: unknown;
+}
+
 interface ParsedChange {
   id: string;
   operation: string;
   entity: string;
-  proposedData: any;
-  currentData: any;
+  proposedData: ChangeFields | null;
+  currentData: ChangeFields | null;
   categoryName?: string;
   currentCategoryName?: string;
 }
@@ -63,8 +72,8 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
       const categoryMap = new Map(categories.map(c => [c.id, c.name]));
 
       const parsed = changes.map(change => {
-        const proposedData = change.proposedData;
-        const currentData = change.currentData;
+        const proposedData = change.proposedData as ChangeFields | null;
+        const currentData = change.currentData as ChangeFields | null;
         const categoryName = proposedData?.category_id ? categoryMap.get(proposedData.category_id as string) : undefined;
         const currentCategoryName = currentData?.category_id ? categoryMap.get(currentData.category_id as string) : undefined;
 

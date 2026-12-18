@@ -15,7 +15,7 @@ export class TransactionRepository extends BaseRepository {
 
     async getAllByAccount(accountId: string, filters?: TransactionFilters): Promise<Transaction[]> {
         let query = `SELECT * FROM transactions WHERE account_id = ? AND deleted_at IS NULL`;
-        const params: any[] = [accountId];
+        const params: unknown[] = [accountId];
 
         if (filters) {
             if (filters.startDate) {
@@ -79,7 +79,7 @@ export class TransactionRepository extends BaseRepository {
 
         const values = Object.keys(changes)
             .filter(key => key !== 'id')
-            .map(key => (changes as any)[key]);
+            .map(key => (changes as Record<string, unknown>)[key]);
 
         const now = new Date().toISOString();
 

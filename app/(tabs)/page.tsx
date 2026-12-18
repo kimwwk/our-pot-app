@@ -5,7 +5,7 @@ import { KittyBalanceCard } from "@/components/features/dashboard/KittyBalanceCa
 import { QuickActions } from "@/components/features/dashboard/QuickActions";
 import { SpendingInsightCard } from "@/components/features/dashboard/SpendingInsightCard";
 import { MemberContributionsCard } from "@/components/features/dashboard/MemberContributionsCard";
-import { AddExpenseSheet } from "@/components/sheets/AddExpenseSheet";
+import { AddExpenseSheet, type NewExpense } from "@/components/sheets/AddExpenseSheet";
 import { AddContributeSheet } from "@/components/sheets/AddContributeSheet";
 import { EditExpenseSheet } from "@/components/sheets/EditExpenseSheet";
 import { EditContributionSheet } from "@/components/sheets/EditContributionSheet";
@@ -33,7 +33,7 @@ export default function HomePage() {
         return transactions.find(t => t.id === editingTransactionId);
     }, [editingTransactionId, transactions]);
 
-    const handleAddExpense = async (data: any) => {
+    const handleAddExpense = async (data: NewExpense) => {
         if (!db || !account) return;
 
         try {

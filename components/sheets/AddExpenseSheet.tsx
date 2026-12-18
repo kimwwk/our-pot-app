@@ -23,17 +23,19 @@ import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { getTodayDateString } from "@/lib/utils"
 
+export interface NewExpense {
+    description: string
+    amount: number
+    categoryId: string
+    memberId: string
+    date: string
+    note?: string
+}
+
 interface AddExpenseSheetProps {
     isOpen: boolean
     onClose: () => void
-    onSubmit: (expense: {
-        description: string
-        amount: number
-        categoryId: string
-        memberId: string
-        date: string
-        note?: string
-    }) => void
+    onSubmit: (expense: NewExpense) => void
 }
 
 type OverlayType = "amount" | "category" | "payer" | null

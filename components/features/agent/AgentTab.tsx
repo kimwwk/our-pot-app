@@ -47,7 +47,7 @@ export function AgentTab() {
     changeSetContextRef.current = changeSetContext;
   }, [db, account, isInitialized, changeSetContext]);
 
-  const pendingConfirmationResolver = useRef<((result: any) => void) | null>(null);
+  const pendingConfirmationResolver = useRef<((result: unknown) => void) | null>(null);
 
   const [activeMode, setActiveMode] = useState<AgentMode>("direct");
   const [inputValue, setInputValue] = useState("");
@@ -107,7 +107,7 @@ export function AgentTab() {
           errorText: result.errorText,
         });
       } else if (result.type === 'pause') {
-        pendingConfirmationResolver.current = (resultData: any) => {
+        pendingConfirmationResolver.current = (resultData: unknown) => {
           addToolOutput({
             tool: toolCall.toolName,
             toolCallId: toolCall.toolCallId,

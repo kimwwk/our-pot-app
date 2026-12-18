@@ -37,7 +37,7 @@ export class ChangeSetRepository extends BaseRepository {
         try {
             // Use executeSet for batch operations instead of manual transaction management
             // Capacitor SQLite handles atomicity internally for executeSet
-            const statements: { statement: string; values: any[] }[] = [];
+            const statements: { statement: string; values: unknown[] }[] = [];
 
             // Insert changeset
             statements.push({
@@ -134,7 +134,7 @@ export class ChangeSetRepository extends BaseRepository {
 
         try {
             // Step 3: Build all SQL statements for batch execution
-            const statements: { statement: string; values: any[] }[] = [];
+            const statements: { statement: string; values: unknown[] }[] = [];
 
             for (const req of requests) {
                 const data = req.proposed_data ? JSON.parse(req.proposed_data) : {};
