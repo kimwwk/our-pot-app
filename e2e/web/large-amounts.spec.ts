@@ -8,10 +8,8 @@
  * attached to the report.
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { openApp, query } from './app';
+import { execute, openApp, query } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
-
-const DATABASE = 'ourpot_db';
 
 /** Amounts are stored in hundredths of the currency's main unit. */
 const units = (amount: number) => amount * 100;
@@ -58,19 +56,6 @@ const POTS: Pot[] = [
 ];
 
 const WIDTHS = [360, 412];
-
-/** Write straight into the app's database (its triggers keep the balance) and save it. */
-async function execute(page: Page, statements: string) {
-    await page.evaluate(async ({ database, statements }) => {
-        type JeepSqlite = HTMLElement & {
-            execute(options: { database: string; statements: string; transaction: boolean }): Promise<unknown>;
-            saveToStore(options: { database: string }): Promise<void>;
-        };
-        const element = document.querySelector('jeep-sqlite') as JeepSqlite;
-        await element.execute({ database, statements, transaction: true });
-        await element.saveToStore({ database });
-    }, { database: DATABASE, statements });
-}
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
 

@@ -38,6 +38,19 @@ export async function query(page: Page, statement: string, values: unknown[] = [
     }, { database: DATABASE, statement, values });
 }
 
+/** Write straight into the app's database (its triggers keep the balance) and save it. */
+export async function execute(page: Page, statements: string) {
+    await page.evaluate(async ({ database, statements }) => {
+        type JeepSqlite = HTMLElement & {
+            execute(options: { database: string; statements: string; transaction: boolean }): Promise<unknown>;
+            saveToStore(options: { database: string }): Promise<void>;
+        };
+        const element = document.querySelector('jeep-sqlite') as JeepSqlite;
+        await element.execute({ database, statements, transaction: true });
+        await element.saveToStore({ database });
+    }, { database: DATABASE, statements });
+}
+
 export async function snapshot(page: Page, tables: string[]): Promise<Record<string, Row[]>> {
     const result: Record<string, Row[]> = {};
     for (const table of tables) {
