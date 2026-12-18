@@ -167,6 +167,14 @@ for (const width of WIDTHS) {
                 await expect(page.getByRole('dialog').getByText('Recent Activity')).toBeInViewport();
                 await expectAmountsFit(page, testInfo, 'member detail');
                 await page.keyboard.press('Escape');
+                if (pot.transactions.some((t) => t.member === 'Yui' && t.owed)) {
+                    // Yui paid for something herself: the pot owes her, and the sheet shows the reimbursement.
+                    await expect(page.getByRole('dialog')).toBeHidden();
+                    await page.getByText('Yui', { exact: true }).click();
+                    await expect(page.getByRole('button', { name: /^Reimburse / })).toBeInViewport();
+                    await expectAmountsFit(page, testInfo, 'member detail, reimbursement pending');
+                    await page.keyboard.press('Escape');
+                }
 
                 await page.goto('/transactions');
                 await expect(page.getByText('Savings transfer')).toBeVisible();
