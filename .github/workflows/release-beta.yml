@@ -5,9 +5,6 @@ name: Release Beta (Play internal testing)
 on:
   workflow_dispatch:
 
-permissions:
-  contents: write # push the vX.Y.Z-beta.N tag
-
 concurrency:
   group: release-beta
   cancel-in-progress: false
@@ -17,9 +14,10 @@ env:
   PACKAGE_NAME: com.ourpot.app
 
 jobs:
-  beta:
+  # Runs before the environment gate so a wrong branch gets a clear message.
+  check-ref:
     runs-on: ubuntu-latest
-
+    permissions: {}
     steps:
       - name: Require develop
         if: github.ref != 'refs/heads/develop'
@@ -27,19 +25,29 @@ jobs:
           echo "::error::Betas are cut from develop only. Run this workflow with 'Use workflow from: develop'."
           exit 1
 
+  beta:
+    needs: check-ref
+    runs-on: ubuntu-latest
+    # Holds PLAY_BETA_SERVICE_ACCOUNT_JSON; only develop may use it.
+    environment: play-beta
+    permissions:
+      contents: write # push the vX.Y.Z-beta.N tag
+
+    steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0 # all tags, to number the beta
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
-          cache: 'npm'
+          package-manager-cache: false # no shared cache in a publishing build
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '21'
           distribution: 'temurin'
@@ -67,6 +75,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run tests
+        run: npm test -- --ci
 
       - name: Build Next.js app
         run: npm run build
@@ -115,12 +126,14 @@ jobs:
           fi
 
       - name: Rename AAB
+        env:
+          NAME: ${{ steps.version.outputs.versionName }}
         run: |
           mv android/app/build/outputs/bundle/release/app-release.aab \
-             android/app/build/outputs/bundle/release/our-pot-${{ steps.version.outputs.versionName }}.aab
+             "android/app/build/outputs/bundle/release/our-pot-$NAME.aab"
 
       - name: Upload AAB artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: our-pot-${{ steps.version.outputs.versionName }}
           path: |
@@ -129,30 +142,32 @@ jobs:
 
       # The tag marks the exact commit of this beta. Production releases are
       # rebuilt from it, and the next beta number is counted from these tags.
+      # The token is used only here (checkout does not keep it).
       - name: Tag the beta
         env:
           TAG: ${{ steps.beta.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git tag "$TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG"
 
-      - name: Check for Play credentials
+      - name: Check for the beta Play key
         id: play
         env:
-          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_BETA_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_BETA_SERVICE_ACCOUNT_JSON }}
         run: |
-          if [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+          if [ -n "$PLAY_BETA_SERVICE_ACCOUNT_JSON" ]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning title=Play upload skipped::PLAY_SERVICE_ACCOUNT_JSON is not set, so this beta was NOT uploaded to Google Play. The AAB is kept as a workflow artifact."
+            echo "::warning title=Play upload skipped::PLAY_BETA_SERVICE_ACCOUNT_JSON is not set in the play-beta environment, so this beta was NOT uploaded to Google Play. The AAB is kept as a workflow artifact."
           fi
 
       - name: Upload to Play internal testing
         if: steps.play.outputs.configured == 'true'
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
         with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_BETA_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ env.PACKAGE_NAME }}
           releaseFiles: android/app/build/outputs/bundle/release/our-pot-${{ steps.version.outputs.versionName }}.aab
           mappingFile: android/app/build/outputs/mapping/release/mapping.txt
@@ -170,7 +185,7 @@ jobs:
           if [ "$UPLOADED" = "true" ]; then
             play="Uploaded to the internal testing track."
           else
-            play="**SKIPPED**: PLAY_SERVICE_ACCOUNT_JSON is not set. Download the AAB artifact to upload it by hand."
+            play="**SKIPPED**: PLAY_BETA_SERVICE_ACCOUNT_JSON is not set in the play-beta environment. Download the AAB artifact to upload it by hand."
           fi
           {
             echo "## Beta $NAME"
@@ -186,3 +201,7 @@ jobs:
             echo ""
             echo "To release this exact build to production after the owner approves it, run **Release Production** with \`beta_tag: $TAG\`."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f android/app/release.keystore
