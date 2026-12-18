@@ -1,5 +1,39 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Android emulator checks: smoke test on every PR, upgrade check before each beta
+
+**Context**: The data tests run the app's code on sql.js, not on the phone's
+native SQLite plugin, and nothing checked that the installed app starts, keeps
+its data across a restart, or survives being updated over the version on the
+owner's phone. A build on the phone cannot be pulled back.
+
+**Decision**: Playwright drives the debug app's WebView on an Android emulator
+(API 34, google_apis, x86_64) in GitHub Actions. `android-smoke.yml` runs on
+every pull request: fresh install, add an expense through the UI, kill and
+relaunch, check the row and the balance, and run the plugin's JSON export and
+import (the format of the app's backups) into a scratch database.
+`android-upgrade-check.yml` is started by hand before each beta: it builds the
+baseline tag and the candidate with the same debug key, installs the baseline,
+adds an expense through the UI plus the v2.1.1 test fixture data, installs the
+candidate over it with `adb install -r`, and compares every row of every table.
+CI builds use the application id `com.ourpot.app.dev` and turn Firebase
+Analytics collection off, so test runs never mix with the owner's app or
+analytics.
+
+**Alternatives**: Running the emulator on the developer machine overloads it.
+Espresso or Appium would need Java test code or another server to drive a UI
+that is a web page. Firebase Test Lab costs money and needs a service account.
+Testing the upgrade with the release AABs would need the signing keys in a
+workflow anyone can start.
+
+**Consequences**:
+- The smoke test adds about 7 minutes of wall time to each PR, in parallel with
+  the other checks.
+- The upgrade check proves the data survives; it does not test Play's own
+  update path or the release signing key.
+- `baseline_ref` must be set to the version on the owner's phone (see
+  `docs/RELEASING.md`).
+
 ## [2026-12-18] Data-safety tests run the app's data code on a real SQLite engine
 
 **Context**: The owner runs betas on their phone with real data, and a release

@@ -71,20 +71,30 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
 1. Check `version` in `package.json` on `develop` is the **next, unreleased**
    version (e.g. `2.1.2` while `2.1.1` is live). If it is already released, bump it
    in a PR first; the workflow refuses to build betas of a released version.
-2. Run it:
+2. Check the upgrade first. Run **Android upgrade check** on develop, with
+   `baseline_ref` set to the version on the owner's phone (`v2.1.1` until the
+   first beta, then the newest `vX.Y.Z-beta.N` tag):
+   - GitHub → Actions → **Android upgrade check** → Run workflow, or
+   - `gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app`
+
+   It installs the baseline on an emulator, fills it with real-looking data,
+   installs develop over it like a Play update and fails if any record changed or
+   went missing (about 7 minutes). If it fails, do not cut the beta; the run's
+   report artifact lists the records.
+3. Run it:
    - GitHub → Actions → **Release Beta (Play internal testing)** → Run workflow →
      Use workflow from **develop**, or
    - `gh workflow run release-beta.yml --ref develop -R kimwwk/our-pot-app`
-3. The workflow picks the next beta number from the existing `vX.Y.Z-beta.*` tags,
+4. The workflow picks the next beta number from the existing `vX.Y.Z-beta.*` tags,
    runs the tests, builds a signed AAB (`com.ourpot.app`, same upload key, beta
    API), keeps it as a workflow artifact, tags the commit `vX.Y.Z-beta.N`, and
    uploads it to internal testing. The run summary shows the version, versionCode,
    commit and tag.
-4. If `PLAY_BETA_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the
+5. If `PLAY_BETA_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the
    run shows a "Play upload skipped" warning). Download the AAB artifact and upload
    it in Play Console → Test and release → Testing → Internal testing → Create new
    release.
-5. Internal testing has no review; the phone gets the update from the Play Store,
+6. Internal testing has no review; the phone gets the update from the Play Store,
    usually within minutes.
 
 ## Release to production (only after the owner's go)
