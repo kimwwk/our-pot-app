@@ -2,14 +2,27 @@ import groovy.json.JsonSlurper
 
 apply plugin: 'com.android.application'
 
-// Read version from package.json
+// Version scheme (docs/RELEASING.md):
+//   versionName = package.json version, plus "-beta.N" for beta N
+//   versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + BUILD
+//   BUILD = N (1-98) for beta N, 99 for the production build of the same version,
+//   so production always outranks its own betas and every newer version outranks both.
+// OURPOT_BETA_NUMBER (set by the beta release workflow) selects a beta build.
 def packageJson = new JsonSlurper().parseText(file("../../package.json").text)
-def appVersionName = packageJson.version
-// Convert semver (1.2.3) to versionCode (10203)
-def versionParts = appVersionName.split('\\.')
-def appVersionCode = versionParts[0].toInteger() * 10000 +
-                     versionParts[1].toInteger() * 100 +
-                     versionParts[2].toInteger()
+def baseVersion = packageJson.version
+def versionParts = baseVersion.split('\\.').collect { it.toInteger() }
+if (versionParts.size() != 3 || versionParts[1] > 99 || versionParts[2] > 99) {
+    throw new GradleException("package.json version must be MAJOR.MINOR.PATCH with MINOR and PATCH at most 99, got ${baseVersion}")
+}
+def betaNumber = (System.getenv("OURPOT_BETA_NUMBER") ?: "0").toInteger()
+if (betaNumber < 0 || betaNumber > 98) {
+    throw new GradleException("OURPOT_BETA_NUMBER must be between 1 and 98, got ${betaNumber}")
+}
+def appVersionName = betaNumber > 0 ? "${baseVersion}-beta.${betaNumber}".toString() : baseVersion
+def appVersionCode = versionParts[0] * 1000000 +
+                     versionParts[1] * 10000 +
+                     versionParts[2] * 100 +
+                     (betaNumber > 0 ? betaNumber : 99)
 
 android {
     namespace = "com.ourpot.app"
@@ -68,6 +81,14 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Used by the release workflows to read the version they are building.
+tasks.register("printVersion") {
+    doLast {
+        println "versionName=${appVersionName}"
+        println "versionCode=${appVersionCode}"
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')
