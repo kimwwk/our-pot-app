@@ -12,7 +12,12 @@
  * starts with a `step-start` part, so the rounds are counted inside the last
  * assistant message. A new message from the user starts the count again.
  */
-import { isToolOrDynamicToolUIPart, lastAssistantMessageIsCompleteWithToolCalls, type UIMessage } from 'ai';
+import {
+  getToolOrDynamicToolName,
+  isToolOrDynamicToolUIPart,
+  lastAssistantMessageIsCompleteWithToolCalls,
+  type UIMessage,
+} from 'ai';
 
 export const MAX_TOOL_ERROR_ROUNDS = 3;
 
@@ -26,12 +31,18 @@ function toolCallsPerRound(message: UIMessage) {
   return rounds.map((parts) => parts.filter(isToolOrDynamicToolUIPart).filter((part) => !part.providerExecuted));
 }
 
-/** How many of the last assistant message's latest rounds in a row had a tool call fail. */
+/**
+ * How many of the last assistant message's latest rounds in a row had a tool call fail.
+ * A round that carries the user's approval or rejection of a proposal ends the count:
+ * that decision must always go back to the AI, even if another tool call in the
+ * same round failed.
+ */
 export function trailingToolErrorRounds(messages: UIMessage[]): number {
   const message = messages[messages.length - 1];
   if (!message || message.role !== 'assistant') return 0;
   let count = 0;
   for (const toolCalls of toolCallsPerRound(message).reverse()) {
+    if (toolCalls.some((part) => getToolOrDynamicToolName(part) === 'confirmChangeSet' && part.state === 'output-available')) break;
     if (!toolCalls.some((part) => part.state === 'output-error')) break;
     count++;
   }

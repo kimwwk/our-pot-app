@@ -17,6 +17,9 @@ currency yet.
   agent state.
 - A round in which every tool call worked starts the count again, and so does
   a new message from the user: rephrasing gives the AI 3 more tries.
+- A round that carries the user's approval or rejection of a proposal
+  (`confirmChangeSet`) also ends the count, so that decision always goes back
+  to the AI, even when another tool call in the same round failed.
 
 **Alternatives**:
 - Counting only rounds in which every tool call failed: a model that gets one
