@@ -5,6 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { openApp, query, snapshot, wrongBalances, LEDGER_TABLES } from './app';
+import { mockAiApi, text, toolCalls } from './ai-mock';
 import { addExpense, balanceHeading } from '../ui';
 
 async function changeCurrency(page: Page, name: string) {
@@ -66,4 +67,46 @@ test('a new pot can be kept in yen', async ({ page }) => {
 
     await expect(balanceHeading(page)).toHaveText('¥0');
     expect(await query(page, `SELECT currency FROM accounts WHERE name = 'Tokyo flat'`)).toEqual([{ currency: 'JPY' }]);
+});
+
+test('the AI is told the pot is in yen and what day it is, and a yen amount with decimals goes back to it', async ({ page }) => {
+    await openApp(page);
+    await changeCurrency(page, 'Japanese Yen');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText(/Our Pot · JPY/)).toBeVisible();
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    const expense = (amount: number) => ({
+        toolName: 'createTransactionChangeRequest',
+        input: { type: 'EXPENSE', amount, merchant: 'Konbini', description: 'Snacks', categoryId: String(groceries.id) },
+    });
+    const requests = await mockAiApi(page, [
+        toolCalls(expense(1500.5)),
+        toolCalls(expense(1500)),
+        toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Konbini snacks' } }),
+        text('Added it.'),
+    ]);
+
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await page.getByPlaceholder(/Paste notes/).fill('Konbini 1500');
+    await page.getByRole('button', { name: /Parse/ }).click();
+    await expect(page.getByText('Konbini snacks')).toBeVisible();
+    await expect(page.getByText('¥1,500', { exact: true })).toBeVisible();
+
+    // Every request carries the pot's currency and the phone's date, the
+    // automatic resends after each tool output included.
+    const today = await page.evaluate(() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    });
+    expect(requests.length).toBeGreaterThanOrEqual(3);
+    for (const body of requests) {
+        expect(body).toMatchObject({ potContext: { currency: 'JPY', today } });
+    }
+    // ¥1,500.5 was refused and the AI was told why; only the whole-yen expense was proposed.
+    expect(JSON.stringify(requests[1])).toContain('JPY amounts must be whole numbers');
+    expect(await query(page, 'SELECT COUNT(*) AS n FROM change_requests')).toEqual([{ n: 1 }]);
+
+    await page.getByRole('button', { name: 'check Approve' }).click();
+    await expect.poll(() => query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Konbini', amount: 150000 }]);
+    expect(await wrongBalances(page)).toEqual([]);
 });
