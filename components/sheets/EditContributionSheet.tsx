@@ -111,7 +111,12 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
         setIsSaving(true)
         try {
             const repo = new TransactionRepository(db)
-            const amountInCents = toStoredAmount(amountNum, currency)
+            // An amount the user did not change is saved exactly as stored. A yen
+            // amount stored with a fraction shows rounded, and saving that rounded
+            // number would change it without anyone noticing.
+            const amountInCents = amount === toAmountInput(transaction.amount, currency)
+                ? transaction.amount
+                : toStoredAmount(amountNum, currency)
 
             await repo.update(transaction.id, {
                 member_id: selectedMemberId,

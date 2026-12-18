@@ -105,7 +105,12 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         setIsSaving(true)
         try {
             const repo = new TransactionRepository(db)
-            const cents = parseCurrency(amount, currency)
+            // An amount the user did not change is saved exactly as stored. A yen
+            // amount stored with a fraction shows rounded, and saving that rounded
+            // number would change it without anyone noticing.
+            const cents = amount === toAmountInput(transaction.amount, currency)
+                ? transaction.amount
+                : parseCurrency(amount, currency)
 
             await repo.update(transaction.id, {
                 member_id: memberId,

@@ -104,8 +104,9 @@ The owner keeps their pot in yen (stock-take F-5, F-18).
 - USD, CAD, AUD and other dollar pots now show "$" instead of "US$", "CA$",
   "A$"; pots in different dollar currencies look alike in the pot switcher.
 - A yen amount stored with a fraction (typed under a 2-decimal currency
-  before switching) shows rounded (¥1,234.56 shows ¥1,235) and is stored
-  rounded the next time it is edited.
+  before switching) shows rounded (¥1,234.56 shows ¥1,235). It is stored
+  rounded only when someone changes that amount; saving an edit to anything
+  else (note, category, date) keeps the stored amount as it is.
 - Currencies with 3 decimals (e.g. KWD) would show 2; none is offered.
 
 ## [2026-12-18] Large amounts shrink to fit their box instead of wrapping
