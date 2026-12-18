@@ -116,9 +116,12 @@ jobs:
         env:
           VERSION: ${{ steps.input.outputs.version }}
           NAME: ${{ steps.version.outputs.versionName }}
+          CODE: ${{ steps.version.outputs.versionCode }}
         run: |
-          if [ "$NAME" != "$VERSION" ]; then
-            echo "::error::Built versionName $NAME does not match $VERSION."
+          IFS=. read -r major minor patch <<< "$VERSION"
+          expected=$(( 10#$major * 1000000 + 10#$minor * 10000 + 10#$patch * 100 + 99 ))
+          if [ "$NAME" != "$VERSION" ] || [ "$CODE" != "$expected" ]; then
+            echo "::error::Built $NAME ($CODE), expected $VERSION ($expected)."
             exit 1
           fi
 
