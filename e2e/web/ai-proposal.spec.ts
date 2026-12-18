@@ -59,13 +59,16 @@ test('nothing is written while the proposal waits for review, and approving appl
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal', async ({ page }) => {
     await openApp(page);
     const ledgerBefore = await snapshot(page, LEDGER_TABLES);
-    await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
+    const requests = await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
     await askTheAgent(page, 'Groceries 45.50 at Loblaws, beer 12');
     const proposal = await snapshot(page, ['changesets', 'change_requests']);
+    const requestsBefore = requests.length;
 
     await page.getByRole('button', { name: 'delete', exact: true }).click();
 
     await expect(page.getByText('Groceries and beer')).toBeHidden();
+    // The app tells the AI about the decision; check after that, so a late write would show.
+    await expect.poll(() => requests.length).toBeGreaterThan(requestsBefore);
     expect(await snapshot(page, LEDGER_TABLES)).toEqual(ledgerBefore);
     expect(await snapshot(page, ['changesets', 'change_requests'])).toEqual(proposal);
     expect(proposal.change_requests).toHaveLength(2);

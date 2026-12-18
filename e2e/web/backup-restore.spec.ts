@@ -73,30 +73,35 @@ test('restoring a backup brings back every record exactly as it was', async ({ p
     await expect(balanceHeading(page)).toHaveText(/-.*17\.34/);
 });
 
-test('files that are not a good backup are refused and the data is untouched', async ({ page }, testInfo) => {
-    await openApp(page);
-    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
-    const backup = fs.readFileSync(await createBackup(page, testInfo), 'utf8');
-    const before = await everything(page);
-    const badFiles: Record<string, string> = {
-        'notes.db': 'not a backup at all',
-        'other-app.db': JSON.stringify({ export: { database: 'x', tables: [{ name: 'notes', values: [] }] } }),
-        'cut-short.db': backup.slice(0, Math.floor(backup.length / 2)),
-    };
+/** Files that are not a good backup, made from a real backup, and the error each one must show. */
+const BAD_FILES: { name: string; content: (backup: string) => string; error: RegExp }[] = [
+    { name: 'notes.db', content: () => 'not a backup at all', error: /Invalid backup file: .*JSON/ },
+    {
+        name: 'other-app.db',
+        content: () => JSON.stringify({ export: { database: 'x', tables: [{ name: 'notes', values: [] }] } }),
+        error: /Invalid backup file.*Missing required table: accounts/,
+    },
+    { name: 'cut-short.db', content: (backup) => backup.slice(0, Math.floor(backup.length / 2)), error: /Invalid backup file: .*JSON/ },
+];
 
-    for (const [name, content] of Object.entries(badFiles)) {
-        const file = testInfo.outputPath(name);
-        fs.writeFileSync(file, content);
+for (const bad of BAD_FILES) {
+    test(`${bad.name} is not a good backup, so it is refused and the data is untouched`, async ({ page }, testInfo) => {
+        await openApp(page);
+        await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+        const backup = fs.readFileSync(await createBackup(page, testInfo), 'utf8');
+        const before = await everything(page);
+        const file = testInfo.outputPath(bad.name);
+        fs.writeFileSync(file, bad.content(backup));
 
         await chooseBackupFile(page, file);
 
-        await expect(page.getByText(/Invalid backup file/).first()).toBeVisible();
+        // A fresh page per file and the error this file must give, so the check
+        // cannot pass on a message left over from another file.
+        await expect(page.getByText(bad.error).first()).toBeVisible();
         await expect(page.getByRole('button', { name: 'Restore Backup' })).toBeHidden();
-        await page.keyboard.press('Escape');
-        await page.getByRole('link', { name: /Home/ }).click();
-        expect(await everything(page), name).toEqual(before);
-    }
-});
+        expect(await everything(page)).toEqual(before);
+    });
+}
 
 test('a backup whose tables lack columns the app needs is refused and the data is untouched', async ({ page }, testInfo) => {
     // KNOWN GAP: the importer only checks table names, so this backup is
