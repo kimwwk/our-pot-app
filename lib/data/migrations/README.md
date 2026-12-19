@@ -62,3 +62,7 @@ This directory contains database migration files for the Our Pot application.
 The migration system automatically handles platform differences:
 - **Web**: Uses `execute()` method which handles multi-statement SQL strings
 - **Mobile**: Uses `executeSet()` with Statement Array Definition, parsing SQL into individual statements while respecting `BEGIN...END` blocks
+
+## One transaction
+
+Each migration and its row in `schema_migrations` are saved in one transaction, so a migration that is cut off leaves nothing behind and runs again at the next start. Don't put `BEGIN` or `COMMIT` in a migration. `PRAGMA foreign_keys` has no effect inside one.
