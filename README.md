@@ -85,5 +85,5 @@ docs/        Architecture decisions
 ---
 
 <div align="center">
-<sub>© 2026 Kivov Digital · Support: <a href="mailto:support@our-pot.com">support@our-pot.com</a></sub>
+<sub>© 2026 Kivov Digital · Support: <a href="mailto:ourpot.inquery@gmail.com">ourpot.inquery@gmail.com</a></sub>
 </div>
