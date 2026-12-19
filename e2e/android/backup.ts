@@ -19,11 +19,21 @@ export interface RoundTrip {
     recalculatedBalances: Row[];
 }
 
-export async function exportAndReimport(page: Page): Promise<RoundTrip> {
-    // Same call as exportDatabase(): db.exportToJson('full').
-    const exported = await callSqlite<{ export: Record<string, unknown> }>(page, 'exportToJson', {
+/** Same call as exportDatabase(): db.exportToJson('full'). */
+function exportToJson(page: Page) {
+    return callSqlite<{ export: Record<string, unknown> }>(page, 'exportToJson', {
         database: 'ourpot_db', jsonexportmode: 'full', readonly: false, encrypted: false,
     });
+}
+
+/** A backup file of what is on the phone now, with the same content as the one Backup saves. */
+export async function makeBackupFile(page: Page) {
+    const content = JSON.stringify(await exportToJson(page));
+    return { name: 'ourpot-backup.db', mimeType: 'application/octet-stream', buffer: Buffer.from(content) };
+}
+
+export async function exportAndReimport(page: Page): Promise<RoundTrip> {
+    const exported = await exportToJson(page);
     // importDatabase() imports the unwrapped `export` object; here under another name.
     const backup = { ...exported.export, database: ROUND_TRIP_DB };
     await callSqlite(page, 'importFromJson', { jsonstring: JSON.stringify(backup) });

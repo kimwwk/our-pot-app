@@ -6,7 +6,7 @@
 import fs from 'fs';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { openApp, query, execute, snapshot, allTables, wrongBalances, type Row } from './app';
-import { addExpense, balanceHeading } from '../ui';
+import { addExpense, balanceHeading, chooseBackupFile, restoreBackup } from '../ui';
 
 async function createBackup(page: Page, testInfo: TestInfo): Promise<string> {
     await page.getByRole('link', { name: /Settings/ }).click();
@@ -18,21 +18,6 @@ async function createBackup(page: Page, testInfo: TestInfo): Promise<string> {
     await page.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('link', { name: /Home/ }).click();
     return file;
-}
-
-async function chooseBackupFile(page: Page, file: string) {
-    await page.getByRole('link', { name: /Settings/ }).click();
-    await page.getByRole('button', { name: /Restore from Backup/ }).click();
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: /Select Backup File/ }).click();
-    await (await chooser).setFiles(file);
-}
-
-async function restore(page: Page, file: string) {
-    await chooseBackupFile(page, file);
-    await page.getByText('I understand this will replace my current data').click();
-    await page.getByRole('button', { name: 'Restore Backup' }).click();
-    await expect(page.getByText('Database restored successfully!')).toBeVisible();
 }
 
 async function everything(page: Page) {
@@ -65,7 +50,7 @@ test('restoring a backup brings back every record exactly as it was', async ({ p
     const file = await createBackup(page, testInfo);
 
     await addExpense(page, { amount: '7', merchant: 'After the backup', category: 'Transport' });
-    await restore(page, file);
+    await restoreBackup(page, file);
 
     expect(differences(atBackup, await everything(page))).toEqual([]);
     expect(await query(page, `SELECT COUNT(*) AS n FROM transactions WHERE merchant = 'After the backup'`)).toEqual([{ n: 0 }]);

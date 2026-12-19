@@ -36,6 +36,28 @@ style, and members showed one grey letter, so Mina and Mika looked the same.
 - Renaming or removing an entry in `icon-sets.ts` turns stored choices into the
   default icon. Add new ones instead.
 
+## [2026-12-19] Restore resets the database version number and checks the result
+
+**Context**: The SQLite plugin (7.0.2) skips an import, without an error, when the database
+already has the version number in the backup file. Backups are always version 1, and the first
+restore sets the database to 1. Every later restore on that phone imported nothing and still
+said it had worked, in every release since backups were added (v1.1.0).
+
+**Decision**: Before the import, set the database's version number back to 0, the number it has
+on a fresh install. After the import, compare every row of every table with the file, and report
+success only if they are the same. A pot's balance and `updated_at` are not compared, because
+importing changes them. The balances are recalculated before the comparison, so they are right
+even if it fails.
+
+**Alternatives considered**:
+- *The plugin's `overwrite` option*: rejected. It deletes the database file before it opens the
+  new one. Setting the number changes nothing else, so the old data stays until the import starts.
+- *A higher version number in every restore*: rejected. The number would mean nothing, and it
+  would differ between phones.
+
+**Consequences**: Nothing else in the app may use the database's version number
+(`PRAGMA user_version`). Migrations already use the `schema_migrations` table.
+
 ## [2026-12-19] The first start is all or nothing, and finishes what 2.1.1 left half done
 
 **Context**: Android can rebuild or close the app seconds after an install. Up to

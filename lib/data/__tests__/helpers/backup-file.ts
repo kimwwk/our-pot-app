@@ -7,7 +7,7 @@ import { listTables } from './snapshot';
 
 interface BackupTable {
     name: string;
-    schema: { column: string; value: string }[];
+    schema: { column?: string; foreignkey?: string; value: string }[];
     values: unknown[][];
 }
 
@@ -25,10 +25,14 @@ export async function makeBackupJson(db: SQLiteDBConnection): Promise<BackupJson
     const tables: BackupTable[] = [];
     for (const name of await listTables(db)) {
         const columns = (await db.query(`PRAGMA table_info(${name})`)).values ?? [];
+        const foreignKeys = (await db.query(`PRAGMA foreign_key_list(${name})`)).values ?? [];
         const rows = (await db.query(`SELECT * FROM ${name} ORDER BY rowid`)).values ?? [];
         tables.push({
             name,
-            schema: columns.map((c) => ({ column: c.name as string, value: `${c.type}${c.notnull ? ' NOT NULL' : ''}` })),
+            schema: [
+                ...columns.map((c) => ({ column: c.name as string, value: `${c.type}${c.notnull ? ' NOT NULL' : ''}` })),
+                ...foreignKeys.map((f) => ({ foreignkey: f.from as string, value: `REFERENCES ${f.table}(${f.to})` })),
+            ],
             values: rows.map((row) => columns.map((c) => row[c.name as string])),
         });
     }
