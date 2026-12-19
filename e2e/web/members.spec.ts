@@ -136,7 +136,7 @@ test('the Members tab shows paid in, share and balance for each member, and who 
     const home = page.getByRole('main');
     await home.getByText('To be paid back ¥23,600').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
     await expect(home.getByText('To be paid back ¥8,400')).toBeVisible();
-    await expect(home.getByText('To be paid back ¥4,000 (already counted)')).toBeVisible();
+    await expect(home.getByText('After taking off ¥4,000 they paid')).toBeVisible();
     await expect(home.getByText('Needs to top up')).toHaveText([`Needs to top up ${EXPECTED.Jo.balance.replace('-', '')}`]);
     await expect(home.getByText(/\bowes\b/i)).toHaveCount(0);
     // The rows fade in one by one: wait for the last.

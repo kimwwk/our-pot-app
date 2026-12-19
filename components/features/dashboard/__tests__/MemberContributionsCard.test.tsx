@@ -3,10 +3,10 @@
  * what Home says beside each member must agree with the Members tab.
  *
  * Home marks a member "Low" only when the Members tab says they owe the pot,
- * with the same amount. A member waiting to be paid back is told so, never
+ * with the same amount. Anyone else waiting to be paid back is told so, never
  * that they owe it.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemberContributionsCard } from '../MemberContributionsCard';
 import MembersPage from '@/app/(tabs)/members/page';
 import { NodeSQLiteConnection } from '@/lib/data/__tests__/helpers/node-sqlite';
@@ -26,6 +26,7 @@ const STAMP = '2026-12-01T10:00:00.000Z';
 let db: NodeSQLiteConnection;
 let potId: string;
 let kittyId: string;
+let added = 0;
 
 beforeEach(async () => {
     silenceAppLogs();
@@ -46,9 +47,9 @@ type Entry = [who: 'Mina' | 'Ken' | 'Pot', type: Transaction['type'], yen: numbe
 
 /** Stored in hundredths: ¥5,000 is 500000. */
 async function add(entries: Entry[]) {
-    for (const [i, [who, type, yen, status = 'completed']] of entries.entries()) {
+    for (const [who, type, yen, status = 'completed'] of entries) {
         await new TransactionRepository(db.asPlugin).create({
-            id: `tx-${i}`, account_id: potId, member_id: who === 'Pot' ? kittyId : who, type, amount: yen * 100,
+            id: `tx-${++added}`, account_id: potId, member_id: who === 'Pot' ? kittyId : who, type, amount: yen * 100,
             description: 'Shop', date: '2026-12-01', status, created_at: STAMP, updated_at: STAMP,
         });
     }
@@ -93,7 +94,7 @@ it.each<[string, Entry[], { home: string; balance: string; owes?: string }]>([
     ['no entries', [],
         { home: 'KKen¥0', balance: '¥0' }],
     ['owes the pot, with two expenses to be paid back', [topUp(1_000), kenPaid(2_000, 'pending_reimbursement'), kenPaid(1_000, 'pending_reimbursement'), potPaid(9_000)],
-        { home: 'KKenLow¥1,000Needs to top up ¥2,000To be paid back ¥3,000 (already counted)', balance: '-¥2,000', owes: '¥2,000' }],
+        { home: 'KKenLow¥1,000Needs to top up ¥2,000After taking off ¥3,000 they paid', balance: '-¥2,000', owes: '¥2,000' }],
     // ¥0.40 left from before the pot switched to yen, all in Ken's share.
     ['owes less than half a yen', [potPaid(0.4)],
         { home: 'KKen¥0', balance: '¥0' }],
@@ -106,6 +107,31 @@ it.each<[string, Entry[], { home: string; balance: string; owes?: string }]>([
     expect(membersTab).toContain(`Balance${expected.balance}`);
     if (expected.owes) expect(whoOwesWhom).toContain(`Ken owes the pot${expected.owes}`);
     else expect(whoOwesWhom).not.toContain('Ken owes the pot');
+});
+
+it('shows the cents a member owes, as the Members tab does', async () => {
+    mockApp.account = { id: potId, currency: 'CAD' };
+    await add([['Mina', 'DEPOSIT', 100], topUp(10), potPaid(45.5)]);
+
+    const { home, membersTab, whoOwesWhom } = await openBoth();
+
+    expect(home).toBe('KKenLow$10.00Needs to top up $12.75');
+    expect(membersTab).toContain('Balance-$12.75');
+    expect(whoOwesWhom).toContain('Ken owes the pot$12.75');
+});
+
+it('updates when the account is reloaded after a change', async () => {
+    await add([['Mina', 'DEPOSIT', 10_000]]);
+    const { container, rerender } = render(<MemberContributionsCard />);
+    const ken = async () => (await within(container).findByText('Ken')).closest('.gap-3')!.textContent;
+    expect(await ken()).toBe('KKen¥0');
+
+    // What reloadAccount() does: the same pot, read again as a new object.
+    await add([potPaid(6_000)]);
+    mockApp.account = { ...mockApp.account! };
+    rerender(<MemberContributionsCard />);
+
+    await waitFor(async () => expect(await ken()).toBe('KKenLow¥0Needs to top up ¥3,000'));
 });
 
 it('leaves out a removed member, whom the Members tab marks as removed', async () => {

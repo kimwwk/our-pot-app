@@ -84,7 +84,7 @@ export function MemberContributionsCard() {
                             {/* What they owe the pot already takes this into account */}
                             {member.pendingReimbursement > 0 && (
                                 <p className="text-xs text-muted-foreground">
-                                    To be paid back <span className="whitespace-nowrap">{formatCurrency(member.pendingReimbursement, currency)}</span> (already counted)
+                                    After taking off <span className="whitespace-nowrap">{formatCurrency(member.pendingReimbursement, currency)}</span> they paid
                                 </p>
                             )}
                         </div>

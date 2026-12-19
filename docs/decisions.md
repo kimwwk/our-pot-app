@@ -16,8 +16,9 @@ the pot owes. Home also said "Owes ¥5,000" beside a member the pot owes.
 - An expense waiting to be paid back reads "To be paid back ¥X", not "Pot owes
   ¥X". On the Members tab "owes" is about the whole balance, and a member can
   owe the pot overall while one of their expenses waits to be paid back.
-- When both apply, the second line ends in "(already counted)": the balance
-  already includes what they paid themselves.
+- When both apply, the "Low" card adds "After taking off ¥4,000 they paid"
+  instead: the balance already includes it, and the pot would not hand money
+  to someone who owes it.
 - The "Nudge" button is gone, because it did nothing.
 
 **Alternatives**:
