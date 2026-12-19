@@ -7,6 +7,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { openApp, query, execute, snapshot, wrongBalances, LEDGER_TABLES } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
+import { balanceHeading } from '../ui';
 
 async function groceriesId(page: Page) {
     const [row] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
@@ -37,6 +38,7 @@ async function askTheAgent(page: Page, note: string) {
 
 test('nothing is written while the proposal waits for review, and approving applies it', async ({ page }) => {
     await openApp(page);
+    await expect(balanceHeading(page)).toHaveText('$0.00');
     const ledgerBefore = await snapshot(page, LEDGER_TABLES);
     await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
 
@@ -54,6 +56,12 @@ test('nothing is written while the proposal waits for review, and approving appl
     expect(await query(page, 'SELECT balance FROM accounts')).toEqual([{ balance: -5750 }]);
     expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
     expect(await wrongBalances(page)).toEqual([]);
+
+    // Home shows the new balance without restarting the app, and so does the pot list.
+    await page.getByRole('link', { name: /Home/ }).click();
+    await expect(balanceHeading(page)).toHaveText('-$57.50');
+    await page.getByRole('button', { name: /Current Pot/ }).click();
+    await expect(page.getByRole('button', { name: /-\$57\.50 · \d+ members/ })).toBeVisible();
 });
 
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal', async ({ page }) => {

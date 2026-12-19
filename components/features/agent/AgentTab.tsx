@@ -34,7 +34,7 @@ const trySayingSuggestions = [
 
 export function AgentTab() {
   const { db, isInitialized } = useSQLite();
-  const { account } = useAccount();
+  const { account, reloadAccount } = useAccount();
   const changeSetContext = useChangeSet();
 
   const dbRef = useRef(db);
@@ -165,6 +165,9 @@ export function AgentTab() {
 
       if (result.success) {
         changeSetContext.transitionToApproved();
+        // Home and the pot list show the account's balance. Not awaited: the
+        // changes are saved whether or not this works.
+        reloadAccount().catch((err) => console.error("Failed to reload the account", err));
         if (pendingConfirmationResolver.current) {
           pendingConfirmationResolver.current({
             success: true,
