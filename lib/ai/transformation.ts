@@ -272,13 +272,36 @@ async function addToBuffer(
   changeSetActions: {
     addChangeRequest: (key: string, request: NewChangeRequest) => void;
     removeChangeRequest: (key: string) => void;
-    getBufferAsArray?: () => ChangeRequest[];
+    getBufferAsArray: () => ChangeRequest[];
   },
   entityType: EntityType,
   operation: OperationType,
   enrichedToolInput: Record<string, unknown>,
   db: SQLiteDBConnection
 ) {
+  // Handle update with temp ID - change the proposed create instead. There is no
+  // row with a temp ID to update: an update in its place would write nothing.
+  if (operation === 'update') {
+    const entityId = extractEntityId(entityType, operation, enrichedToolInput);
+    if (entityId && isTempId(entityId)) {
+      const key = makeBufferKey(entityType, entityId);
+      const proposed = changeSetActions.getBufferAsArray().find(
+        (request) => request.operationType === 'create' && makeBufferKeyFromRequest(request) === key
+      );
+      if (!proposed) {
+        throw new Error(`No proposed ${entityType} with entityId "${entityId}" in this changeset. Create it again instead.`);
+      }
+      changeSetActions.addChangeRequest(key, {
+        operationType: 'create',
+        entityType,
+        entityId,
+        currentData: null,
+        proposedData: { ...proposed.proposedData, ...buildProposedData(entityType, operation, enrichedToolInput) },
+      });
+      return;
+    }
+  }
+
   // Handle delete with temp ID - remove from buffer instead of creating delete operation
   if (operation === 'delete') {
     const entityId = extractEntityId(entityType, operation, enrichedToolInput);
@@ -315,7 +338,7 @@ async function addToBuffer(
   changeSetActions.addChangeRequest(key, changeRequest);
 
   // Get buffer state after adding
-  const bufferSize = changeSetActions.getBufferAsArray?.().length ?? '?';
+  const bufferSize = changeSetActions.getBufferAsArray().length;
 
   // Log the final prepared ChangeRequest
   console.log('✅ [ChangeRequest] Added to buffer', {

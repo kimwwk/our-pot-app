@@ -108,6 +108,30 @@ function renderAgent({ showCard = false } = {}) {
     };
 }
 
+async function addMember(id: string, name: string, accountId = potId) {
+    await new MemberRepository(db.asPlugin).create({
+        id, account_id: accountId, name, role: 'member', is_kitty: 0,
+        created_at: '2026-03-01T10:00:00.000Z', updated_at: '2026-03-01T10:00:00.000Z',
+    });
+}
+
+/** Member ids the AI may not name as a payer. */
+const NOT_PAYERS = {
+    'not a member': 'member-nobody',
+    'a deleted member': 'member-gone',
+    "another pot's member": 'member-elsewhere',
+};
+
+async function addNotPayers() {
+    await addMember('member-gone', 'Gone');
+    await new MemberRepository(db.asPlugin).softDelete('member-gone');
+    await new AccountRepository(db.asPlugin).create({
+        id: 'pot-other', name: 'Other', emoji: '🏠', currency: 'GBP', balance: 0,
+        created_at: '2026-03-01T10:00:00.000Z', updated_at: '2026-03-01T10:00:00.000Z',
+    });
+    await addMember('member-elsewhere', 'Elsewhere', 'pot-other');
+}
+
 async function ledgerNow() {
     return snapshot(db.asPlugin, LEDGER);
 }
@@ -254,10 +278,7 @@ describe('an AI expense paid by a member', () => {
     const kenId = 'member-ken';
 
     beforeEach(async () => {
-        await new MemberRepository(db.asPlugin).create({
-            id: kenId, account_id: potId, name: 'Ken', role: 'member', is_kitty: 0,
-            created_at: '2026-03-01T10:00:00.000Z', updated_at: '2026-03-01T10:00:00.000Z',
-        });
+        await addMember(kenId, 'Ken');
     });
 
     async function approveLunch(agent: ReturnType<typeof renderAgent>, payer: Record<string, string>) {
@@ -338,14 +359,145 @@ describe('an AI expense paid by a member', () => {
         expect(await ledgerNow()).toEqual(ledgerWithKen);
     });
 
-    it('is refused when the member is not in this pot', async () => {
+    it('can name the pot itself as the payer, and then stays completed', async () => {
+        const lunch = await approveLunch(renderAgent(), { memberId: kittyId });
+
+        expect(lunch).toEqual({ id: expect.any(String), status: 'completed', member_id: kittyId });
+    });
+
+    it.each(Object.entries(NOT_PAYERS))('is refused when the payer is %s', async (_, memberId) => {
+        await addNotPayers();
         const agent = renderAgent();
 
         const outcome = await agent.aiCalls('createTransactionChangeRequest', {
-            type: 'EXPENSE', amount: 25, description: 'Lunch', categoryId: groceriesId, memberId: 'member-nobody',
+            type: 'EXPENSE', amount: 25, description: 'Lunch', categoryId: groceriesId, memberId,
         });
 
         expect(outcome.type).toBe('error');
         expect(agent.context().getBufferAsArray()).toEqual([]);
+    });
+});
+
+describe('changing an AI expense before it is approved', () => {
+    const kenId = 'member-ken';
+
+    beforeEach(async () => {
+        await addMember(kenId, 'Ken');
+    });
+
+    /** The AI proposes lunch paid from the pot; returns the id it was told to use for changes. */
+    async function draftLunch(agent: ReturnType<typeof renderAgent>) {
+        const outcome = await agent.aiCalls('createTransactionChangeRequest', {
+            type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId: groceriesId, date: '2026-03-02',
+        });
+        if (outcome.type !== 'success') throw new Error('the draft was refused');
+        return (outcome.output as { entityId: string }).entityId;
+    }
+
+    async function lunchRows() {
+        return (await db.query(`SELECT member_id, amount, description, status FROM transactions WHERE merchant = 'Noodle Bar'`)).values;
+    }
+
+    it('"actually Ken paid": approved, it is one expense paid by Ken and owed to him', async () => {
+        const agent = renderAgent();
+        const draftId = await draftLunch(agent);
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        agent.requestChanges();
+
+        const changed = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: draftId, memberId: kenId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch, paid by Ken' });
+        expect(await agent.approve()).toEqual({ success: true });
+
+        expect(changed.type).toBe('success');
+        expect(await lunchRows()).toEqual([{ member_id: kenId, amount: 2500, description: 'Lunch', status: 'pending_reimbursement' }]);
+        expect(await new TransactionRepository(db.asPlugin).getOwedByMember(kenId)).toBe(2500);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
+    it('stays a single new expense in the proposal, with every change in it', async () => {
+        const agent = renderAgent();
+        const draftId = await draftLunch(agent);
+
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: draftId, amount: 31.5, description: 'Lunch for two', memberId: kenId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch for two' });
+
+        const { requests } = await storedProposal(agent.context().currentChangeSetId!);
+        expect(requests.map((r) => `${r.operation_type} ${r.entity_type}`)).toEqual(['create transaction']);
+        expect(JSON.parse(requests[0].proposed_data as string)).toMatchObject({
+            merchant: 'Noodle Bar', description: 'Lunch for two', amount: 3150, member_id: kenId, status: 'pending_reimbursement',
+        });
+        expect(await agent.approve()).toEqual({ success: true });
+        expect(await lunchRows()).toEqual([{ member_id: kenId, amount: 3150, description: 'Lunch for two', status: 'pending_reimbursement' }]);
+    });
+
+    it('moved back to the pot, it is completed again', async () => {
+        const agent = renderAgent();
+        const draftId = await draftLunch(agent);
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: draftId, memberId: kenId });
+
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: draftId, memberId: kittyId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        await agent.approve();
+
+        expect(await lunchRows()).toEqual([{ member_id: kittyId, amount: 2500, description: 'Lunch', status: 'completed' }]);
+    });
+
+    it('shows the new payer on the proposal card', async () => {
+        mockAppContext.db = db.asPlugin;
+        mockAppContext.account = await new AccountRepository(db.asPlugin).getById(potId);
+        const agent = renderAgent({ showCard: true });
+        const draftId = await draftLunch(agent);
+
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: draftId, memberId: kenId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+
+        expect(await screen.findByText('Paid by Ken · Pot will reimburse')).toBeTruthy();
+    });
+
+    it('is refused for an id that is not in the proposal, and the proposal is unchanged', async () => {
+        const agent = renderAgent();
+        await draftLunch(agent);
+        const before = agent.context().getBufferAsArray();
+
+        const outcome = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'temp-not-proposed', memberId: kenId });
+
+        expect(outcome.type).toBe('error');
+        expect(agent.context().getBufferAsArray()).toEqual(before);
+    });
+
+    it.each(Object.entries(NOT_PAYERS))('is refused when the new payer is %s', async (_, memberId) => {
+        await addNotPayers();
+        const agent = renderAgent();
+        const draftId = await draftLunch(agent);
+        const before = agent.context().getBufferAsArray();
+
+        const outcome = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: draftId, memberId });
+
+        expect(outcome.type).toBe('error');
+        expect(agent.context().getBufferAsArray()).toEqual(before);
+    });
+});
+
+describe('an AI change to an expense already in the ledger', () => {
+    it.each(Object.entries(NOT_PAYERS))('is refused when the new payer is %s', async (_, memberId) => {
+        await addNotPayers();
+        const agent = renderAgent();
+
+        const outcome = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId });
+
+        expect(outcome.type).toBe('error');
+        expect(agent.context().getBufferAsArray()).toEqual([]);
+    });
+
+    it('keeps its status when the payer changes, as Edit Expense does', async () => {
+        await addMember('member-ken', 'Ken');
+        const agent = renderAgent();
+
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' });
+        await agent.aiCalls('confirmChangeSet', { title: 'Ken paid the rent' });
+        await agent.approve();
+
+        expect((await db.query(`SELECT member_id, status FROM transactions WHERE id = 'tx-rent'`)).values)
+            .toEqual([{ member_id: 'member-ken', status: 'completed' }]);
     });
 });

@@ -1,5 +1,35 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Changing a proposed AI expense changes the proposal, not the ledger
+
+**Context**: The review of #23 found that an AI change to an expense still in
+its proposal was lost. The AI is told to use the proposal's `temp-` id to
+change it, but an update with that id replaced the proposed create in the
+buffer. Approval then ran `UPDATE … WHERE id = 'temp-…'`, matched no row and
+reported success: the user approved an expense that was never written. After
+#23, "actually Ken paid" is the natural follow-up, so this would hit often.
+Separately, AI updates did not check `memberId`: an unknown member failed only
+at approval, and a deleted one was accepted.
+
+**Decision**: An update whose id starts with `temp-` is merged into the
+proposed create (`addToBuffer` in `lib/ai/transformation.ts`), so it stays one
+new expense with every change in it. An id that is not in the proposal is
+refused. The update executor checks a new payer the same way as create (live
+member of this pot, the pot itself included). When the payer of a proposed
+expense changes, its status is worked out again with `statusForNewExpense`;
+an expense already in the ledger keeps its status, as Edit Expense does.
+
+**Alternatives**: Telling the AI to delete and create again would leave the
+same trap for the next model that follows the tool result's advice. Rewriting
+`temp-` ids at approval time would keep two requests for one expense and make
+the proposal card show an update of a row that does not exist.
+
+**Consequences**:
+- The proposal card shows the merged expense, with its new payer.
+- An AI change of payer on an expense already in the ledger still does not
+  make it owed (or stop it being owed); the 2026-12-18 decision on AI expenses
+  paid by a member covers that gap.
+
 ## [2026-12-18] The activity list loads one month at a time, and the slider reaches the oldest entry
 
 **Context**: The product brief of 2026-12-19 (N-2) found that big pots look

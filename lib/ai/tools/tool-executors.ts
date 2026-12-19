@@ -14,6 +14,7 @@ import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { TransactionRepository, type TransactionFilters } from "@/lib/data/repositories/TransactionRepository";
 import { validateAndConvertAmount, validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
 import type { ChangeRequest } from "../types";
+import type { Member } from "@/lib/data/types";
 import { getTodayDateString } from "@/lib/utils";
 import { statusForNewExpense } from "@/lib/data/expense-status";
 
@@ -123,6 +124,35 @@ export type ExecutorResult =
   | { success: true; enrichedToolInput: Record<string, unknown>; [key: string]: unknown }
   | { success: false; error?: string; errors?: ValidationError[] };
 
+/** The member who paid, if they are a live member of this pot (the pot itself included). */
+async function findPayer(db: SQLiteDBConnection, accountId: string, memberId: string): Promise<Member | null> {
+  const payer = await new MemberRepository(db).getById(memberId);
+  return payer && payer.account_id === accountId && !payer.deleted_at ? payer : null;
+}
+
+function unknownPayer(memberId: string): ExecutorResult {
+  return {
+    success: false,
+    errors: [{
+      error: "BUSINESS_RULE_VIOLATION",
+      field: "memberId",
+      message: `No member with id "${memberId}" in this pot. Use getMembers() to find member IDs, or leave memberId out if the pot paid.`,
+    }],
+  };
+}
+
+/** What approving means for whoever paid, in words for the AI. */
+function describePayer(payer: Member): string {
+  return payer.is_kitty
+    ? "Paid from the pot."
+    : `Paid by ${payer.name}: once approved, the pot owes ${payer.name} this amount until it is reimbursed.`;
+}
+
+/** A transaction still in the proposal: created only when the user approves it. */
+function isPendingProposal(transactionId: string): boolean {
+  return transactionId.startsWith("temp-");
+}
+
 export async function executeCreateTransactionChangeRequest(
   db: SQLiteDBConnection,
   accountId: string,
@@ -154,17 +184,8 @@ export async function executeCreateTransactionChangeRequest(
 
   // BUSINESS LOGIC: Apply defaults
   const memberId = converted.memberId || (await getKittyMemberId(db, accountId));
-  const payer = await new MemberRepository(db).getById(memberId);
-  if (!payer || payer.account_id !== accountId || payer.deleted_at) {
-    return {
-      success: false,
-      errors: [{
-        error: "BUSINESS_RULE_VIOLATION",
-        field: "memberId",
-        message: `No member with id "${memberId}" in this pot. Use getMembers() to find member IDs, or leave memberId out if the pot paid.`,
-      }],
-    };
-  }
+  const payer = await findPayer(db, accountId, memberId);
+  if (!payer) return unknownPayer(memberId);
   const date = converted.date || getTodayDateString();
   // Use "temp-" prefix for new proposals so they can be identified for buffer removal
   // Temp IDs will be replaced with real ULIDs at execution time
@@ -190,22 +211,18 @@ export async function executeCreateTransactionChangeRequest(
     deleted_at: null,
   };
 
-  const paidBy = payer.is_kitty
-    ? "Paid from the pot."
-    : `Paid by ${payer.name}: once approved, the pot owes ${payer.name} this amount until it is reimbursed.`;
-
   return {
     success: true,
     enrichedToolInput,
-    message: `Added transaction proposal to changeset. ${paidBy} Use entityId "${entityId}" to modify or remove this proposal.`,
+    message: `Added transaction proposal to changeset. ${describePayer(payer)} Use entityId "${entityId}" to modify or remove this proposal.`,
     entityId,
     amount: params.amount,
   };
 }
 
 export async function executeUpdateTransactionChangeRequest(
-  _db: SQLiteDBConnection,
-  _accountId: string,
+  db: SQLiteDBConnection,
+  accountId: string,
   params: {
     transactionId: string;
     amount?: number;
@@ -226,14 +243,29 @@ export async function executeUpdateTransactionChangeRequest(
   if (params.merchant !== undefined) enrichedToolInput.merchant = params.merchant;
   if (params.description !== undefined) enrichedToolInput.description = params.description;
   if (params.categoryId !== undefined) enrichedToolInput.category_id = params.categoryId;
-  if (params.memberId !== undefined) enrichedToolInput.member_id = params.memberId;
   if (params.date !== undefined) enrichedToolInput.date = params.date;
+
+  const pending = isPendingProposal(params.transactionId);
+  let paidBy = "";
+  if (params.memberId !== undefined) {
+    const payer = await findPayer(db, accountId, params.memberId);
+    if (!payer) return unknownPayer(params.memberId);
+    enrichedToolInput.member_id = params.memberId;
+    if (pending) {
+      // Not written yet: it is created with the new payer's status, as hand entry would.
+      // An expense already in the ledger keeps its status, as Edit Expense does.
+      enrichedToolInput.status = statusForNewExpense(payer);
+      paidBy = ` ${describePayer(payer)}`;
+    }
+  }
   enrichedToolInput.updated_at = new Date().toISOString();
 
   return {
     success: true,
     enrichedToolInput,
-    message: `Added update proposal to changeset (will be applied after approval)`,
+    message: pending
+      ? `Changed the proposed transaction "${params.transactionId}"; it is still one new transaction, added only when the user approves.${paidBy}`
+      : `Added update proposal to changeset (will be applied after approval)`,
     transactionId: params.transactionId
   };
 }
