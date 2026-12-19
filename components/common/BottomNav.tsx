@@ -16,6 +16,11 @@ const navItems = [
         icon: "receipt_long",
     },
     {
+        name: "Members",
+        href: "/members",
+        icon: "group",
+    },
+    {
         name: "Agent",
         href: "/agent",
         icon: "smart_toy",

@@ -161,9 +161,13 @@ for (const width of WIDTHS) {
                 await expectAmountsFit(page, testInfo, 'pot switcher');
 
                 await page.goto('/members');
-                await expect(page.getByText('Haruto Takahashi')).toBeVisible();
+                // Names also appear in "who owes whom": open each member by their card.
+                const haruto = page.getByRole('button', { name: /Haruto Takahashi/ });
+                await expect(haruto).toBeVisible();
                 await expectAmountsFit(page, testInfo, 'members');
-                await page.getByText('Haruto Takahashi').click();
+                await page.getByRole('heading', { name: 'Who owes whom' }).scrollIntoViewIfNeeded();
+                await expectAmountsFit(page, testInfo, 'members, who owes whom');
+                await haruto.click();
                 await expect(page.getByRole('dialog').getByText('Recent Activity')).toBeInViewport();
                 await expectAmountsFit(page, testInfo, 'member detail');
                 await page.keyboard.press('Escape');
