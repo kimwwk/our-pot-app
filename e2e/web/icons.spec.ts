@@ -8,6 +8,19 @@ import { openApp, query } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
 import { addExpense } from '../ui';
 
+/** Names in the icon picker that are wider than their place, with the text as large as the phone's setting makes it. */
+async function namesThatDoNotFit(page: Page, width: number, textSize: number) {
+    await page.setViewportSize({ width, height: 844 });
+    return page.getByRole('group', { name: 'Icon' }).getByRole('button').evaluateAll((buttons, textSize) => buttons.filter((button) => {
+        const name = button.lastElementChild as HTMLElement;
+        name.style.fontSize = '';
+        name.style.fontSize = `${parseFloat(getComputedStyle(name).fontSize) * textSize}px`;
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        return text.getBoundingClientRect().width > button.getBoundingClientRect().width + 0.5;
+    }).map((button) => button.textContent), textSize);
+}
+
 const storedIcons = (page: Page) => query(page, 'SELECT name, icon, color FROM categories ORDER BY name');
 
 async function expectNoStoredNames(page: Page) {
@@ -22,6 +35,9 @@ test('picked icons are stored by name and shown only as icons', async ({ page })
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /^category Categories/ }).click();
     await page.getByRole('button', { name: 'Add category', exact: true }).click();
+    expect(await namesThatDoNotFit(page, 320, 1)).toEqual([]);
+    expect(await namesThatDoNotFit(page, 360, 1.3)).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole('textbox', { name: 'e.g. Groceries' }).fill('Cat food');
     await page.getByRole('button', { name: 'Pets', exact: true }).click();
     await page.getByRole('button', { name: 'Add Category', exact: true }).click();
