@@ -180,9 +180,9 @@ test('the Members tab fits at 320px with text at 130%', async ({ page }, testInf
         return all.filter((element) => {
             const range = document.createRange();
             range.selectNodeContents(element);
-            const card = element.closest('button, section, main > div')!.getBoundingClientRect();
+            const box = element.parentElement!.closest('button, section, main > div')!.getBoundingClientRect(); // the card around it
             const text = range.getBoundingClientRect();
-            return text.right > card.right + 0.5 || text.left < card.left - 0.5;
+            return text.right > box.right + 0.5 || text.left < box.left - 0.5;
         }).map((element) => element.textContent);
     });
     expect(tooWide).toEqual([]);
