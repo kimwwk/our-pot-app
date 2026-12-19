@@ -91,6 +91,60 @@ test('asking for changes leaves the ledger unchanged and keeps the proposal', as
     expect(await snapshot(page, ['changesets', 'change_requests'])).toEqual(proposal);
 });
 
+test('changes and the request for approval in one AI step: the card shows what approving writes', async ({ page }) => {
+    await openApp(page);
+    const categoryId = await groceriesId(page);
+    const expense = (amount: number, merchant: string) => ({
+        toolName: 'createTransactionChangeRequest',
+        input: { type: 'EXPENSE', amount, merchant, description: merchant, categoryId },
+    });
+    await mockAiApi(page, [
+        toolCalls(expense(45.5, 'Loblaws')),
+        // A second expense and the request for approval in the same step.
+        toolCalls(expense(12, 'Beer Store'), { toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } }),
+        text('Added both expenses.'),
+    ]);
+
+    await askTheAgent(page, 'Groceries 45.50 at Loblaws, beer 12');
+    await expect(page.getByText('2 changes')).toBeVisible();
+    await expect(page.getByText('Beer Store', { exact: true })).toBeVisible();
+    expect(await query(page, 'SELECT COUNT(*) AS saved FROM change_requests')).toEqual([{ saved: 2 }]);
+
+    await page.getByRole('button', { name: 'check Approve' }).click();
+
+    await expect.poll(() => query(page, 'SELECT merchant, amount FROM transactions ORDER BY merchant')).toEqual([
+        { merchant: 'Beer Store', amount: 1200 },
+        { merchant: 'Loblaws', amount: 4550 },
+    ]);
+    expect(await wrongBalances(page)).toEqual([]);
+});
+
+test('a change the AI makes after asking for approval, in the same step, is not added: the card shows what approving writes', async ({ page }) => {
+    await openApp(page);
+    const categoryId = await groceriesId(page);
+    const expense = (amount: number, merchant: string) => ({
+        toolName: 'createTransactionChangeRequest',
+        input: { type: 'EXPENSE', amount, merchant, description: merchant, categoryId },
+    });
+    const requests = await mockAiApi(page, [
+        toolCalls(expense(45.5, 'Loblaws'), { toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } }, expense(12, 'Beer Store')),
+        text('Added the groceries.'),
+    ]);
+
+    await askTheAgent(page, 'Groceries 45.50 at Loblaws, beer 12');
+    await expect.poll(() => query(page, `SELECT status FROM changesets`)).toEqual([{ status: 'pending_approval' }]);
+    await expect(page.getByText('1 change', { exact: true })).toBeVisible();
+    await expect(page.getByText('Beer Store', { exact: true })).toBeHidden();
+    expect(await query(page, 'SELECT COUNT(*) AS saved FROM change_requests')).toEqual([{ saved: 1 }]);
+
+    await page.getByRole('button', { name: 'check Approve' }).click();
+
+    await expect.poll(() => query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Loblaws', amount: 4550 }]);
+    // The AI is told the beer was not added, so it can propose it after the decision.
+    await expect.poll(() => requests.length).toBe(2);
+    expect(JSON.stringify(requests[1])).toContain("waiting for the user's decision");
+});
+
 /** A screenshot once the screen's animations have finished. */
 async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));

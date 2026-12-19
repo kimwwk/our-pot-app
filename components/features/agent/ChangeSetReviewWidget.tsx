@@ -69,6 +69,8 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
 
   // Parse changes and look up category names
   useEffect(() => {
+    // The buffer can change again before the lookups finish: show only the latest.
+    let stale = false;
     async function parseChanges() {
       if (!db || !account) return;
 
@@ -97,10 +99,13 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
         };
       });
 
-      setParsedChanges(parsed);
+      if (!stale) setParsedChanges(parsed);
     }
 
     parseChanges();
+    return () => {
+      stale = true;
+    };
   }, [changes, db, account]);
 
   if (changes.length === 0) return null;
