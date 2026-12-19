@@ -11,9 +11,11 @@ import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { toast } from "sonner"
-import { Loader2, TrendingUp, TrendingDown } from "lucide-react"
+import { Loader2 } from "lucide-react"
 import { SheetActions } from "@/components/common/sheet"
 import { TransactionList } from "@/components/features/transactions/TransactionList"
+
+const FIRST_ENTRIES = 20
 
 interface MemberDetailSheetProps {
     member: Member | null
@@ -29,10 +31,23 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     const [isReimbursing, setIsReimbursing] = useState(false)
     const [loading, setLoading] = useState(false)
 
-    // Only show last 5 transactions
-    const recentTransactions = useMemo(() => transactions.slice(0, 5), [transactions])
+    // A long history is shown in two steps, so the sheet still opens at once.
+    const [allShownFor, setAllShownFor] = useState<string | null>(null)
+    const hasMore = transactions.length > FIRST_ENTRIES && allShownFor !== member?.id
+    const shownTransactions = useMemo(
+        () => (hasMore ? transactions.slice(0, FIRST_ENTRIES) : transactions),
+        [transactions, hasMore]
+    )
+
+    const close = () => {
+        setAllShownFor(null)
+        onClose()
+    }
 
     useEffect(() => {
+        // False once the sheet shows someone else: entries that arrive late are not theirs.
+        let current = true
+
         async function fetchTransactions() {
             if (!db || !account || !member) return
 
@@ -42,17 +57,18 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                 const memberTransactions = await repo.getAllByAccount(account.id, {
                     memberId: member.id
                 })
-                setTransactions(memberTransactions)
+                if (current) setTransactions(memberTransactions)
             } catch (error) {
                 console.error("Failed to fetch member transactions:", error)
             } finally {
-                setLoading(false)
+                if (current) setLoading(false)
             }
         }
 
         if (isOpen && member) {
             fetchTransactions()
         }
+        return () => { current = false }
     }, [db, account, member, isOpen])
 
     const handleReimburse = async () => {
@@ -71,11 +87,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
 
             toast.success(`Reimbursed ${formatCurrency(owedByKitty, account?.currency || "GBP")} to ${member.name}`)
 
-            // Refresh data
-            const updatedTransactions = await repo.getAllByAccount(account!.id, {
-                memberId: member.id
-            })
-            setTransactions(updatedTransactions)
+            // Also reads the entries of the open sheet again (the effect above).
             await reloadAccount()
         } catch (error) {
             console.error("Failed to reimburse member:", error)
@@ -90,7 +102,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     const currency = account?.currency || "GBP"
 
     return (
-        <AnimatedSheet isOpen={isOpen} onClose={onClose}>
+        <AnimatedSheet isOpen={isOpen} onClose={close}>
             {/* Member Header */}
             <div className="py-6 flex flex-col items-center">
                 <MemberAvatar member={member} size={80} className="mb-3" />
@@ -106,15 +118,10 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-3 mb-6">
-                        {/* Contributed */}
+                        {/* Added to the pot */}
                         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-green-500/10 to-green-500/5 border border-green-500/20 p-4">
-                            <div className="absolute top-3 right-3">
-                                <div className="w-8 h-8 rounded-full bg-green-500/10 flex items-center justify-center">
-                                    <TrendingDown className="h-4 w-4 text-green-600" />
-                                </div>
-                            </div>
                             <p className="text-xs text-muted-foreground font-medium mb-1">
-                                Contributed
+                                Added to the pot
                             </p>
                             <FitText
                                 text={formatCurrency(contributed, currency)}
@@ -123,15 +130,10 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                             />
                         </div>
 
-                        {/* To Reimburse */}
+                        {/* To be paid back */}
                         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500/10 to-amber-500/5 border border-amber-500/20 p-4">
-                            <div className="absolute top-3 right-3">
-                                <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center">
-                                    <TrendingUp className="h-4 w-4 text-amber-600" />
-                                </div>
-                            </div>
                             <p className="text-xs text-muted-foreground font-medium mb-1">
-                                To Reimburse
+                                To be paid back
                             </p>
                             <FitText
                                 text={formatCurrency(owedByKitty, currency)}
@@ -142,24 +144,32 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                     </div>
                 )}
 
-                {/* Recent Transactions */}
+                {/* Everything recorded under this person, newest first */}
                 <div className="mb-4">
                     <h3 className="text-xs text-muted-foreground uppercase tracking-wider font-medium mb-3 px-1">
-                        Recent Activity
+                        Entries
                     </h3>
                     <TransactionList
-                        transactions={recentTransactions}
+                        transactions={shownTransactions}
                         isLoading={loading}
                         showSearchBar={false}
                         showFilters={false}
                     />
+                    {hasMore && !loading && (
+                        <button
+                            onClick={() => setAllShownFor(member.id)}
+                            className="mt-3 w-full py-3 text-sm font-bold text-green-700 dark:text-primary"
+                        >
+                            Show all {transactions.length} entries
+                        </button>
+                    )}
                 </div>
             </div>
 
             {/* Actions */}
             {owedByKitty > 0 ? (
                 <SheetActions
-                    onCancel={onClose}
+                    onCancel={close}
                     onSubmit={handleReimburse}
                     submitLabel={`Reimburse ${formatCurrency(owedByKitty, currency)}`}
                     canSubmit={!isReimbursing}
@@ -169,7 +179,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
             ) : (
                 <div className="px-4 py-4">
                     <button
-                        onClick={onClose}
+                        onClick={close}
                         className="w-full h-12 rounded-full bg-muted/50 text-foreground font-medium hover:bg-muted active:scale-[0.98] transition-all"
                     >
                         Close

@@ -74,7 +74,7 @@ export function KittyBalanceCard({ className }: KittyBalanceCardProps) {
             {/* Label */}
             <p className="text-muted-foreground text-sm font-medium mt-2 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                Total Balance
+                Left in the pot
             </p>
         </div>
     );

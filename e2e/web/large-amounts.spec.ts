@@ -161,14 +161,14 @@ for (const width of WIDTHS) {
                 await expectAmountsFit(page, testInfo, 'pot switcher');
 
                 await page.goto('/members');
-                // Names also appear in "who owes whom": open each member by their card.
                 const haruto = page.getByRole('button', { name: /Haruto Takahashi/ });
                 await expect(haruto).toBeVisible();
                 await expectAmountsFit(page, testInfo, 'members');
-                await page.getByRole('heading', { name: 'Who owes whom' }).scrollIntoViewIfNeeded();
-                await expectAmountsFit(page, testInfo, 'members, who owes whom');
+                await page.getByRole('button', { name: 'How this is worked out' }).click();
+                await page.getByText('The same amount as on Home.').scrollIntoViewIfNeeded();
+                await expectAmountsFit(page, testInfo, 'members, how this is worked out');
                 await haruto.click();
-                await expect(page.getByRole('dialog').getByText('Recent Activity')).toBeInViewport();
+                await expect(page.getByRole('dialog').getByText('Entries', { exact: true })).toBeInViewport();
                 await expectAmountsFit(page, testInfo, 'member detail');
                 await page.keyboard.press('Escape');
                 if (pot.transactions.some((t) => t.member === 'Yui' && t.owed)) {
