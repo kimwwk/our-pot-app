@@ -3,8 +3,18 @@
  * by their YYYY-MM-DD date, so an entry saved with the date cleared (the date
  * picker's Clear button) would show in no month.
  */
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { execute, openApp, query } from './app';
+
+test.use({ viewport: { width: 360, height: 780 } });
+
+/** A screenshot once animations have finished, attached to the report. */
+async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    const path = testInfo.outputPath(`${name}.png`);
+    await page.screenshot({ path });
+    await testInfo.attach(name, { path, contentType: 'image/png' });
+}
 
 async function addMina(page: Page) {
     const [pot] = await query(page, 'SELECT id FROM accounts');
@@ -23,7 +33,7 @@ async function typeAmount(page: Page, amount: string) {
 
 const dateInput = (page: Page) => page.getByRole('dialog').locator('input[type="date"]');
 
-test('an expense with its date cleared is not saved until a date is picked', async ({ page }) => {
+test('an expense with its date cleared is not saved until a date is picked', async ({ page }, testInfo) => {
     await openApp(page);
     await page.getByRole('button', { name: /Expense/ }).click();
     await typeAmount(page, '12');
@@ -36,6 +46,7 @@ test('an expense with its date cleared is not saved until a date is picked', asy
     await page.getByRole('button', { name: 'Save Expense' }).click();
 
     await expect(page.getByText('Please pick a date')).toBeVisible();
+    await attachScreenshot(page, testInfo, '360-add-expense-no-date');
     expect(await query(page, 'SELECT id FROM transactions')).toEqual([]);
 
     await dateInput(page).fill('2025-06-15');
@@ -69,7 +80,7 @@ test('a contribution with its date cleared is not saved until a date is picked',
     expect(await query(page, 'SELECT member_id, amount, date FROM transactions')).toEqual([{ member_id: 'member-mina', amount: 2000, date: '2025-06-15' }]);
 });
 
-test('a contribution saved with a blank date by an older version asks for a date when edited', async ({ page }) => {
+test('a contribution saved with a blank date by an older version asks for a date when edited', async ({ page }, testInfo) => {
     await openApp(page);
     const potId = await addMina(page);
     const stamp = new Date().toISOString();
@@ -81,6 +92,7 @@ test('a contribution saved with a blank date by an older version asks for a date
     await page.getByText('Top-up from Mina').click();
 
     await expect(page.getByText('Please pick a date')).toBeVisible();
+    await attachScreenshot(page, testInfo, '360-edit-contribution-no-date');
     await dateInput(page).fill('2025-06-15');
     await page.getByRole('button', { name: /^Save / }).click();
 
