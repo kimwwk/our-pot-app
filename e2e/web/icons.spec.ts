@@ -8,6 +8,9 @@ import { openApp, query } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
 import { addExpense } from '../ui';
 
+// Text as wide as on a phone. A Linux desktop rounds the width of each letter, mostly up.
+test.use({ launchOptions: { args: ['--font-render-hinting=none'] } });
+
 /** Names in the icon picker that are wider than their place, with the text as large as the phone's setting makes it. */
 async function namesThatDoNotFit(page: Page, width: number, textSize: number) {
     await page.setViewportSize({ width, height: 844 });
