@@ -5,7 +5,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { formatCurrency } from "@/lib/utils/format";
-import { useMembers } from "@/lib/data/hooks/useMembers";
 import { PotIcon } from "@/components/common/IconTile";
 import { PotSheet, type PotInput } from "@/components/sheets/PotSheet";
 import { createPot } from "@/lib/data/actions/createPot";
@@ -15,7 +14,6 @@ import { toast } from "sonner";
 export function PotSwitcher() {
     const { account, accounts, switchAccount } = useAccount();
     const { db } = useSQLite();
-    const { members } = useMembers();
     const [isOpen, setIsOpen] = useState(false);
     const [showPotSheet, setShowPotSheet] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
@@ -104,7 +102,6 @@ export function PotSwitcher() {
                                 </p>
 
                                 {accounts.map((pot) => {
-                                    const memberCount = members.filter(m => m.account_id === pot.id).length;
                                     const isActive = pot.id === account.id;
 
                                     return (
@@ -120,9 +117,7 @@ export function PotSwitcher() {
                                             <PotIcon icon={pot.emoji} size={40} />
                                             <div className="flex-1 min-w-0 text-left">
                                                 <p className="font-bold text-sm text-foreground truncate">{pot.name}</p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    <span className="whitespace-nowrap">{formatCurrency(pot.balance, pot.currency)}</span> · {memberCount} members
-                                                </p>
+                                                <p className="text-xs text-muted-foreground whitespace-nowrap">{formatCurrency(pot.balance, pot.currency)}</p>
                                             </div>
                                             {isActive && (
                                                 <span className="material-symbols-outlined text-primary" style={{ fontSize: "20px" }}>
