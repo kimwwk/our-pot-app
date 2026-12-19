@@ -55,6 +55,36 @@ export class TransactionRepository extends BaseRepository {
         return this.executeQuery<Transaction>(query, params);
     }
 
+    /**
+     * The pot's live transactions dated from `start` (inclusive) to `end`
+     * (exclusive), newest first. Dates are YYYY-MM-DD, compared as text.
+     */
+    async getInDateRange(accountId: string, start: string, end: string): Promise<Transaction[]> {
+        return this.executeQuery<Transaction>(
+            `SELECT * FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL
+             AND date >= ? AND date < ?
+             ORDER BY date DESC, created_at DESC`,
+            [accountId, start, end]
+        );
+    }
+
+    /**
+     * The dates of the pot's oldest and newest live transactions, null when it
+     * has none. Rows whose date is not YYYY-MM-DD are left out: a blank date
+     * sorts before every real one and would hide the whole history.
+     */
+    async getDateRange(accountId: string): Promise<{ oldest: string | null; newest: string | null }> {
+        const row = await this.executeSingle<{ oldest: string | null; newest: string | null }>(
+            `SELECT MIN(date) AS oldest, MAX(date) AS newest
+             FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL
+             AND date GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]*'`,
+            [accountId]
+        );
+        return { oldest: row?.oldest ?? null, newest: row?.newest ?? null };
+    }
+
     async getById(id: string): Promise<Transaction | null> {
         return this.executeSingle<Transaction>(
             `SELECT * FROM transactions WHERE id = ?`,

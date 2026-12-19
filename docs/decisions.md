@@ -1,5 +1,47 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] The activity list loads one month at a time, and the slider reaches the oldest entry
+
+**Context**: The product brief of 2026-12-19 (N-2) found that big pots look
+empty. The Transactions tab loaded the newest 200 rows and filtered them by
+month in memory, so once a pot had more than 200 entries, older months showed
+nothing, and the month slider only went 6 months back. The owner keeps a
+large, long-running yen pot.
+
+**Decision**: `useMonthTransactions` asks the database for the month on screen
+each time it is shown (`TransactionRepository.getInDateRange`: dates from the
+1st of the month, inclusive, to the 1st of the next, exclusive), and for the
+dates of the oldest and newest entries (`getDateRange`). The slider shows every
+month from the oldest entry to this month (or to the newest entry, if one is
+dated later), empty months included. Months are worked out from the phone's
+calendar (`lib/utils/months.ts`), as the `date` column already is, and compared
+as text, never through UTC. When the list of months changes the slider jumps to
+the selected month instead of gliding past every month. The hook also holds the
+selected month and goes back to this month when the user switches pots, because
+the old pot's month may not be in the new pot's list. The arrows move by date,
+so they still reach the nearest month when the selected one is not in the list.
+
+**Alternatives**: Raising the 200-row limit only moves the cliff. Paging the
+whole history would still filter in memory and load rows the user is not
+looking at. Showing only the months that have entries would hide gaps, which
+the slider has always shown. A composite index on `(account_id, date)` would
+need a migration and is not needed: on 8,000 entries in sql.js (WASM, slower
+than the phone's native SQLite) a month loads in about 5 ms and the date range
+in about 1 ms, where the old 200-row query took about 14 ms because it sorted
+every row. The existing `idx_transactions_accountId` index is used.
+
+**Consequences**:
+- No migration and no index; the upgrade check is unchanged.
+- `getDateRange` only looks at dates shaped YYYY-MM-DD. A row with a blank or
+  malformed date (the date picker's Clear button can save `''`) would otherwise
+  sort first and shrink the slider to this month. Such rows still show in no
+  month, as before.
+- The slider no longer shows the 5 empty months after this one, and a new pot
+  shows only this month until older entries exist.
+- Search on the Transactions tab still searches the month on screen, as before.
+- While a month loads, the previous month's rows stay on screen for a moment
+  instead of a loading message.
+
 ## [2026-12-18] An AI expense paid by a member is owed back, like one entered by hand
 
 **Context**: The product brief of 2026-12-19 (N-1) found that an AI entry such
