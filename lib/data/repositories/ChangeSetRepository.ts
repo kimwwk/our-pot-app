@@ -137,8 +137,37 @@ export class ChangeSetRepository extends BaseRepository {
             // Step 3: Build all SQL statements for batch execution
             const statements: { statement: string; values: unknown[] }[] = [];
 
-            for (const req of requests) {
+            // New categories (and other records an expense points at) are written
+            // first. A change keeps its place in the order when it is changed again,
+            // so an expense drafted before the category it was moved into comes
+            // earlier, and inserting it first would fail its foreign key.
+            const writtenFirst = (req: ChangeRequest) => req.operation_type === 'create' && req.entity_type !== 'transaction';
+            const ordered = [
+                ...requests.filter(writtenFirst),
+                ...requests.filter((req) => !writtenFirst(req)),
+            ];
+
+            // The id each proposed record gets in the ledger. A proposal made by the AI
+            // keeps its ULID, so its temp- id still leads to it after approval.
+            const ledgerIds = new Map<string, string>();
+            for (const req of ordered) {
+                const proposedId = req.operation_type === 'create' && req.proposed_data ? JSON.parse(req.proposed_data).id : null;
+                if (typeof proposedId === 'string' && proposedId.startsWith('temp-')) {
+                    ledgerIds.set(proposedId, ledgerIdOfProposal(proposedId) ?? ulid());
+                }
+            }
+            // An expense in a category proposed in the same changeset points at the
+            // category's temp- id: point it at the category's ledger id instead.
+            const toLedgerId = (value: unknown) =>
+                typeof value === 'string' && value.startsWith('temp-')
+                    ? ledgerIds.get(value) ?? ledgerIdOfProposal(value) ?? value
+                    : value;
+
+            for (const req of ordered) {
                 const data = req.proposed_data ? JSON.parse(req.proposed_data) : {};
+                for (const key of Object.keys(data)) {
+                    if (key === 'id' || key.endsWith('_id')) data[key] = toLedgerId(data[key]);
+                }
 
                 // SECURITY: Validate entity type before any SQL construction
                 const validEntityTypes = ['transaction', 'category', 'member', 'account'];
@@ -151,11 +180,7 @@ export class ChangeSetRepository extends BaseRepository {
 
                 switch (req.operation_type) {
                     case 'create':
-                        // Replace temp IDs with real ULIDs before inserting. A proposal
-                        // made by the AI keeps its ULID, so its temp- id still leads to it.
-                        if (data.id && typeof data.id === 'string' && data.id.startsWith('temp-')) {
-                            data.id = ledgerIdOfProposal(data.id) ?? ulid();
-                        }
+                        // Temp IDs were replaced with ledger IDs above.
                         // SECURITY: Validate column names before building SQL
                         const createColumns = Object.keys(data);
                         this.validateColumns(req.entity_type, createColumns);

@@ -1,5 +1,57 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Follow-ups to AI changes and dates after #25 and #26
+
+**Context**: The re-review of #25 and #26 listed follow-ups, none blocking.
+- An expense in a category proposed in the same changeset failed at approval
+  with a foreign key error. The category row got its ledger id, but the expense
+  still pointed at the category's `temp-` id.
+- A payer change on an expense already in the ledger keeps its status. The tool
+  result did not say so, so the AI could tell the user Ken is owed when he is
+  not.
+- Two AI updates to the same ledger row in one changeset kept only the second.
+- An AI create with `date: ""` was refused, where it used to mean today.
+- Edit Expense saved a bad stored date again without a word.
+- `getDateRange` accepted months 00 and 13.
+
+**Decision**:
+- `applyChangeSet` works out every proposal's ledger id first, then uses it for
+  `id` and for every `*_id` column that holds a `temp-` id. A `temp-` id from an
+  earlier approved proposal maps to its kept ULID.
+- `applyChangeSet` writes new categories (and any other new record that is not
+  a transaction) before every transaction statement. A change keeps its place
+  in the order when it is changed again, so "put the lunch in a new category"
+  after a "Request changes" puts the expense before its category, and inserting
+  it first failed its foreign key.
+- For a payer change on a ledger expense, the update executor reads the row and
+  tells the AI what follows from the kept status. A completed expense is not
+  counted as owed to the new payer. One still waiting to be reimbursed is now
+  owed to the new payer. One already reimbursed stays reimbursed. A deposit gets
+  no such sentence.
+- An update is merged into what the buffer already holds for that row: a
+  proposed create, or an earlier update. A removal wins over a later update, and
+  the AI is told its update was not added. The merge (`mergeChangeRequest`) runs
+  inside the ChangeSet context's state update, which always sees the latest
+  buffer. AgentTab reads the context when a tool call starts, and React may not
+  render between two calls of one AI step, so a merge done against that copy
+  could drop the first of two changes made in the same step. Execution order is
+  worked out from the buffer in the same way.
+- On create, an empty AI date means today, like no date. On update, an empty
+  date is still refused, because there it would clear the date.
+- Edit Expense works like Edit Contribution: it saves only a real YYYY-MM-DD
+  date, opens its date field and says "Please pick a date" when the stored one
+  is not valid. This replaces its silent fallback to the stored date.
+- `getDateRange` also requires a month from 01 to 12.
+
+**Alternatives**: Making a payer change from the pot to a person mark the
+expense as owed would change the #23 rule that edits never change the status;
+that is the owner's call, so the AI is only told the truth for now.
+
+**Consequences**:
+- No migration. Rows with bad dates are untouched until someone edits them.
+- Clearing the date in Edit Expense now blocks saving instead of keeping the
+  stored date.
+
 ## [2026-12-18] Settings links to the privacy policy, opened in the phone's browser
 
 **Context**: Google Play's User Data policy asks apps that handle personal or

@@ -641,6 +641,32 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       expect(insertStatement.values[0]).toBe('01ARZ3NDEKTSV4RRFFQ69G5FAV');
     });
 
+    it('points an expense at a category proposed in the same changeset', async () => {
+      const changesetId = 'category-ref-test';
+      mockDb.query
+        .mockResolvedValueOnce({ values: [{ id: changesetId, status: 'pending_approval', source: 'ai', proposed_at: '2026-01-31T10:00:00Z' }] })
+        .mockResolvedValueOnce({ values: [
+          {
+            id: 'req-1', changeset_id: changesetId, operation_type: 'create', entity_type: 'category',
+            proposed_data: JSON.stringify({ id: 'temp-cat-1', name: 'Kids' }),
+            execution_order: 1, created_at: '2026-01-31T10:00:00Z',
+          },
+          {
+            id: 'req-2', changeset_id: changesetId, operation_type: 'create', entity_type: 'transaction',
+            proposed_data: JSON.stringify({ id: 'temp-01ARZ3NDEKTSV4RRFFQ69G5FAV', category_id: 'temp-cat-1', amount: 1200 }),
+            execution_order: 2, created_at: '2026-01-31T10:00:00Z',
+          },
+        ] });
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 3 } });
+
+      await repository.applyChangeSet(changesetId);
+
+      const [categoryInsert, expenseInsert] = mockDb.executeSet.mock.calls[0][0];
+      expect(categoryInsert.values).toEqual(['test-ulid-12345', 'Kids']);
+      expect(expenseInsert.values).toEqual(['01ARZ3NDEKTSV4RRFFQ69G5FAV', 'test-ulid-12345', 1200]);
+    });
+
     it('should handle update operations correctly', async () => {
       // Arrange
       const changesetId = 'update-test';

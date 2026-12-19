@@ -127,9 +127,10 @@ export function validateTransactionProposal(data: unknown, currency: string = "G
     // Convert amount to cents
     const amountInCents = validateAndConvertAmount(parsed.amount, currency);
 
-    // Business rule validations
-    if (parsed.date !== undefined) {
-      validateDate(parsed.date);
+    // Business rule validations. On create an empty date means today, like no date.
+    const date = parsed.date === "" ? undefined : parsed.date;
+    if (date !== undefined) {
+      validateDate(date);
     }
     validateCategoryForExpense(parsed.type, parsed.categoryId);
 
@@ -138,6 +139,7 @@ export function validateTransactionProposal(data: unknown, currency: string = "G
       converted: {
         ...parsed,
         amount: amountInCents,
+        date,
       },
     };
   } catch (error) {

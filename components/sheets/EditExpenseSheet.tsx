@@ -26,6 +26,7 @@ import { TransactionRepository } from "@/lib/data/repositories/TransactionReposi
 import { Transaction } from "@/lib/data/types"
 import { toast } from "sonner"
 import { parseCurrency, toAmountInput } from "@/lib/utils/format"
+import { isCalendarDate } from "@/lib/utils"
 
 interface EditExpenseSheetProps {
     transactionId: string | null
@@ -101,6 +102,10 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
 
     const handleUpdate = async () => {
         if (!db || !account || !transaction || !merchant || !amount || !selectedCategory) return
+        if (!isCalendarDate(date)) {
+            toast.error("Please pick a date")
+            return
+        }
 
         setIsSaving(true)
         try {
@@ -119,7 +124,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                 amount: Math.abs(cents),
                 description: merchant,
                 note: note || undefined,
-                date: date || transaction.date,
+                date,
             })
 
             toast.success("Expense updated")
@@ -157,7 +162,9 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         }
     }
 
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory && isCalendarDate(date)
+    // Once loaded: an expense saved with a bad date by an older version needs one now.
+    const dateMissing = !!transaction && !isCalendarDate(date)
 
     // Validation errors
     const categoryError = showValidationErrors && !selectedCategory ? "Please select a category" : undefined
@@ -243,7 +250,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                             </FormCard>
 
                             {/* Optional Details Section (Date, Note & Delete) */}
-                            <CollapsibleSection title="More options">
+                            <CollapsibleSection title="More options" forceExpanded={dateMissing}>
                                 <FormDateInput label="Date" value={date} onChange={setDate} />
                                 <FormDivider />
                                 <FormTextArea
@@ -279,7 +286,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                             isSubmitting={isSaving}
                             submittingLabel="Saving..."
                             onAttemptSubmit={handleAttemptSubmit}
-                            errorMessage={showValidationErrors && !canSubmit ? (categoryError || amountError) : undefined}
+                            errorMessage={dateMissing ? "Please pick a date" : showValidationErrors && !canSubmit ? (categoryError || amountError) : undefined}
                         />
                     </>
                 )}

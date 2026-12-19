@@ -267,6 +267,35 @@ function isTempId(entityId: string | null): boolean {
 }
 
 /**
+ * What the buffer keeps when a change request arrives for a key: the request
+ * to store, or null to leave the buffer as it is.
+ *
+ * An update adds to what is already there: to a proposed create (it stays one
+ * new record) or to an earlier update of the same row ("it was 30", then "Ken
+ * paid"). A removal wins over a later update. The ChangeSet context runs this
+ * inside its state update, so it sees every earlier request, also those made
+ * in the same AI step before React has rendered them.
+ */
+export function mergeChangeRequest(
+  existing: ChangeRequest | undefined,
+  incoming: NewChangeRequest
+): NewChangeRequest | null {
+  if (incoming.operationType !== 'update') return incoming;
+  if (!existing) {
+    // A draft that is no longer in the proposal: there is no row to update.
+    return isTempId(incoming.entityId) ? null : incoming;
+  }
+  if (existing.operationType === 'delete') return null;
+  return {
+    operationType: existing.operationType,
+    entityType: existing.entityType,
+    entityId: existing.entityId,
+    currentData: existing.currentData,
+    proposedData: { ...existing.proposedData, ...incoming.proposedData },
+  };
+}
+
+/**
  * The ledger row a transaction proposal became once approved, when the AI
  * still uses the proposal's temp- id. After approval the AI is told only that
  * the changes were applied, so that temp- id is the only id it knows.
@@ -316,12 +345,13 @@ async function addToBuffer(
           `If it was rejected or removed, ask the user before proposing it again.`
         );
       }
+      // Merged into the proposed create by the context (mergeChangeRequest).
       changeSetActions.addChangeRequest(key, {
-        operationType: 'create',
+        operationType: 'update',
         entityType,
         entityId,
         currentData: null,
-        proposedData: { ...proposed.proposedData, ...buildProposedData(entityType, operation, enrichedToolInput) },
+        proposedData: buildProposedData(entityType, operation, enrichedToolInput),
       });
       return;
     }
@@ -360,6 +390,21 @@ async function addToBuffer(
   const keyId = changeRequest.entityId || (changeRequest.proposedData?.id as string | null);
   const key = makeBufferKey(entityType, keyId);
 
+  // A change to a row this proposal removes would be dropped (mergeChangeRequest
+  // keeps the removal): say so instead of reporting success.
+  if (operation === 'update') {
+    const removal = changeSetActions.getBufferAsArray().find(
+      (request) => request.operationType === 'delete' && makeBufferKeyFromRequest(request) === key
+    );
+    if (removal) {
+      throw new Error(
+        `${entityType} "${changeRequest.entityId}" is already proposed for removal in this changeset, so this change was not added. ` +
+        `If the user wants to keep it after all, start the proposal again with resetChangeSet().`
+      );
+    }
+  }
+
+  // A second change to the same row is added to the first by the context (mergeChangeRequest).
   changeSetActions.addChangeRequest(key, changeRequest);
 
   // Get buffer state after adding

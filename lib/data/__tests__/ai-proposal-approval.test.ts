@@ -22,6 +22,7 @@ import { AccountRepository } from '@/lib/data/repositories/AccountRepository';
 import { handleToolCall } from '@/lib/ai/transformation';
 import { ChangeSetReviewWidget } from '@/components/features/agent/ChangeSetReviewWidget';
 import type { Account } from '@/lib/data/types';
+import { getTodayDateString } from '@/lib/utils';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
 // The proposal card reads the database and the pot from the app's contexts.
@@ -88,6 +89,22 @@ function renderAgent({ showCard = false } = {}) {
                 outcome = await handleToolCall(toolName, input, { db: db.asPlugin, accountId: potId, changeSetActions });
             });
             return outcome!;
+        },
+        /**
+         * Several tool calls of one AI step. AgentTab reads the context when a tool
+         * call starts, and React may not render between two calls of one step, so
+         * every call here gets the context as it was when the step began.
+         */
+        async aiCallsInOneStep(calls: [string, Record<string, unknown>][]) {
+            const { addChangeRequest, removeChangeRequest, transitionToPendingApproval, clearBuffer, getBufferAsArray } = result.current;
+            const stepActions = { addChangeRequest, removeChangeRequest, transitionToPendingApproval, clearBuffer, getBufferAsArray };
+            const outcomes: Awaited<ReturnType<typeof handleToolCall>>[] = [];
+            await act(async () => {
+                for (const [toolName, input] of calls) {
+                    outcomes.push(await handleToolCall(toolName, input, { db: db.asPlugin, accountId: potId, changeSetActions: stepActions }));
+                }
+            });
+            return outcomes;
         },
         /** The Approve button (AgentTab.handleApprove). */
         async approve() {
@@ -234,6 +251,67 @@ describe('an AI proposal', () => {
         const added = await db.query(`SELECT amount FROM transactions WHERE description = 'Groceries'`);
         expect(added.values).toEqual([{ amount: 5400 }]);
         expect(await storedProposal(firstId)).toEqual(firstProposal);
+    });
+
+    it('can put an expense in a category proposed in the same changeset', async () => {
+        const agent = renderAgent();
+        const kids = await agent.aiCalls('createCategoryChangeRequest', { name: 'Kids', icon: '🧸' });
+        const kidsDraftId = (kids as { output: { entityId: string } }).output.entityId;
+        await agent.aiCalls('createTransactionChangeRequest', {
+            type: 'EXPENSE', amount: 12, merchant: 'Toy Shop', description: 'Blocks', categoryId: kidsDraftId, date: '2026-03-02',
+        });
+        await agent.aiCalls('confirmChangeSet', { title: 'Toys' });
+
+        expect(await agent.approve()).toEqual({ success: true });
+
+        const [kidsRow] = (await db.query(`SELECT id FROM categories WHERE name = 'Kids'`)).values;
+        expect(kidsRow.id).toBe(kidsDraftId.replace(/^temp-/, ''));
+        expect((await db.query(`SELECT category_id, amount FROM transactions WHERE merchant = 'Toy Shop'`)).values)
+            .toEqual([{ category_id: kidsRow.id, amount: 1200 }]);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
+    it('can move a drafted expense into a category proposed after it ("put it in a new category")', async () => {
+        const agent = renderAgent();
+        const lunch = await agent.aiCalls('createTransactionChangeRequest', {
+            type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId: groceriesId, date: '2026-03-02',
+        });
+        const lunchDraftId = (lunch as { output: { entityId: string } }).output.entityId;
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        agent.requestChanges();
+
+        const eatingOut = await agent.aiCalls('createCategoryChangeRequest', { name: 'Eating out' });
+        const eatingOutDraftId = (eatingOut as { output: { entityId: string } }).output.entityId;
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: lunchDraftId, categoryId: eatingOutDraftId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch, eating out' });
+
+        expect(await agent.approve()).toEqual({ success: true });
+        const [category] = (await db.query(`SELECT id FROM categories WHERE name = 'Eating out'`)).values;
+        expect((await db.query(`SELECT category_id FROM transactions WHERE merchant = 'Noodle Bar'`)).values).toEqual([{ category_id: category.id }]);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
+    it('can move an expense already in the ledger into a category proposed after its first change', async () => {
+        const agent = renderAgent();
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', amount: 1600 });
+        const home = await agent.aiCalls('createCategoryChangeRequest', { name: 'Home' });
+        const homeDraftId = (home as { output: { entityId: string } }).output.entityId;
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', categoryId: homeDraftId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Rent' });
+
+        expect(await agent.approve()).toEqual({ success: true });
+        const [category] = (await db.query(`SELECT id FROM categories WHERE name = 'Home'`)).values;
+        expect((await db.query(`SELECT category_id, amount FROM transactions WHERE id = 'tx-rent'`)).values)
+            .toEqual([{ category_id: category.id, amount: 160000 }]);
+    });
+
+    it('takes an empty date on a new expense as today, like no date', async () => {
+        const agent = renderAgent();
+
+        const outcome = await agent.aiCalls('createTransactionChangeRequest', { type: 'EXPENSE', amount: 4, description: 'Milk', categoryId: groceriesId, date: '' });
+
+        expect(outcome.type).toBe('success');
+        expect((outcome as { output: { enrichedToolInput: { date: string } } }).output.enrichedToolInput.date).toBe(getTodayDateString());
     });
 
     it('is applied at most once', async () => {
@@ -442,6 +520,20 @@ describe('changing an AI expense before it is approved', () => {
         expect(await lunchRows()).toEqual([{ member_id: kenId, amount: 3000, description: 'Lunch', status: 'pending_reimbursement' }]);
     });
 
+    it('keeps both changes when they come in one AI step', async () => {
+        const agent = renderAgent();
+        const draftId = await draftLunch(agent);
+
+        await agent.aiCallsInOneStep([
+            ['updateTransactionChangeRequest', { transactionId: draftId, amount: 30 }],
+            ['updateTransactionChangeRequest', { transactionId: draftId, memberId: kenId }],
+        ]);
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        await agent.approve();
+
+        expect(await lunchRows()).toEqual([{ member_id: kenId, amount: 3000, description: 'Lunch', status: 'pending_reimbursement' }]);
+    });
+
     it('changed and then removed, writes nothing', async () => {
         const ledger = await ledgerNow();
         const agent = renderAgent();
@@ -541,6 +633,7 @@ describe('an AI change by the id of a proposal the user has already approved', (
         expect(lunch.id).toBe(draftId.replace(/^temp-/, ''));
         expect(changed.type).toBe('success');
         expect((changed as { output: { message: string } }).output.message).toContain(`is now transaction "${lunch.id}" in the ledger`);
+        expect((changed as { output: { message: string } }).output.message).toContain('it is not counted as owed to Ken');
         expect(agent.context().getBufferAsArray().map((r) => `${r.operationType} ${r.entityId}`)).toEqual([`update ${lunch.id}`]);
         await agent.aiCalls('confirmChangeSet', { title: 'Ken paid for lunch' });
         expect(await agent.approve()).toEqual({ success: true });
@@ -570,6 +663,15 @@ describe('an AI change by the id of a proposal the user has already approved', (
         'approved before approval kept the id': async (agent: ReturnType<typeof renderAgent>) => {
             await agent.approve();
             await db.execute(`UPDATE transactions SET id = 'tx-old-lunch' WHERE merchant = 'Noodle Bar'`);
+        },
+        'approved, and the expense is in another pot': async (agent: ReturnType<typeof renderAgent>) => {
+            await agent.approve();
+            await addNotPayers();
+            await db.execute(`UPDATE transactions SET account_id = 'pot-other' WHERE merchant = 'Noodle Bar'`);
+        },
+        'approved, and the expense was deleted since': async (agent: ReturnType<typeof renderAgent>) => {
+            await agent.approve();
+            await db.execute(`UPDATE transactions SET deleted_at = '2026-03-03T10:00:00.000Z' WHERE merchant = 'Noodle Bar'`);
         },
     };
 
@@ -633,15 +735,115 @@ describe('an AI change to an expense already in the ledger', () => {
         expect(agent.context().getBufferAsArray()).toEqual([]);
     });
 
-    it('keeps its status when the payer changes, as Edit Expense does', async () => {
+    it('keeps its status when the payer changes, as Edit Expense does, and the AI is told Ken is not owed', async () => {
         await addMember('member-ken', 'Ken');
         const agent = renderAgent();
 
-        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' });
+        const changed = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' });
         await agent.aiCalls('confirmChangeSet', { title: 'Ken paid the rent' });
         await agent.approve();
 
+        expect((changed as { output: { message: string } }).output.message)
+            .toContain('Its status is unchanged, so it is not counted as owed to Ken');
         expect((await db.query(`SELECT member_id, status FROM transactions WHERE id = 'tx-rent'`)).values)
             .toEqual([{ member_id: 'member-ken', status: 'completed' }]);
+        expect(await new TransactionRepository(db.asPlugin).getOwedByMember('member-ken')).toBe(0);
+    });
+
+    it('still waiting to be reimbursed, is owed to the new payer instead, and the AI is told so', async () => {
+        await addMember('member-amy', 'Amy');
+        await addMember('member-ken', 'Ken');
+        await db.execute(`UPDATE transactions SET member_id = 'member-amy', status = 'pending_reimbursement' WHERE id = 'tx-rent'`);
+        const agent = renderAgent();
+
+        const changed = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' });
+        await agent.aiCalls('confirmChangeSet', { title: 'Ken paid the rent' });
+        await agent.approve();
+
+        expect((changed as { output: { message: string } }).output.message)
+            .toContain('still waiting to be reimbursed, so once approved the pot owes Ken this amount');
+        const transactions = new TransactionRepository(db.asPlugin);
+        expect(await transactions.getOwedByMember('member-ken')).toBe(150000);
+        expect(await transactions.getOwedByMember('member-amy')).toBe(0);
+    });
+
+    it('changed twice in one AI step, keeps both changes', async () => {
+        await addMember('member-ken', 'Ken');
+        const agent = renderAgent();
+
+        await agent.aiCallsInOneStep([
+            ['updateTransactionChangeRequest', { transactionId: 'tx-rent', amount: 1600 }],
+            ['updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' }],
+        ]);
+
+        expect(agent.context().getBufferAsArray().map((r) => [r.operationType, r.entityId, r.proposedData?.amount, r.proposedData?.member_id]))
+            .toEqual([['update', 'tx-rent', 160000, 'member-ken']]);
+    });
+
+    it('proposed for removal, is not changed back by a later update', async () => {
+        const agent = renderAgent();
+        await agent.aiCalls('deleteTransactionChangeRequest', { transactionId: 'tx-coffee' });
+
+        const outcome = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-coffee', amount: 5 });
+
+        expect(outcome.type).toBe('error');
+        expect((outcome as { errorText: string }).errorText).toContain('already proposed for removal');
+        expect(agent.context().getBufferAsArray().map((r) => `${r.operationType} ${r.entityId}`)).toEqual(['delete tx-coffee']);
+        await agent.aiCalls('confirmChangeSet', { title: 'No coffee' });
+        await agent.approve();
+        expect((await db.query(`SELECT deleted_at FROM transactions WHERE id = 'tx-coffee'`)).values[0].deleted_at).toBeTruthy();
+    });
+
+    it('proposed for removal in the same AI step as an update, stays removed', async () => {
+        const agent = renderAgent();
+
+        await agent.aiCallsInOneStep([
+            ['deleteTransactionChangeRequest', { transactionId: 'tx-coffee' }],
+            ['updateTransactionChangeRequest', { transactionId: 'tx-coffee', amount: 5 }],
+        ]);
+
+        expect(agent.context().getBufferAsArray().map((r) => `${r.operationType} ${r.entityId}`)).toEqual(['delete tx-coffee']);
+    });
+
+    it('a deposit given a new contributor: the AI is not told anything about owing', async () => {
+        await addMember('member-amy', 'Amy');
+        await new TransactionRepository(db.asPlugin).create({
+            id: 'tx-topup', account_id: potId, member_id: kittyId, type: 'DEPOSIT', amount: 5000,
+            description: 'Top-up', date: '2026-03-01', status: 'completed',
+            created_at: '2026-03-01T10:00:00.000Z', updated_at: '2026-03-01T10:00:00.000Z',
+        });
+        const agent = renderAgent();
+
+        const changed = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-topup', memberId: 'member-amy' });
+
+        expect(changed.type).toBe('success');
+        expect((changed as { output: { message: string } }).output.message).not.toMatch(/owe/);
+    });
+
+    it('already reimbursed, given a new payer: the AI is told it was reimbursed, not who is owed', async () => {
+        await addMember('member-ken', 'Ken');
+        await db.execute(`UPDATE transactions SET status = 'reimbursed' WHERE id = 'tx-rent'`);
+        const agent = renderAgent();
+
+        const changed = await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' });
+
+        const told = (changed as { output: { message: string } }).output.message;
+        expect(told).toContain('it was already reimbursed');
+        expect(told).not.toMatch(/owe/);
+    });
+
+    it('changed twice in one proposal, keeps both changes', async () => {
+        await addMember('member-ken', 'Ken');
+        const agent = renderAgent();
+
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', amount: 1600 });
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', memberId: 'member-ken' });
+
+        expect(agent.context().getBufferAsArray().map((r) => `${r.operationType} ${r.entityId}`)).toEqual(['update tx-rent']);
+        await agent.aiCalls('confirmChangeSet', { title: 'Rent' });
+        expect(await agent.approve()).toEqual({ success: true });
+        expect((await db.query(`SELECT amount, member_id FROM transactions WHERE id = 'tx-rent'`)).values)
+            .toEqual([{ amount: 160000, member_id: 'member-ken' }]);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     });
 });

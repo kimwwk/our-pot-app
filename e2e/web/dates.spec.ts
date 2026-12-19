@@ -99,3 +99,28 @@ test('a contribution saved with a blank date by an older version asks for a date
     await expect(page.getByRole('dialog')).toBeHidden();
     expect(await query(page, `SELECT date, amount FROM transactions WHERE id = 'tx-blank'`)).toEqual([{ date: '2025-06-15', amount: 5000 }]);
 });
+
+test('an expense saved with a bad date by an older version asks for a date when edited', async ({ page }, testInfo) => {
+    await openApp(page);
+    const [pot] = await query(page, 'SELECT id FROM accounts');
+    const [kitty] = await query(page, 'SELECT id FROM members WHERE is_kitty = 1');
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    const stamp = new Date().toISOString();
+    await execute(page, `INSERT INTO transactions (id, account_id, member_id, category_id, type, amount, merchant, description, date, status, created_at, updated_at)
+        VALUES ('tx-bad-date', '${pot.id}', '${kitty.id}', '${groceries.id}', 'EXPENSE', 1200, 'Corner Store', 'Corner Store', '2026-3-02', 'completed', '${stamp}', '${stamp}');`);
+    await page.reload();
+    await openApp(page);
+
+    await page.getByText('Corner Store').click();
+
+    await expect(page.getByText('Please pick a date')).toBeVisible();
+    await attachScreenshot(page, testInfo, '360-edit-expense-bad-date');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    expect(await query(page, `SELECT date FROM transactions WHERE id = 'tx-bad-date'`)).toEqual([{ date: '2026-3-02' }]);
+
+    await dateInput(page).fill('2025-06-15');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await query(page, `SELECT date, amount FROM transactions WHERE id = 'tx-bad-date'`)).toEqual([{ date: '2025-06-15', amount: 1200 }]);
+});

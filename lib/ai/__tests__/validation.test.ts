@@ -41,11 +41,15 @@ describe('validateTransactionProposal', () => {
         expect(validateTransactionProposal(proposal(15.5))).toMatchObject({ valid: true, converted: { amount: 1550 } });
     });
 
-    it.each(['', '2026-3-02', '2026-02-30', 'yesterday'])('refuses the date %j', (date) => {
+    it.each(['2026-3-02', '2026-02-30', 'yesterday'])('refuses the date %j', (date) => {
         expect(validateTransactionProposal({ ...proposal(15), date })).toMatchObject({
             valid: false,
             errors: [{ error: 'BUSINESS_RULE_VIOLATION', message: expect.stringContaining('YYYY-MM-DD') }],
         });
+    });
+
+    it('takes an empty date as no date, which means today', () => {
+        expect(validateTransactionProposal({ ...proposal(15), date: '' })).toMatchObject({ valid: true, converted: { date: undefined } });
     });
 
     it('accepts a real past date, and no date at all (today)', () => {

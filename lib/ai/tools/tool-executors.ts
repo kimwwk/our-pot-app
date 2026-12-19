@@ -159,6 +159,26 @@ function describePayer(payer: Member): string {
     : `Paid by ${payer.name}: once approved, the pot owes ${payer.name} this amount until it is reimbursed.`;
 }
 
+/**
+ * What a new payer means for an expense already in the ledger, in words for the
+ * AI. Its status is kept, so a change from the pot to a person does not make the
+ * pot owe them: the AI must not tell the user otherwise.
+ */
+async function describeKeptStatus(db: SQLiteDBConnection, transactionId: string, payer: Member): Promise<string> {
+  const row = await new TransactionRepository(db).getById(transactionId);
+  // Only an expense can be owed to whoever paid it; a deposit has nothing to say.
+  if (!row || row.type !== "EXPENSE") return "";
+  if (row.status === "pending_reimbursement") {
+    return payer.is_kitty
+      ? " Its status is unchanged: it is still marked as waiting to be reimbursed."
+      : ` Its status is unchanged: it is still waiting to be reimbursed, so once approved the pot owes ${payer.name} this amount.`;
+  }
+  if (row.status === "reimbursed") return " Its status is unchanged: it was already reimbursed.";
+  return payer.is_kitty
+    ? " Paid from the pot."
+    : ` Its status is unchanged, so it is not counted as owed to ${payer.name}: approving this does not make the pot owe ${payer.name} anything.`;
+}
+
 /** A transaction still in the proposal: created only when the user approves it. */
 function isPendingProposal(transactionId: string): boolean {
   return transactionId.startsWith("temp-");
@@ -266,9 +286,11 @@ export async function executeUpdateTransactionChangeRequest(
     enrichedToolInput.member_id = params.memberId;
     if (pending) {
       // Not written yet: it is created with the new payer's status, as hand entry would.
-      // An expense already in the ledger keeps its status, as Edit Expense does.
       enrichedToolInput.status = statusForNewExpense(payer);
       paidBy = ` ${describePayer(payer)}`;
+    } else {
+      // An expense already in the ledger keeps its status, as Edit Expense does.
+      paidBy = await describeKeptStatus(db, params.transactionId, payer);
     }
   }
   enrichedToolInput.updated_at = new Date().toISOString();
@@ -278,7 +300,7 @@ export async function executeUpdateTransactionChangeRequest(
     enrichedToolInput,
     message: pending
       ? `Changed the proposed transaction "${params.transactionId}"; it is still one new transaction, added only when the user approves.${paidBy}`
-      : `Added update proposal to changeset (will be applied after approval)`,
+      : `Added update proposal to changeset (will be applied after approval).${paidBy}`,
     transactionId: params.transactionId
   };
 }
