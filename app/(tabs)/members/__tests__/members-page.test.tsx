@@ -27,10 +27,13 @@ function show(members: Member[], totals: PayerTotal[]) {
     const balances = computePotBalances([POT, ...members], totals, 'JPY');
     mockHook.mockReturnValue({ balances, since: '2026-10-01', error: false });
     render(<MembersPage />);
+    const buttons = members.map(({ name }) => screen.getByText(name).closest('button')!);
     return {
         pot: screen.getByRole('heading', { name: 'Left in the pot' }).parentElement!.textContent,
         /** Each card as it is read on screen, and as a screen reader says it. */
-        cards: members.map(({ name }) => screen.getByText(name).closest('button')!).map((card) => [card.textContent, card.getAttribute('aria-label')]),
+        cards: buttons.map((card) => [card.textContent, card.getAttribute('aria-label')]),
+        /** How much of each card's bar is filled; undefined when there is no bar. */
+        bars: buttons.map((card) => card.querySelector<HTMLElement>('[style*="%"]')?.style.width),
         page: () => document.body.textContent!,
         /** Opens "How this is worked out". */
         how: () => {
@@ -54,19 +57,48 @@ it('says first how much each person has left or needs to put in', () => {
         ['KeKenNeeds to put in ¥2,000Put in ¥1,000Used ¥3,000', 'Ken needs to put in ¥2,000: put in ¥1,000, used ¥3,000.'],
     ]);
     // Home's total, and how it follows from the money in the pot.
-    expect(pot).toBe('Left in the pot¥4,000¥5,000 now − ¥1,000 still to pay back');
+    expect(pot).toBe('Left in the pot¥4,000¥5,000 in the pot now − ¥1,000 people paid with their own money');
     expect(page()).toContain('2 people, spending split equally');
     expect(page()).toContain('Put in − used = left.');
 
     const details = how();
-    expect(details).toContain('plus what they paid for the pot with their own money. Paid with their own money: Ken ¥1,000.');
+    expect(details).toContain('plus what they paid for the pot with their own money. When the pot pays it back, it no longer counts as put in. Not marked as paid back: Ken ¥1,000.');
     expect(details).toContain('Everything spent, split equally: ¥6,000 between 2 people is ¥3,000 each.');
     expect(details).toContain('Someone who joined late is still counted for the whole time, from the first entry on 1 Oct 2026.');
-    expect(details).toContain('The pot has ¥5,000 now, but ¥1,000 that people paid with their own money is not paid back yet, so it is taken off.');
+    expect(details).toContain('The pot has ¥5,000 now, but ¥1,000 that people paid with their own money is not marked as paid back, so it is taken off.');
     expect(details).toContain('What people have left, minus what people need to put in, adds up to ¥5,000.');
     expect(details).not.toContain('divide evenly');
     expect(details).not.toContain('completed');
     expect(details).not.toContain('removed');
+});
+
+it('explains why an expense that was paid back is not in "Put in"', () => {
+    const { pot, cards, how } = show([member('Mina'), member('Ken')], [
+        row('Mina', 'DEPOSIT', 10_000),
+        row('Ken', 'EXPENSE', 4_000, 'reimbursed'),
+    ]);
+
+    expect(cards[1][0]).toBe('KeKenNeeds to put in ¥2,000Put in ¥0Used ¥2,000');
+    expect(pot).toBe('Left in the pot¥6,000');
+    const details = how();
+    expect(details).toContain('with their own money. When the pot pays it back, it no longer counts as put in.');
+    expect(details).not.toContain('marked');
+});
+
+it('fills the bar by how much of what they put in is used', () => {
+    const { bars } = show([member('Mina'), member('Ken'), member('Noor'), member('Aya', { deleted_at: '2026-11-01' }), member('Ben')], [
+        row('Mina', 'DEPOSIT', 10_000),
+        row('Ken', 'DEPOSIT', 4_000),
+        row('Noor', 'DEPOSIT', 1_000),
+        row('Aya', 'DEPOSIT', 500),
+        row('Pot', 'EXPENSE', 5_000),
+    ]);
+    expect(bars).toEqual(['10%', '25%', '100%', '100%', '100%']);
+});
+
+it('leaves the bar empty when nothing is used, and shows none without amounts', () => {
+    const { bars } = show([member('Mina'), member('Ken')], [row('Mina', 'DEPOSIT', 10_000)]);
+    expect(bars).toEqual(['0%', undefined]);
 });
 
 it('uses no accounting words', () => {
@@ -85,6 +117,16 @@ it('says who used a little more when the spending does not divide evenly', () =>
     expect(how()).toContain('¥5,000 between 3 people is ¥1,666 each. It does not divide evenly, so some used a little more: Ken ¥1, Mina ¥1.');
 });
 
+it('does not say that money marked completed is still to be paid back', () => {
+    const { pot, how } = show([member('Mina'), member('Ken')], [row('Mina', 'DEPOSIT', 5_000), row('Ken', 'EXPENSE', 8_000)]);
+
+    expect(pot).toBe(
+        'Left in the pot-¥3,000People paid more with their own money than the pot has now.' +
+        '¥5,000 in the pot now − ¥8,000 people paid with their own money'
+    );
+    expect(how()).toContain('The pot has ¥5,000 now, but ¥8,000 that people paid with their own money is not marked as paid back');
+});
+
 it('says when member-paid money is marked completed, and how to correct it', () => {
     const { pot, how } = show([member('Mina'), member('Ken')], [
         row('Mina', 'DEPOSIT', 10_000),
@@ -92,7 +134,7 @@ it('says when member-paid money is marked completed, and how to correct it', () 
         row('Ken', 'EXPENSE', 1_000, 'pending_reimbursement'),
     ]);
 
-    expect(pot).toBe('Left in the pot¥6,500¥10,000 now − ¥3,500 still to pay back');
+    expect(pot).toBe('Left in the pot¥6,500¥10,000 in the pot now − ¥3,500 people paid with their own money');
     expect(how()).toContain(
         '¥2,500 that people paid with their own money is marked completed. The app cannot tell if the pot already paid it ' +
         'back, so it counts as not paid back. If it was paid back, open the entry in Transactions and set Paid by to The Pot.'
@@ -107,13 +149,16 @@ it('shows a removed person who still has entries, and money not put in by a pers
     ]);
 
     expect(cards[1]).toEqual([
-        'KeKenNeeds to put in ¥2,000No longer in this potPut in ¥0Used ¥2,000',
-        'Ken, no longer in this pot, needs to put in ¥2,000: put in ¥0, used ¥2,000.',
+        'KeKenUsed ¥2,000 more than they put inNo longer in this potPut in ¥0Used ¥2,000',
+        'Ken, no longer in this pot, used ¥2,000 more than they put in: put in ¥0, used ¥2,000.',
     ]);
     expect(pot).toBe('Left in the pot¥8,000');
     const details = how();
-    expect(details).toContain('adds up to ¥6,000. Another ¥2,000 was put in by The Pot, not by a person.');
-    expect(details).toContain('Someone who was removed still counts while they have entries here.');
+    expect(details).toContain(
+        'What people have left, minus how much more some used than they put in, adds up to ¥6,000. Another ¥2,000 was put in by The Pot, not by a person.'
+    );
+    expect(details).toContain('Someone who was removed but has entries here is still counted equally in everything spent, also after they left.');
+    expect(document.body.textContent).not.toMatch(/needs? to put in/i);
 });
 
 it('says so when someone has nothing left and nothing to put in', () => {
@@ -149,9 +194,9 @@ it('says why a pot is below zero', () => {
     expect(spentTooMuch.pot).toBe('Left in the pot-¥4,000More was used than put in.');
 });
 
-it('says when a pot cannot pay everyone back', () => {
+it('says when people paid more themselves than the pot has', () => {
     const { pot } = show([member('Mina')], [row('Mina', 'DEPOSIT', 1_000), row('Mina', 'EXPENSE', 5_000, 'pending_reimbursement')]);
-    expect(pot).toBe('Left in the pot-¥4,000Not enough to pay people back.¥1,000 now − ¥5,000 still to pay back');
+    expect(pot).toBe('Left in the pot-¥4,000People paid more with their own money than the pot has now.¥1,000 in the pot now − ¥5,000 people paid with their own money');
 });
 
 it('counts less than half a yen as nothing', () => {

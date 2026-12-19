@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemberBalances } from "@/lib/data/hooks/useMemberBalances";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
-import { shown } from "@/lib/data/member-balances";
+import { shown, type MemberBalance } from "@/lib/data/member-balances";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { MemberAvatar } from "@/components/common/MemberAvatar";
@@ -72,11 +72,7 @@ export function MemberContributionsCard() {
                         <div className="flex-1 min-w-0">
                             <p className="text-sm font-semibold text-foreground break-words">{entry.member.name}</p>
                             <MemberLeft entry={entry} currency={currency} className="text-sm" />
-                            {entry.toBePaidBack > 0 && (
-                                <p className="text-xs text-muted-foreground">
-                                    <Amount>{money(entry.toBePaidBack, currency)}</Amount> they paid is already counted
-                                </p>
-                            )}
+                            <ToBePaidBack entry={entry} currency={currency} />
                         </div>
                     </div>
                 </motion.div>
@@ -100,16 +96,22 @@ export function MemberContributionsCard() {
                             <div className="flex-1 min-w-0">
                                 <p className="text-sm font-semibold text-foreground break-words">{entry.member.name}</p>
                                 <MemberLeft entry={entry} currency={currency} className="text-sm" />
-                                {entry.toBePaidBack > 0 && (
-                                    <p className="text-xs text-muted-foreground">
-                                        To be paid back <Amount>{money(entry.toBePaidBack, currency)}</Amount>
-                                    </p>
-                                )}
+                                <ToBePaidBack entry={entry} currency={currency} />
                             </div>
                         </motion.div>
                     ))}
                 </div>
             )}
         </div>
+    );
+}
+
+/** Already counted in the line above it, so not something to add to it. */
+function ToBePaidBack({ entry, currency }: { entry: MemberBalance; currency: string }) {
+    if (entry.toBePaidBack <= 0) return null;
+    return (
+        <p className="text-xs text-muted-foreground">
+            To be paid back <Amount>{`${money(entry.toBePaidBack, currency)},`}</Amount> already counted
+        </p>
     );
 }

@@ -102,7 +102,7 @@ export default function MembersPage() {
     );
 }
 
-/** The same amount as Home's total: the money in the pot, less what it still has to pay back. */
+/** The same amount as Home's total: the money in the pot, less what people paid themselves and is not marked as paid back. */
 function leftInThePot(balances: PotBalances): number {
     return balances.cash - balances.notPaidBack;
 }
@@ -121,13 +121,13 @@ function LeftInThePot({ balances, currency }: { balances: PotBalances; currency:
             />
             {left < 0 && (
                 <p className="mt-1 text-[13px] text-foreground">
-                    {moreUsedThanPutIn ? "More was used than put in." : "Not enough to pay people back."}
+                    {moreUsedThanPutIn ? "More was used than put in." : "People paid more with their own money than the pot has now."}
                 </p>
             )}
             {shown(balances.notPaidBack, currency) > 0 && (
                 <p className="mt-1 text-[13px] text-muted-foreground">
-                    <Amount>{money(balances.cash, currency)}</Amount> now
-                    − <Amount>{money(balances.notPaidBack, currency)}</Amount> still to pay back
+                    <Amount>{money(balances.cash, currency)}</Amount> in the pot now
+                    − <Amount>{money(balances.notPaidBack, currency)}</Amount> people paid with their own money
                 </p>
             )}
         </section>
@@ -136,9 +136,10 @@ function LeftInThePot({ balances, currency }: { balances: PotBalances; currency:
 
 function MemberCard({ entry, currency, onClick }: { entry: MemberBalance; currency: string; onClick: () => void }) {
     const { member, removed, paidIn, share } = entry;
-    const needsToPutIn = shown(entry.balance, currency) < 0;
+    const usedMoreThanPutIn = shown(entry.balance, currency) < 0;
+    const needsToPutIn = usedMoreThanPutIn && !removed;
     const hasAmounts = shown(paidIn, currency) !== 0 || shown(share, currency) !== 0;
-    const usedPercent = needsToPutIn ? 100 : paidIn > 0 ? Math.min((share / paidIn) * 100, 100) : 0;
+    const usedPercent = usedMoreThanPutIn ? 100 : paidIn > 0 ? Math.min((share / paidIn) * 100, 100) : 0;
 
     return (
         <button
@@ -179,19 +180,19 @@ function MemberCard({ entry, currency, onClick }: { entry: MemberBalance; curren
 function HowItIsWorkedOut({ balances, since, currency }: { balances: PotBalances; since: string | null; currency: string }) {
     const [isOpen, setIsOpen] = useState(false);
     const { members, spent, share, cash, notFromMembers, notPaidBack, markedCompleted } = balances;
-    const amount = (value: number) => <Amount>{money(value, currency)}</Amount>;
-    /** "Ken ¥23,600, Mina ¥8,400", leaving out anyone with nothing to show. */
+    const amount = (value: number, end = "") => <Amount>{money(value, currency) + end}</Amount>;
+    /** "Ken ¥23,600, Mina ¥8,400.", leaving out anyone with nothing to show. */
     const each = (value: (entry: MemberBalance) => number) => {
         const people = members.filter((entry) => shown(value(entry), currency) > 0);
         return people.length > 0 && people.map((entry, i) => (
             <Fragment key={entry.member.id}>
-                {i > 0 && ", "}{entry.member.name}&nbsp;{amount(value(entry))}
+                {i > 0 && " "}{entry.member.name}&nbsp;{amount(value(entry), i < people.length - 1 ? "," : ".")}
             </Fragment>
         ));
     };
-    const ownMoney = each((entry) => entry.ownPocket);
+    const notMarkedPaidBack = each((entry) => entry.ownPocket);
     const usedMore = each((entry) => entry.rounding);
-    const someoneNeedsToPutIn = members.some((entry) => shown(entry.balance, currency) < 0);
+    const belowZero = members.filter((entry) => shown(entry.balance, currency) < 0);
 
     return (
         <>
@@ -208,19 +209,20 @@ function HowItIsWorkedOut({ balances, since, currency }: { balances: PotBalances
                     <div>
                         <dt>Put in</dt>
                         <dd>
-                            Money a person added to the pot, plus what they paid for the pot with their own money.
-                            {ownMoney && <> Paid with their own money: {ownMoney}. When the pot pays it back, it no longer counts as put in.</>}
+                            Money a person added to the pot, plus what they paid for the pot with their own money. When
+                            the pot pays it back, it no longer counts as put in.
+                            {notMarkedPaidBack && <> Not marked as paid back: {notMarkedPaidBack}</>}
                         </dd>
                     </div>
                     <div>
                         <dt>Used</dt>
                         <dd>
                             {members.length === 1 ? (
-                                <>Everything spent: {amount(spent)}.</>
+                                <>Everything spent: {amount(spent, ".")}</>
                             ) : (
                                 <>Everything spent, split equally: {amount(spent)} between {members.length} people is {amount(share)} each.</>
                             )}
-                            {usedMore && <> It does not divide evenly, so some used a little more: {usedMore}.</>}
+                            {usedMore && <> It does not divide evenly, so some used a little more: {usedMore}</>}
                         </dd>
                     </div>
                     {members.length > 1 && (
@@ -238,10 +240,12 @@ function HowItIsWorkedOut({ balances, since, currency }: { balances: PotBalances
                             The same amount as on Home.
                             {notPaidBack !== 0 && (
                                 <> The pot has {amount(cash)} now, but {amount(notPaidBack)} that people paid with their
-                                own money is not paid back yet, so it is taken off.</>
+                                own money is not marked as paid back, so it is taken off.</>
                             )}
-                            {" "}What people have left{someoneNeedsToPutIn && ", minus what people need to put in,"} adds up
-                            to {amount(cash - notFromMembers)}.
+                            {" "}What people have left
+                            {belowZero.length > 0 && (belowZero.some((entry) => entry.removed)
+                                ? ", minus how much more some used than they put in,"
+                                : ", minus what people need to put in,")} adds up to {amount(cash - notFromMembers, ".")}
                             {notFromMembers !== 0 && (
                                 <> Another {amount(notFromMembers)} was put in by The Pot, not by a person.</>
                             )}
@@ -260,7 +264,10 @@ function HowItIsWorkedOut({ balances, since, currency }: { balances: PotBalances
                     {members.some((entry) => entry.removed) && (
                         <div>
                             <dt>No longer in this pot</dt>
-                            <dd>Someone who was removed still counts while they have entries here.</dd>
+                            <dd>
+                                Someone who was removed but has entries here is still counted equally in everything
+                                spent, also after they left.
+                            </dd>
                         </div>
                     )}
                 </dl>

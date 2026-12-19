@@ -82,13 +82,13 @@ it.each<[string, Entry[], { line: string; home?: string }]>([
     ['topped up far less than Mina, but little is spent', [topUp(1_000), potPaid(500)],
         { line: '¥750 left' }],
     ['paid themselves, with no top-up', [kenPaid(7_000, 'pending_reimbursement')],
-        { line: '¥3,500 left', home: 'To be paid back ¥7,000' }],
+        { line: '¥3,500 left', home: 'To be paid back ¥7,000, already counted' }],
     ['topped up, and paid themselves', [topUp(10_000), kenPaid(4_000, 'pending_reimbursement')],
-        { line: '¥12,000 left', home: 'To be paid back ¥4,000' }],
+        { line: '¥12,000 left', home: 'To be paid back ¥4,000, already counted' }],
     ['topped up, and already paid back', [topUp(10_000), kenPaid(5_000, 'reimbursed')],
         { line: '¥7,500 left' }],
     ['one expense marked completed, one to be paid back', [topUp(10_000), kenPaid(3_000, 'completed'), kenPaid(4_000, 'pending_reimbursement')],
-        { line: '¥13,500 left', home: 'To be paid back ¥4,000' }],
+        { line: '¥13,500 left', home: 'To be paid back ¥4,000, already counted' }],
     ['a large expense marked completed, with no top-up', [kenPaid(30_000, 'completed')],
         { line: '¥15,000 left' }],
     ['no entries', [],
@@ -96,7 +96,7 @@ it.each<[string, Entry[], { line: string; home?: string }]>([
     ['used exactly what they put in', [topUp(3_000), potPaid(6_000)],
         { line: '¥0 left, nothing to put in' }],
     ['needs to put in, with two expenses to be paid back', [topUp(1_000), kenPaid(2_000, 'pending_reimbursement'), kenPaid(1_000, 'pending_reimbursement'), potPaid(9_000)],
-        { line: 'Needs to put in ¥2,000', home: '¥3,000 they paid is already counted' }],
+        { line: 'Needs to put in ¥2,000', home: 'To be paid back ¥3,000, already counted' }],
     // ¥0.40 left from before the pot switched to yen, all in Ken's share.
     ['used less than half a yen', [potPaid(0.4)],
         { line: 'Nothing put in yet' }],
@@ -128,7 +128,7 @@ it('"Left in the pot" on the Members tab is the total Home shows', async () => {
     const total = render(<KittyBalanceCard />).container;
 
     expect(total.textContent).toBe('¥1,500Left in the pot');
-    expect(leftInThePot).toBe('Left in the pot¥1,500¥3,700 now − ¥2,200 still to pay back');
+    expect(leftInThePot).toBe('Left in the pot¥1,500¥3,700 in the pot now − ¥2,200 people paid with their own money');
 });
 
 it('updates when the account is reloaded after a change', async () => {

@@ -102,7 +102,7 @@ test('the Members tab shows what each person has left or needs to put in, and Ho
 
     const main = page.getByRole('main');
     await expect(main.getByText(EXPECTED.left, { exact: true })).toBeVisible();
-    await expect(main.getByText('¥72,718 now − ¥36,000 still to pay back')).toBeVisible();
+    await expect(main.getByText('¥72,718 in the pot now − ¥36,000 people paid with their own money')).toBeVisible();
     for (const name of ['Mina', 'Ken', 'Jo'] as const) {
         await expect(main.getByRole('button', { name: EXPECTED[name], exact: true })).toBeVisible();
     }
@@ -115,7 +115,7 @@ test('the Members tab shows what each person has left or needs to put in, and Ho
     await main.getByRole('button', { name: 'How this is worked out' }).click();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(main.getByText('Someone who joined late is still counted for the whole time, from the first entry on 1 Oct 2026.')).toBeVisible();
-    await expect(main.getByText(/Paid with their own money: Jo\s¥4,000, Ken\s¥23,600, Mina\s¥8,400\./)).toBeVisible();
+    await expect(main.getByText(/Not marked as paid back: Jo\s¥4,000, Ken\s¥23,600, Mina\s¥8,400\./)).toBeVisible();
     await expect(main.getByText(/some used a little more: Ken\s¥1, Mina\s¥1\./)).toBeVisible();
     await expect(main.getByText(/minus what people need to put in, adds up to ¥72,718\./)).toBeVisible();
     await attachScreenshot(page, testInfo, 'members-360-how-this-is-worked-out');
@@ -125,9 +125,9 @@ test('the Members tab shows what each person has left or needs to put in, and Ho
 
     // Home says the same about each person, and who is to be paid back.
     const home = page.getByRole('main');
-    await home.getByText('To be paid back ¥23,600').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-    await expect(home.getByText('To be paid back ¥8,400')).toBeVisible();
-    await expect(home.getByText('¥4,000 they paid is already counted')).toBeVisible();
+    await home.getByText('To be paid back ¥23,600, already counted').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
+    await expect(home.getByText('To be paid back ¥8,400, already counted')).toBeVisible();
+    await expect(home.getByText('To be paid back ¥4,000, already counted')).toBeVisible();
     await expect(home.getByText('Needs to put in')).toHaveText(['Needs to put in ¥13,760']);
     await expect(home.getByText('¥35,839 left')).toBeVisible();
     await expect(home.getByText('¥50,639 left')).toBeVisible();
@@ -210,5 +210,5 @@ test('tapping a person shows their entries, and paying them back updates the tab
     await expect(main.getByRole('button', { name: 'Ken has ¥12,239 left: put in ¥90,000, used ¥77,761.', exact: true })).toBeVisible();
     // Already taken off before, so what is left in the pot stays the same.
     await expect(main.getByText(EXPECTED.left, { exact: true })).toBeVisible();
-    await expect(main.getByText('¥49,118 now − ¥12,400 still to pay back')).toBeVisible();
+    await expect(main.getByText('¥49,118 in the pot now − ¥12,400 people paid with their own money')).toBeVisible();
 });

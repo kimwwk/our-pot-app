@@ -15,19 +15,26 @@ accounting words: fair share, balance, ahead, owes, own pocket, rounding.
   each name and the bar that compared them are gone: they were other numbers than the
   ones on the Members tab.
 - "Left in the pot" is Home's total, on both screens. People's amounts add up to the
-  money in the pot now. The two differ by what people paid with their own money and
-  the pot has not paid back, so the card then says "¥72,718 now − ¥36,000 still to pay
-  back". A pot below zero says why: "More was used than put in." or "Not enough to pay
-  people back."
-- Other cases: "¥0 left, nothing to put in", "Nothing put in yet", "No longer in this
-  pot" for a removed person who still has entries, "No entries yet. Use Add Funds or
-  Expense on Home to start."
+  money in the pot now. The two differ by what people paid with their own money and is
+  not marked as paid back, so the card then says "¥72,718 in the pot now − ¥36,000
+  people paid with their own money". It does not say "still to pay back": that amount
+  includes expenses marked completed, which the pot may have paid back already. A pot
+  below zero says why: "More was used than put in." or "People paid more with their own
+  money than the pot has now."
+- On Home, "To be paid back ¥23,600, already counted" stands under the line of everyone
+  who waits for money, in the same words for all, so that nobody adds the two amounts.
+- A removed person who still has entries is marked "No longer in this pot". Below zero
+  their card says "Used ¥2,000 more than they put in", without amber: they cannot put
+  in any more, so nothing is asked of them. Home leaves removed people out.
+- Other cases: "¥0 left, nothing to put in", "Nothing put in yet", "No entries yet. Use
+  Add Funds or Expense on Home to start."
 - What a reader does not need at first is behind "How this is worked out": money people
-  paid themselves counts as put in, someone who joined late is counted for the whole
-  time, who used a coin more, and what "marked completed" does. "Who owes whom" is gone:
-  each card already says it.
+  paid themselves counts as put in until the pot pays it back, someone who joined late or
+  was removed is counted for the whole time, who used a coin more, and what "marked
+  completed" does. "Who owes whom" is gone: each card already says it.
 - A tap on a person lists all their entries, not only the last five. The first 20 show
-  at once, the rest after "Show all 34 entries".
+  at once, the rest after "Show all 34 entries". Closing the sheet forgets that choice,
+  because a long list is slow to open.
 
 **Alternatives**:
 - Show the money in the pot now (¥72,718) as "Left in the pot": people's amounts add up
@@ -257,6 +264,10 @@ Play services have settled only works until their next update.
   rebuild and nine forced closes, the saved rows and balances were unchanged.
 
 ## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
+
+**Replaced** by "Members tab and Home say "left" and "needs to put in"" (2026-12-19). Still
+true: Home and the Members tab share one calculation, and "To be paid back" is not "Pot
+owes".
 
 **Context**: Home marked a member "Low" when their top-ups were under half the
 average, or less than what they were waiting to be paid back. It ignored their
