@@ -18,12 +18,24 @@
 - `applyChangeSet` works out every proposal's ledger id first, then uses it for
   `id` and for every `*_id` column that holds a `temp-` id. A `temp-` id from an
   earlier approved proposal maps to its kept ULID.
+- `applyChangeSet` writes new categories (and any other new record that is not
+  a transaction) before every transaction statement. A change keeps its place
+  in the order when it is changed again, so "put the lunch in a new category"
+  after a "Request changes" puts the expense before its category, and inserting
+  it first failed its foreign key.
 - For a payer change on a ledger expense, the update executor reads the row and
   tells the AI what follows from the kept status. A completed expense is not
   counted as owed to the new payer. One still waiting to be reimbursed is now
-  owed to the new payer.
-- `addToBuffer` merges an update into an update already buffered for the same
-  row.
+  owed to the new payer. One already reimbursed stays reimbursed. A deposit gets
+  no such sentence.
+- An update is merged into what the buffer already holds for that row: a
+  proposed create, or an earlier update. A removal wins over a later update, and
+  the AI is told its update was not added. The merge (`mergeChangeRequest`) runs
+  inside the ChangeSet context's state update, which always sees the latest
+  buffer. AgentTab reads the context when a tool call starts, and React may not
+  render between two calls of one AI step, so a merge done against that copy
+  could drop the first of two changes made in the same step. Execution order is
+  worked out from the buffer in the same way.
 - On create, an empty AI date means today, like no date. On update, an empty
   date is still refused, because there it would clear the date.
 - Edit Expense works like Edit Contribution: it saves only a real YYYY-MM-DD

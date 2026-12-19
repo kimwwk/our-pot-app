@@ -166,12 +166,14 @@ function describePayer(payer: Member): string {
  */
 async function describeKeptStatus(db: SQLiteDBConnection, transactionId: string, payer: Member): Promise<string> {
   const row = await new TransactionRepository(db).getById(transactionId);
-  if (!row) return "";
+  // Only an expense can be owed to whoever paid it; a deposit has nothing to say.
+  if (!row || row.type !== "EXPENSE") return "";
   if (row.status === "pending_reimbursement") {
     return payer.is_kitty
       ? " Its status is unchanged: it is still marked as waiting to be reimbursed."
       : ` Its status is unchanged: it is still waiting to be reimbursed, so once approved the pot owes ${payer.name} this amount.`;
   }
+  if (row.status === "reimbursed") return " Its status is unchanged: it was already reimbursed.";
   return payer.is_kitty
     ? " Paid from the pot."
     : ` Its status is unchanged, so it is not counted as owed to ${payer.name}: approving this does not make the pot owe ${payer.name} anything.`;

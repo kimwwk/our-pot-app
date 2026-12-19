@@ -6,6 +6,7 @@ import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
 import { ChangeSetRepository } from "../repositories/ChangeSetRepository";
 import type { ChangeSet as DbChangeSet, ChangeRequest as DbChangeRequest } from "../types";
 import type { ChangeRequest, ChangeSetStatus, ChangeSetMetadata, ExecutionError } from "@/lib/ai/types";
+import { mergeChangeRequest } from "@/lib/ai/transformation";
 
 // Re-export types for backward compatibility
 export type { ChangeRequest, ChangeSetStatus, ChangeSetMetadata };
@@ -60,42 +61,38 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [metadata, setMetadata] = useState<ChangeSetMetadata | null>(null);
   const [currentChangeSetId, setCurrentChangeSetId] = useState<string | null>(null);
   const [lastError, setLastError] = useState<ExecutionError | null>(null); // BUG-012
-  const [nextExecutionOrder, setNextExecutionOrder] = useState<number>(0);
 
   /**
    * Get next execution order (current value, doesn't increment)
    */
   const getNextExecutionOrder = useCallback(() => {
-    return nextExecutionOrder;
-  }, [nextExecutionOrder]);
+    return Math.max(-1, ...Array.from(keyedBuffer.values(), (r) => r.executionOrder)) + 1;
+  }, [keyedBuffer]);
 
   /**
    * Add or update a change request in the keyed buffer (upsert semantics)
    * Key format: "entityType:entityId"
    */
   const addChangeRequest = useCallback((key: string, request: Omit<ChangeRequest, "id" | "createdAt" | "executionOrder" | "changesetId">) => {
+    // Worked out from `prev`, not from this render: the AI may make several
+    // calls in one step before React renders, and each must see the ones before.
     setKeyedBuffer((prev) => {
-      const newBuffer = new Map(prev);
-      const existingRequest = newBuffer.get(key);
-      const isNew = !existingRequest;
+      const existingRequest = prev.get(key);
+      const merged = mergeChangeRequest(existingRequest, request);
+      if (!merged) return prev;
 
       // For updates, preserve execution order; for new entries, assign next order
-      const executionOrder = existingRequest ? existingRequest.executionOrder : nextExecutionOrder;
+      const executionOrder = existingRequest
+        ? existingRequest.executionOrder
+        : Math.max(-1, ...Array.from(prev.values(), (r) => r.executionOrder)) + 1;
 
-      const changeRequest: ChangeRequest = {
+      const newBuffer = new Map(prev);
+      newBuffer.set(key, {
         id: ulid(),
         createdAt: new Date().toISOString(),
         executionOrder,
-        ...request,
-      };
-
-      newBuffer.set(key, changeRequest);
-
-      // Increment execution order counter if this was a new entry
-      if (isNew) {
-        setNextExecutionOrder(nextExecutionOrder + 1);
-      }
-
+        ...merged,
+      });
       return newBuffer;
     });
 
@@ -103,7 +100,7 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (status === "idle") {
       setStatus("building");
     }
-  }, [status, nextExecutionOrder]);
+  }, [status]);
 
   /**
    * Remove a change request from the keyed buffer (DISCARD action)
@@ -124,7 +121,6 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setMetadata(null);
     setCurrentChangeSetId(null);
     setLastError(null); // BUG-012: Clear error on reset
-    setNextExecutionOrder(0); // Reset execution order counter
     setStatus("idle");
   }, []);
 
