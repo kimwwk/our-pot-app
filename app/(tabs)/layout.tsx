@@ -3,12 +3,26 @@
 import { BottomNav } from "@/components/common/BottomNav"
 import { PotSwitcher } from "@/components/common/PotSwitcher"
 import { AnalyticsTracker } from "@/components/common/AnalyticsTracker"
+import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 
 export default function TabsLayout({
     children,
 }: {
     children: React.ReactNode
 }) {
+    const { db, error } = useSQLite()
+
+    // Without the database no tab has anything to show.
+    if (error && !db) {
+        return (
+            <main className="flex min-h-screen items-center justify-center px-8">
+                <p role="alert" className="max-w-xs text-center text-lg font-medium text-foreground">
+                    Our Pot couldn&apos;t open your data. Close the app and open it again.
+                </p>
+            </main>
+        )
+    }
+
     return (
         <div className="flex flex-col min-h-screen">
             <AnalyticsTracker />
