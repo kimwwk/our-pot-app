@@ -173,6 +173,26 @@ it.each([
     expect((await db.query(`SELECT amount FROM transactions WHERE description = 'Groceries'`)).values).toEqual([{ amount: 3000 }]);
 });
 
+it('shows category icons on the proposal as icons, and never tells the AI how they are stored', async () => {
+    await db.run(`UPDATE categories SET icon = 'lucide:shopping-cart' WHERE id = ?`, [groceriesId]);
+    await db.run(`UPDATE accounts SET emoji = 'lucide:house'`);
+    await openApp();
+    await propose(
+        ['getCategories', {}],
+        expense(30, 'Loblaws'),
+        ['createCategoryChangeRequest', { name: 'Toys', icon: '🧸' }],
+        ['createCategoryChangeRequest', { name: 'Parking', icon: 'local_parking' }],
+    );
+
+    const groceries = screen.getByText('Loblaws').closest('.rounded-xl')!;
+    expect(groceries.querySelector('svg.lucide-shopping-cart')).not.toBeNull();
+    expect(screen.getByText('Toys').closest('.rounded-xl')?.textContent).toBe('🧸ToysNew Category');
+    expect(screen.getByText('Parking').closest('.rounded-xl')?.textContent).toBe('ParkingNew Category');
+    expect(document.body.textContent).not.toContain('lucide');
+    expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).toContain(groceriesId);
+    expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).not.toContain('lucide');
+});
+
 it('an approval that fails halfway writes nothing, so Home is still right', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     await db.run(`INSERT INTO categories (id, account_id, name, created_at, updated_at) VALUES ('gone', ?, 'Gone', ?, ?)`, [potId, STAMP, STAMP]);

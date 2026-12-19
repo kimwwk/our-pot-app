@@ -32,7 +32,6 @@ export async function executeGetCategories(db: SQLiteDBConnection, accountId: st
     categories: categories.map((c) => ({
       id: c.id,
       name: c.name,
-      icon: c.icon,
       color: c.color,
     })),
   };
