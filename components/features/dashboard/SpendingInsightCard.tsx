@@ -100,7 +100,7 @@ export function SpendingInsightCard() {
                         {progressPercent.toFixed(0)}% of funds used
                     </span>
                     <span className="text-[10px] text-muted-foreground shrink-0 whitespace-nowrap">
-                        {isLoading ? "--" : `${formatCurrency(stats.balance, currency)} remaining`}
+                        {isLoading ? "--" : `${formatCurrency(stats.balance, currency)} left`}
                     </span>
                 </div>
             </div>
