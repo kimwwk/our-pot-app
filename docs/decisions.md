@@ -104,6 +104,34 @@ broken.
 - A pot made with "Create New Pot" is still written in separate steps, but a start
   now finishes it the same way.
 
+## [2026-12-19] Fonts are part of the app
+
+**Context**: The interface icons are a font that the app loaded from Google each time
+it started. Without internet they could show as words ("settings", "check"). The text
+fonts were downloaded from Google during the build (`next/font/google`), and a failed
+download has broken a CI build.
+
+**Decision**:
+- Both text fonts and the icon font are in `app/fonts/` with their licences and
+  sources, and are loaded with `next/font/local`.
+- They draw exactly what the app drew before: the same versions and weights, and a
+  `unicode-range` with the characters Google serves.
+- The icon font uses `display: block`, so an icon is blank until its font is ready
+  instead of showing its name.
+- `app/__tests__/fonts.test.tsx` fails if the app's source asks Google for a font, and
+  `e2e/web/fonts.spec.ts` fails if the built app asks any other server for anything.
+
+**Alternatives**:
+- Only the icons in use (a few KB instead of 1.1 MB): an icon added later and missing
+  from the file shows as its name, which is the problem being fixed.
+- Lucide for every icon: changes how the whole app looks.
+- Keep Google's link and cache it on the phone: the first start still needs internet,
+  and the phone can drop the cache.
+
+**Consequences**:
+- The app is about 1.3 MB larger.
+- A new version of a font has to be brought in by hand (`app/fonts/README.md`).
+
 ## [2026-12-19] A reload opens the pot chosen last, and a proposal is decided once
 
 **Context**: Saving an approved AI proposal takes a moment, and the user can keep
