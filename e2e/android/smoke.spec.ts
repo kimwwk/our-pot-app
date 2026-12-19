@@ -6,10 +6,10 @@
  * native backup format (the plugin's JSON export, which the app's backup uses)
  * holds every record, and that Restore in Settings brings back every record, a
  * second time on the same phone too, and says first what happens to the data saved
- * before an earlier restore. Then kill the app as soon as the database starts to
- * replace the data, check the old data is complete, restore again and undo it. Then
- * approve an AI proposal, with the
- * AI API mocked, and check it is saved once by the native database plugin. Then
+ * before an earlier restore, also when that can no longer be read. Then kill the app
+ * as soon as the database starts to replace the data, check the old data is complete,
+ * restore again and undo it. Then approve an AI proposal, with the AI API mocked, and
+ * check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
  * browser. Then check that a first start that was cut off is finished by the next
  * one. Then check that a first start does not make the encrypted settings file that
@@ -19,9 +19,9 @@
  * cannot be opened.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
-import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
+import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, makeUnreadable, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
-import { addExpense, balanceHeading, chooseBackupFile, openRestore, restoreBackup, undoLastRestore } from '../ui';
+import { addExpense, agreeToRestore, balanceHeading, chooseBackupFile, openRestore, restoreBackup, undoLastRestore } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { exportAndReimport, makeBackupFile, makeBigBackupOfAnotherPhone, restoreLikeVersion2_1_1 } from './backup';
 import { backUpWithAndroid, deleteAndroidBackup, leaveOldEncryptedSettings, readAndroidBackup, ENCRYPTED_SETTINGS } from './android-backup';
@@ -149,19 +149,51 @@ test('restoring twice on the same phone brings back what each backup holds', asy
     await expect(balanceHeading(page)).toHaveText(/-.*17\.34/);
     await expect(page.getByText('Bakery')).toBeVisible();
 
+    const photograph = async (name: string) => testInfo.attach(name, { body: await device.screenshot(), contentType: 'image/png' });
     /** Pick a backup and photograph what the app says about the data saved before the last restore. */
     const readConfirmStep = async (says: RegExp, picture: string) => {
         await chooseBackupFile(page, firstBackup.file);
         await expect(page.getByText(says)).toBeVisible();
         await page.getByRole('button', { name: 'Restore Backup' }).scrollIntoViewIfNeeded();
-        await testInfo.attach(picture, { body: await device.screenshot(), contentType: 'image/png' });
-        await page.getByRole('button', { name: 'Close' }).click();
+        await photograph(picture);
     };
-    await test.step('another restore says what happens to the data saved before', async () => {
-        await readConfirmStep(/^Nothing changed since the last restore, so undo will still go back to the data saved on /, 'confirm-saved-data-stays.png');
+    const safetyCopies = async () => (await listAppFiles(device)).filter((path) => path.includes('/safety-copy/'));
+    /** Go on with the restore that the confirm step is about, and check that it does what that step said. */
+    const restoreThenUndo = async () => {
+        const [older, ...others] = await safetyCopies();
+        expect(others).toEqual([]);
+        const now = await snapshotAll(page);
+
+        await agreeToRestore(page);
+        expect(await snapshotAll(page)).toEqual(firstBackup.rows);
+        expect(await safetyCopies(), 'the older data is deleted, and the data of now is saved').toHaveLength(1);
+        expect(await safetyCopies()).not.toContain(older);
+
+        await undoLastRestore(page);
+        expect(await snapshotAll(page)).toEqual(now);
+        expect(await wrongBalances(page)).toEqual([]);
+    };
+    await test.step('another restore says that the data saved before stays', async () => {
+        await readConfirmStep(/^Nothing changed since the last restore, so undo will still go back to the data this phone had until /, 'confirm-saved-data-stays.png');
+        await page.getByRole('button', { name: 'Close' }).click();
+    });
+    await test.step('after a change it says that the data saved before will be deleted, and does that', async () => {
         await page.getByRole('link', { name: /Home/ }).click();
         await addExpense(page, { amount: '3', merchant: 'After the restore', category: 'Groceries' });
-        await readConfirmStep(/^The data saved on .* will be deleted\. Only the data on the phone now is kept\.$/, 'confirm-saved-data-deleted.png');
+        await readConfirmStep(/^The data this phone had until .* will be deleted for good\. After this restore, undo goes back to the data on the phone now\.$/, 'confirm-saved-data-deleted.png');
+        await restoreThenUndo();
+    });
+    await test.step('when the data saved before can no longer be read, it says so, and a restore is still possible', async () => {
+        await makeUnreadable(device, (await safetyCopies())[0]);
+        await stop(device);
+        page = await launch(device);
+        await openRestore(page);
+        await expect(page.getByText("The older data saved for undo can't be read, so you can't undo now. Closing the app and opening it again may help.")).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Undo Last Restore' })).toBeHidden();
+        await photograph('restore-saved-data-unreadable.png');
+        await page.getByRole('button', { name: 'Close' }).click();
+        await readConfirmStep(/^The older data saved for undo can't be read\. .* If you go on, it will be deleted for good\. After this restore, undo goes back to the data on the phone now\.$/, 'confirm-saved-data-unreadable.png');
+        await restoreThenUndo();
     });
 });
 

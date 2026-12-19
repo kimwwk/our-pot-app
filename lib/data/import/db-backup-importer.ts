@@ -7,7 +7,7 @@
  */
 import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { checkBackup, RestoreError, USER_TABLES, type TableRows } from './backup-file';
-import { deleteOtherSafetyCopies, loadSafetyCopy, readRestoreNumber, readTables, saveSafetyCopy, type SafetyCopy } from './safety-copy';
+import { deleteOtherSafetyCopies, loadSafetyCopy, readRestoreNumber, readTables, saveSafetyCopy, UnreadableCopyError, type SafetyCopy } from './safety-copy';
 
 const NO_SAFETY_COPY = "A safety copy of your current data couldn't be saved. Is the phone's storage full?";
 const NOT_RESTORED = "The data couldn't be restored.";
@@ -15,23 +15,35 @@ const NOT_RESTORED = "The data couldn't be restored.";
 /** Far below the number of values SQLite allows in one statement. */
 const ROWS_PER_INSERT = 50;
 
-/** Restore a backup that readBackupFile has read. */
-export async function restoreBackup(db: SQLiteDBConnection, backup: TableRows[]): Promise<void> {
+/**
+ * Restore a backup that readBackupFile has read. An older safety copy that can't be read stops it,
+ * unless the user was told that the copy will be lost and chose to go on. Then it goes, also if it
+ * could be read again by now: undo must go back to what the user was told.
+ */
+export async function restoreBackup(db: SQLiteDBConnection, backup: TableRows[], loseOlderCopy = false): Promise<void> {
     await checkBackup(db, backup);
-    await replaceData(db, backup, true);
+    await replaceData(db, backup, true, loseOlderCopy ? null : await loadSafetyCopy(db));
 }
 
 /** Bring back the data from before the last restore. The data it replaces becomes the safety copy. */
 export async function undoLastRestore(db: SQLiteDBConnection): Promise<void> {
     const copy = await loadSafetyCopy(db);
     if (!copy) throw new RestoreError(NOT_RESTORED);
-    await replaceData(db, copy.tables, false);
+    await replaceData(db, copy.tables, false, null);
 }
 
-/** What restoring a backup file now does to the safety copy that is there, to tell the user. Null if there is none. */
-export async function previewSafetyCopy(db: SQLiteDBConnection): Promise<{ savedAt: string; stays: boolean } | null> {
-    const copy = await loadSafetyCopy(db);
-    return copy && { savedAt: copy.savedAt, stays: await staysAtNextRestore(copy, await readTables(db)) };
+/** What the next restore does to the safety copy that is there. Without savedAt it can't be read. */
+export type SafetyCopyPreview = { savedAt: string; stays: boolean } | { savedAt: null; stays: false };
+
+/** What restoring a backup file now does to the safety copy, to tell the user. Null if there is none. */
+export async function previewSafetyCopy(db: SQLiteDBConnection): Promise<SafetyCopyPreview | null> {
+    try {
+        const copy = await loadSafetyCopy(db);
+        return copy && { savedAt: copy.savedAt, stays: await staysAtNextRestore(copy, await readTables(db)) };
+    } catch (error) {
+        if (error instanceof UnreadableCopyError) return { savedAt: null, stays: false };
+        throw error;
+    }
 }
 
 /**
@@ -43,11 +55,10 @@ async function staysAtNextRestore(copy: SafetyCopy, current: TableRows[]): Promi
     return copy.restored !== null && copy.restored === await fingerprint(current);
 }
 
-/** Throws a RestoreError if the phone still has the data it had. */
-async function replaceData(db: SQLiteDBConnection, tables: TableRows[], isBackupFile: boolean): Promise<void> {
+/** Throws a RestoreError if the phone still has the data it had. `older` is the safety copy that may stay. */
+async function replaceData(db: SQLiteDBConnection, tables: TableRows[], isBackupFile: boolean, older: SafetyCopy | null): Promise<void> {
     const restoreNumber = await readRestoreNumber(db);
     const current = await readTables(db);
-    const older = isBackupFile ? await loadSafetyCopy(db) : null;
     const { savedAt, tables: saved } = older && await staysAtNextRestore(older, current)
         ? older
         : { savedAt: new Date().toISOString(), tables: current };

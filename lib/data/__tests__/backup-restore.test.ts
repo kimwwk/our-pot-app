@@ -271,14 +271,14 @@ describe('a restore that fails', () => {
 
     it('because the older safety copy cannot be read changes nothing, and does not delete that copy', async () => {
         const db = await thisPhone();
-        const unreadable = "The safety copy from before your last restore can't be read, so close the app and try again.";
+        const unreadable = "The older data saved for undo can't be read, so you can't undo now. Closing the app and opening it again may help.";
         await expectNothingChanged(db, unreadable, () => {
             jest.spyOn(Filesystem, 'readFile').mockRejectedValue(new Error("'readFile' failed with: I/O error"));
         });
 
         jest.spyOn(console, 'error').mockImplementation(() => {});
         jest.spyOn(Filesystem, 'readFile').mockRejectedValue(new Error("'readFile' failed with: I/O error"));
-        await expect(previewSafetyCopy(db.asPlugin)).rejects.toThrow(new RestoreError(unreadable));
+        expect(await previewSafetyCopy(db.asPlugin)).toEqual({ savedAt: null, stays: false });
     });
 
     it('because the database refuses a record changes nothing', async () => {
@@ -407,6 +407,34 @@ describe('undoing the last restore', () => {
         expect(phoneFiles.paths()).toHaveLength(1);
         await undoLastRestore(newPhone.asPlugin);
         expect(await userData(newPhone)).toEqual(restored);
+    });
+});
+
+describe('an older safety copy that cannot be read, when the user chose to lose it', () => {
+    const readFile = Filesystem.readFile;
+
+    it.each([
+        ['still cannot be read', true],
+        ['can be read again', false],
+    ])('is deleted, and undo goes back to the data that was on the phone: it %s', async (_name, broken) => {
+        const db = await thisPhone();
+        await restoreFile(db, await backupOf(await otherPhone())); // nothing changes after it, so a readable copy would stay
+        const now = await userData(db);
+        const [older] = phoneFiles.paths();
+        if (broken) {
+            jest.spyOn(Filesystem, 'readFile').mockImplementation(async (file) => {
+                if (file.path === older) throw new Error("'readFile' failed with: I/O error");
+                return readFile(file);
+            });
+        }
+
+        await restoreBackup(db.asPlugin, readBackupFile(await backupOf(await createV2_1_1Database())), true);
+
+        expect(await userData(db)).not.toEqual(now);
+        expect(phoneFiles.paths()).toHaveLength(1);
+        expect(phoneFiles.paths()).not.toContain(older);
+        await undoLastRestore(db.asPlugin);
+        expect(await userData(db)).toEqual(now);
     });
 });
 

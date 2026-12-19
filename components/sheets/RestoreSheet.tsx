@@ -7,7 +7,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { toast } from "sonner";
 import { Loader2, Upload, AlertTriangle, FileUp, Undo2 } from "lucide-react";
 import { checkBackup, describeBackup, readBackupFile, RestoreError, type TableRows } from "@/lib/data/import/backup-file";
-import { previewSafetyCopy, restoreBackup, undoLastRestore } from "@/lib/data/import/db-backup-importer";
+import { previewSafetyCopy, restoreBackup, undoLastRestore, type SafetyCopyPreview } from "@/lib/data/import/db-backup-importer";
 import { loadSafetyCopy, type SafetyCopy } from "@/lib/data/import/safety-copy";
 import { pickBackupFile } from "@/lib/platform/file-operations";
 import { formatDateTime } from "@/lib/utils/format";
@@ -20,7 +20,7 @@ interface RestoreSheetProps {
 /** What the user is asked to confirm: a backup file, or without one the data from before the last restore. */
 interface Choice {
     tables: TableRows[];
-    file?: { name: string; size: number; safetyCopy: Awaited<ReturnType<typeof previewSafetyCopy>> };
+    file?: { name: string; size: number; safetyCopy: SafetyCopyPreview | null };
 }
 
 const messageOf = (error: unknown, otherwise: string) => (error instanceof RestoreError ? error.message : otherwise);
@@ -75,7 +75,7 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
 
         try {
             if (choice.file) {
-                await restoreBackup(db, choice.tables);
+                await restoreBackup(db, choice.tables, choice.file.safetyCopy?.savedAt === null);
                 toast.success('Database restored successfully!');
             } else {
                 await undoLastRestore(db);
@@ -162,7 +162,7 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                         <div className="space-y-1">
                             <p className="text-sm font-medium">Undo the last restore</p>
                             <p className="text-xs text-muted-foreground">
-                                Go back to the data this phone had on {formatDateTime(safetyCopy.savedAt)}.
+                                Go back to the data this phone had until {formatDateTime(safetyCopy.savedAt)}.
                             </p>
                         </div>
                         <Button
@@ -194,7 +194,7 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                                 </>
                             ) : (
                                 <p className="text-sm">
-                                    You will go back to the data this phone had on {safetyCopy && formatDateTime(safetyCopy.savedAt)}.
+                                    You will go back to the data this phone had until {safetyCopy && formatDateTime(safetyCopy.savedAt)}.
                                     What you added after the restore will be replaced too.
                                 </p>
                             )}
@@ -234,13 +234,15 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                             </p>
                         ) : choice.file.safetyCopy.stays ? (
                             <p className="text-sm text-muted-foreground">
-                                Nothing changed since the last restore, so undo will still go back to the data saved
-                                on {formatDateTime(choice.file.safetyCopy.savedAt)}.
+                                Nothing changed since the last restore, so undo will still go back to the data this
+                                phone had until {formatDateTime(choice.file.safetyCopy.savedAt)}.
                             </p>
                         ) : (
                             <p className="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm font-medium text-red-900 dark:text-red-100">
-                                The data saved on {formatDateTime(choice.file.safetyCopy.savedAt)} will be deleted. Only
-                                the data on the phone now is kept.
+                                {choice.file.safetyCopy.savedAt
+                                    ? `The data this phone had until ${formatDateTime(choice.file.safetyCopy.savedAt)} will be deleted for good.`
+                                    : "The older data saved for undo can't be read. Closing the app and opening it again may help. If you go on, it will be deleted for good."}
+                                {' '}After this restore, undo goes back to the data on the phone now.
                             </p>
                         )}
 
@@ -253,7 +255,9 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                                 className="mt-1 h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
                             />
                             <span className="text-sm text-foreground">
-                                I understand this will replace my current data
+                                {choice.file?.safetyCopy && !choice.file.safetyCopy.stays
+                                    ? 'I understand this will replace my current data and delete the older data for good'
+                                    : 'I understand this will replace my current data'}
                             </span>
                         </label>
 

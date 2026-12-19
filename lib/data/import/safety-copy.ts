@@ -12,7 +12,12 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { RestoreError, USER_TABLES, type TableRows } from './backup-file';
 
-const UNREADABLE = "The safety copy from before your last restore can't be read, so close the app and try again.";
+/** There is a safety copy, but it can't be read now. */
+export class UnreadableCopyError extends RestoreError {
+    constructor() {
+        super("The older data saved for undo can't be read, so you can't undo now. Closing the app and opening it again may help.");
+    }
+}
 
 /**
  * Android leaves this folder out of its own backups and phone-to-phone transfers
@@ -58,8 +63,8 @@ export async function saveSafetyCopy(restoreNumber: number, copy: SafetyCopy): P
 }
 
 /**
- * The data from before the last restore, or null if this phone has none. Throws a RestoreError if
- * there is a copy but it can't be read now: taking that for "none" would let the next restore delete it.
+ * The data from before the last restore, or null if this phone has none. Throws an UnreadableCopyError
+ * if there is a copy but it can't be read: a restore may delete that one only if the user was told.
  */
 export async function loadSafetyCopy(db: SQLiteDBConnection): Promise<SafetyCopy | null> {
     const copy = location(await readRestoreNumber(db));
@@ -69,7 +74,7 @@ export async function loadSafetyCopy(db: SQLiteDBConnection): Promise<SafetyCopy
     } catch (error) {
         if (isMissingFile(error)) return null;
         console.error('Failed to read the safety copy:', error);
-        throw new RestoreError(UNREADABLE);
+        throw new UnreadableCopyError();
     }
     try {
         return JSON.parse(content);

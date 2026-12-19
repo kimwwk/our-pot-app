@@ -127,6 +127,12 @@ export async function listAppFiles(device: AndroidDevice): Promise<string[]> {
     return (await device.shell(`run-as ${APP_ID} find . -type f`)).toString().split('\n').filter(Boolean);
 }
 
+/** Take away the app's right to open one of its own files, so that reading it fails. */
+export async function makeUnreadable(device: AndroidDevice, path: string): Promise<void> {
+    const output = (await device.shell(`run-as ${APP_ID} sh -c 'chmod 000 ${path} && ! cat ${path} 2>/dev/null && echo unreadable'`)).toString();
+    if (output.trim() !== 'unreadable') throw new Error(`${path} can still be read, or is not there: ${output.slice(0, 200)}`);
+}
+
 /** Call a method of the app's native SQLite plugin, from inside the app. */
 export async function callSqlite<T = unknown>(page: Page, method: string, options: Record<string, unknown>): Promise<T> {
     const result = await page.evaluate(async ({ method, options }) => {

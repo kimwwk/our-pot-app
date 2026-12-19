@@ -22,8 +22,10 @@ After restoring a backup from another phone, the old pot stayed on screen.
   also in the first backup file. If something did change, the older copy goes, and the last step
   before the restore says so, with its date. The screen and the restore use the same check
   (`staysAtNextRestore`). For it, the copy holds a SHA-256 of what the restore put there.
-- A copy that is there but cannot be read stops a restore: going on would delete it. Only a
-  missing file, or one that is not valid JSON, counts as no copy.
+- A copy that is there but cannot be read does not block a restore for good. The last step says that
+  it will be deleted, and the user chooses. If reading fails only after they agreed, the restore
+  stops, and tells them when they pick the file again. Only a missing file, or one that is not
+  valid JSON, counts as no copy.
 - A backup is checked completely before anything is touched, and refused with one plain
   sentence. Every column must be there, except those a later migration added (`addedColumns` in
   `migrate.ts`). Wrong balances are not a reason to refuse: they are corrected.

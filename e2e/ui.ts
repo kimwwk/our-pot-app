@@ -44,6 +44,11 @@ export async function chooseBackupFile(page: Page, file: BackupFile) {
 /** Restore a backup in Settings, and wait until the app says it is restored. */
 export async function restoreBackup(page: Page, file: BackupFile) {
     await chooseBackupFile(page, file);
+    await agreeToRestore(page);
+}
+
+/** Agree to restore the file that was picked, and wait until the app says it is restored. */
+export async function agreeToRestore(page: Page) {
     await page.getByText('I understand this will replace my current data').click();
     await page.getByRole('button', { name: 'Restore Backup' }).click();
     // The biggest backup in the tests, 20,000 transactions, takes about 15 seconds on the emulator.
