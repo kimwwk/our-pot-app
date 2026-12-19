@@ -11,6 +11,14 @@ export interface TransactionFilters {
     offset?: number;
 }
 
+/** The sum of a pot's live transactions that share a payer, type and status. */
+export interface PayerTotal {
+    member_id: string;
+    type: string;
+    status: string;
+    total: number;
+}
+
 export class TransactionRepository extends BaseRepository {
 
     async getAllByAccount(accountId: string, filters?: TransactionFilters): Promise<Transaction[]> {
@@ -184,6 +192,17 @@ export class TransactionRepository extends BaseRepository {
             [memberId]
         );
         return result?.total || 0;
+    }
+
+    /** The pot's live transactions summed by payer, type and status (for member balances). */
+    async getTotalsByPayer(accountId: string): Promise<PayerTotal[]> {
+        return this.executeQuery<PayerTotal>(
+            `SELECT member_id, type, status, SUM(amount) AS total
+             FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL
+             GROUP BY member_id, type, status`,
+            [accountId]
+        );
     }
 
     // TODO: Optimize this method - currently fetches all transactions to calculate stats
