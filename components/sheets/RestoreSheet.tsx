@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BaseSheet } from "@/components/common/BaseSheet";
 import { Button } from "@/components/ui/button";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
@@ -100,7 +100,7 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
         return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
     };
 
-    const contents = choice && describeBackup(choice.tables);
+    const contents = useMemo(() => choice && describeBackup(choice.tables), [choice]);
 
     return (
         <BaseSheet
