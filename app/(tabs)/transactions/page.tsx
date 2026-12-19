@@ -12,6 +12,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
+import { statusForNewExpense } from "@/lib/data/expense-status";
 import { generateId } from "@/lib/utils/ulid";
 import { toast } from "sonner";
 import { parseLocalDate } from "@/lib/utils";
@@ -42,7 +43,7 @@ export default function TransactionsPage() {
             const cents = toStoredAmount(data.amount, account.currency);
 
             const member = await memberRepo.getById(data.memberId);
-            const status = member?.is_kitty ? 'completed' : 'pending_reimbursement';
+            const status = statusForNewExpense(member);
 
             await transactionRepo.create({
                 id: generateId(),

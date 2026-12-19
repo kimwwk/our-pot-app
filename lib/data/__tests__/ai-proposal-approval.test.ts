@@ -10,16 +10,28 @@
  * buttons do (components/features/agent/AgentTab.tsx).
  */
 import { createElement, type ReactNode } from 'react';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
 import { NodeSQLiteConnection } from './helpers/node-sqlite';
 import { startApp, usePlatform, silenceAppLogs } from './helpers/app-start';
 import { snapshot, findWrongBalances, type Snapshot } from './helpers/snapshot';
 import { ChangeSetProvider, useChangeSet } from '@/lib/data/contexts/ChangeSetContext';
 import { ChangeSetRepository } from '@/lib/data/repositories/ChangeSetRepository';
 import { TransactionRepository } from '@/lib/data/repositories/TransactionRepository';
+import { MemberRepository } from '@/lib/data/repositories/MemberRepository';
+import { AccountRepository } from '@/lib/data/repositories/AccountRepository';
 import { handleToolCall } from '@/lib/ai/transformation';
+import { ChangeSetReviewWidget } from '@/components/features/agent/ChangeSetReviewWidget';
+import type { Account } from '@/lib/data/types';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
+// The proposal card reads the database and the pot from the app's contexts.
+const mockAppContext: { db: unknown; account: Account | null } = { db: null, account: null };
+jest.mock('@/lib/data/contexts/SQLiteContext', () => ({
+    useSQLite: () => ({ db: mockAppContext.db, isInitialized: true, error: null }),
+}));
+jest.mock('@/lib/data/contexts/AccountContext', () => ({
+    useAccount: () => ({ account: mockAppContext.account }),
+}));
 
 const LEDGER = ['accounts', 'members', 'categories', 'transactions'];
 
@@ -48,9 +60,15 @@ beforeEach(async () => {
     ledgerBefore = await snapshot(db.asPlugin, LEDGER);
 });
 
-/** The Agent tab: its ChangeSet context, the AI's tool calls, and its approve/reject buttons. */
-function renderAgent() {
-    const wrapper = ({ children }: { children: ReactNode }) => createElement(ChangeSetProvider, null, children);
+/**
+ * The Agent tab: its ChangeSet context, the AI's tool calls, and its approve/reject buttons.
+ * With showCard, the proposal card the user reviews is on screen too.
+ */
+function renderAgent({ showCard = false } = {}) {
+    const card = showCard
+        ? createElement(ChangeSetReviewWidget, { onApprove() {}, onReject() {}, onDiscard() {}, onModifyRequest() {} })
+        : null;
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(ChangeSetProvider, null, children, card);
     const { result } = renderHook(() => useChangeSet(), { wrapper });
     // Like AgentTab's changeSetContextRef: always the latest context value.
     const changeSetActions = {
@@ -229,5 +247,105 @@ describe('an AI proposal', () => {
         expect(applied.success).toBe(false);
         expect(await ledgerNow()).toEqual(ledgerBefore);
         expect((await storedProposal('cs-broken')).changeset.status).toBe('execution_failed');
+    });
+});
+
+describe('an AI expense paid by a member', () => {
+    const kenId = 'member-ken';
+
+    beforeEach(async () => {
+        await new MemberRepository(db.asPlugin).create({
+            id: kenId, account_id: potId, name: 'Ken', role: 'member', is_kitty: 0,
+            created_at: '2026-03-01T10:00:00.000Z', updated_at: '2026-03-01T10:00:00.000Z',
+        });
+    });
+
+    async function approveLunch(agent: ReturnType<typeof renderAgent>, payer: Record<string, string>) {
+        await agent.aiCalls('createTransactionChangeRequest', {
+            type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId: groceriesId, date: '2026-03-02', ...payer,
+        });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        expect(await agent.approve()).toEqual({ success: true });
+        return (await db.query(`SELECT id, status, member_id FROM transactions WHERE description = 'Lunch'`)).values[0];
+    }
+
+    async function potBalance() {
+        return (await new AccountRepository(db.asPlugin).getById(potId))!.balance;
+    }
+
+    it('is owed back to that member once approved, like the same expense entered by hand', async () => {
+        const transactions = new TransactionRepository(db.asPlugin);
+        const balanceBefore = await potBalance();
+
+        const lunch = await approveLunch(renderAgent(), { memberId: kenId });
+
+        expect(lunch).toEqual({ id: expect.any(String), status: 'pending_reimbursement', member_id: kenId });
+        expect(await transactions.getOwedByMember(kenId)).toBe(2500);
+        expect((await transactions.getPendingReimbursementsByMember(kenId)).map((t) => t.id)).toEqual([lunch.id]);
+        expect(await potBalance()).toBe(balanceBefore - 2500);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+
+        // Reimburse (MemberDetailSheet.handleReimburse) settles it.
+        await transactions.updateStatus(lunch.id as string, 'reimbursed');
+        expect(await transactions.getOwedByMember(kenId)).toBe(0);
+    });
+
+    it('paid from the pot stays completed and is owed to nobody', async () => {
+        const transactions = new TransactionRepository(db.asPlugin);
+
+        const lunch = await approveLunch(renderAgent(), {});
+
+        expect(lunch).toEqual({ id: expect.any(String), status: 'completed', member_id: kittyId });
+        expect(await transactions.getOwedByMember(kittyId)).toBe(0);
+        expect(await transactions.getOwedByMember(kenId)).toBe(0);
+    });
+
+    it('stays owed when it is edited by the AI or by hand', async () => {
+        const transactions = new TransactionRepository(db.asPlugin);
+        const agent = renderAgent();
+        const lunch = await approveLunch(agent, { memberId: kenId });
+        await waitFor(() => expect(agent.context().status).toBe('idle'), { timeout: 3000 });
+
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: lunch.id, amount: 30, description: 'Lunch for two' });
+        await agent.aiCalls('confirmChangeSet', { title: 'Fix lunch' });
+        expect(await agent.approve()).toEqual({ success: true });
+
+        expect((await transactions.getById(lunch.id as string))!.status).toBe('pending_reimbursement');
+        expect(await transactions.getOwedByMember(kenId)).toBe(3000);
+
+        // The fields EditExpenseSheet.handleUpdate saves.
+        await transactions.update(lunch.id as string, {
+            member_id: kenId, category_id: groceriesId, type: 'EXPENSE', amount: 3200, description: 'Lunch for two', date: '2026-03-02',
+        });
+
+        expect((await transactions.getById(lunch.id as string))!.status).toBe('pending_reimbursement');
+        expect(await transactions.getOwedByMember(kenId)).toBe(3200);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
+    it('is described on the proposal card as paid by the member, with the pot reimbursing', async () => {
+        mockAppContext.db = db.asPlugin;
+        mockAppContext.account = await new AccountRepository(db.asPlugin).getById(potId);
+        const agent = renderAgent({ showCard: true });
+        const ledgerWithKen = await ledgerNow();
+
+        await agent.aiCalls('createTransactionChangeRequest', { type: 'EXPENSE', amount: 25, description: 'Lunch', categoryId: groceriesId, memberId: kenId });
+        await agent.aiCalls('createTransactionChangeRequest', { type: 'EXPENSE', amount: 8, description: 'Milk', categoryId: groceriesId });
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch and milk' });
+
+        expect(await screen.findByText('Paid by Ken · Pot will reimburse')).toBeTruthy();
+        expect(screen.getAllByText(/^Paid by/)).toHaveLength(1);
+        expect(await ledgerNow()).toEqual(ledgerWithKen);
+    });
+
+    it('is refused when the member is not in this pot', async () => {
+        const agent = renderAgent();
+
+        const outcome = await agent.aiCalls('createTransactionChangeRequest', {
+            type: 'EXPENSE', amount: 25, description: 'Lunch', categoryId: groceriesId, memberId: 'member-nobody',
+        });
+
+        expect(outcome.type).toBe('error');
+        expect(agent.context().getBufferAsArray()).toEqual([]);
     });
 });
