@@ -7,7 +7,7 @@ import {
     FormTextInput,
     SheetActions
 } from "@/components/common/sheet"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { cn } from "@/lib/utils"
 import { Member } from "@/lib/data/types"
 
@@ -17,9 +17,11 @@ interface MemberSheetProps {
     onSubmit: (member: { name: string }) => void
     /** Pass member to edit, or undefined for add mode */
     member?: Member | null
+    /** Decides the avatar; see Member.position */
+    position: number
 }
 
-export function MemberSheet({ isOpen, onClose, onSubmit, member }: MemberSheetProps) {
+export function MemberSheet({ isOpen, onClose, onSubmit, member, position }: MemberSheetProps) {
     const [name, setName] = useState("")
 
     const isEditMode = !!member
@@ -42,20 +44,16 @@ export function MemberSheet({ isOpen, onClose, onSubmit, member }: MemberSheetPr
     }
 
     const canSubmit = name.trim().length > 0
-    const initials = name.trim() ? name.trim().slice(0, 2).toUpperCase() : ""
 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Hero Preview */}
             <div className="py-8 flex flex-col items-center gap-3">
-                <Avatar className="h-20 w-20">
-                    <AvatarFallback className={cn(
-                        "text-2xl font-medium transition-colors",
-                        initials ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground/30"
-                    )}>
-                        {initials || "?"}
-                    </AvatarFallback>
-                </Avatar>
+                <MemberAvatar
+                    member={{ name, is_kitty: 0, position }}
+                    size={80}
+                    className={cn("transition-opacity", !name.trim() && "opacity-40")}
+                />
                 <span className={cn(
                     "text-lg font-medium transition-colors",
                     name ? "text-foreground" : "text-muted-foreground/40"

@@ -29,6 +29,7 @@ test('restoring a backup brings back every record exactly as it was', async ({ p
     await openApp(page);
     await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
     await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Dining Out' });
+    await execute(page, `UPDATE categories SET icon = 'lucide:utensils' WHERE name = 'Dining Out'; UPDATE accounts SET emoji = 'lucide:heart';`);
     const atBackup = await everything(page);
     const file = await createBackup(page, testInfo);
 

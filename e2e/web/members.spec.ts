@@ -1,6 +1,7 @@
 /**
  * The Members tab, reached from the bottom bar, on a yen pot kept by three
- * people over three months, at the narrowest common phone width.
+ * people over three months, at the narrowest common phone width. Home says the
+ * same about each person.
  *
  * The numbers on screen are the ones worked out by hand below; the data code
  * behind them is tested case by case in lib/data/__tests__/member-balances.test.ts.
@@ -46,16 +47,16 @@ const ENTRIES: [string, Who, 'DEPOSIT' | 'EXPENSE', number, string, string?, Sta
 ];
 
 /**
- * Worked out by hand. Spent ¥233,282: shares ¥77,761, ¥77,761, ¥77,760 (the
- * 2 leftover yen go to Mina and Ken, who joined first). Cash ¥72,718: top-ups
- * ¥270,000, less ¥191,782 the pot paid and ¥5,500 it paid back to Ken. Home
- * shows ¥36,718: the cash less the ¥36,000 the three paid themselves.
+ * Worked out by hand. Spent ¥233,282: split into ¥77,761, ¥77,761, ¥77,760 (the
+ * 2 leftover yen go to Mina and Ken, who joined first). In the pot now ¥72,718:
+ * top-ups ¥270,000, less ¥191,782 the pot paid and ¥5,500 it paid back to Ken.
+ * Left in the pot ¥36,718: that, less the ¥36,000 the three paid themselves.
  */
 const EXPECTED = {
-    cash: '¥72,718', spent: '¥233,282', share: '¥77,761', homeBalance: '36,718',
-    Mina: { paidIn: '¥128,400', share: '¥77,761', balance: '+¥50,639', ownPocket: '¥8,400' },
-    Ken: { paidIn: '¥113,600', share: '¥77,761', balance: '+¥35,839', ownPocket: '¥23,600' },
-    Jo: { paidIn: '¥64,000', share: '¥77,760', balance: '-¥13,760', ownPocket: '¥4,000' },
+    left: '¥36,718',
+    Mina: 'Mina has ¥50,639 left: put in ¥128,400, used ¥77,761.',
+    Ken: 'Ken has ¥35,839 left: put in ¥113,600, used ¥77,761.',
+    Jo: 'Jo needs to put in ¥13,760: put in ¥64,000, used ¥77,760.',
 };
 
 async function fillPot(page: Page) {
@@ -91,54 +92,45 @@ async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
 
 test.use({ viewport: { width: 360, height: 780 } });
 
-test('the Members tab shows paid in, share and balance for each member, and who owes whom', async ({ page }, testInfo) => {
+test('the Members tab shows what each person has left or needs to put in, and Home says the same', async ({ page }, testInfo) => {
     await openApp(page);
     await fillPot(page);
 
     await page.getByRole('link', { name: /Members/ }).click();
     await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
-    await expect(page.getByText('All entries since 1 Oct 2026')).toBeVisible();
+    await expect(page.getByText('3 people, spending split equally')).toBeVisible();
 
     const main = page.getByRole('main');
-    await expect(main.getByText(EXPECTED.cash, { exact: true }).first()).toBeVisible();
-    await expect(main.getByText(EXPECTED.spent, { exact: true })).toBeVisible();
-
+    await expect(main.getByText(EXPECTED.left, { exact: true })).toBeVisible();
+    await expect(main.getByText('¥72,718 in the pot now − ¥36,000 people paid with their own money')).toBeVisible();
     for (const name of ['Mina', 'Ken', 'Jo'] as const) {
-        const card = main.getByRole('button').filter({ hasText: name });
-        const expected = EXPECTED[name];
-        await expect(card).toContainText(`Paid in${expected.paidIn}`);
-        await expect(card).toContainText(`Share${expected.share}`);
-        await expect(card).toContainText(`Balance${expected.balance}`);
-        await expect(card).toContainText(`Paid in includes ${expected.ownPocket} from their own pocket.`);
-        await expect(card).not.toContainText('incl. own pocket');
-        await expect(card).toContainText('Share 1/3');
+        await expect(main.getByRole('button', { name: EXPECTED[name], exact: true })).toBeVisible();
     }
-    await expect(main.getByRole('button').filter({ hasText: 'Mina' })).toContainText('+¥1 rounding');
-    await expect(main.getByRole('button').filter({ hasText: 'Jo' })).toContainText('owes the pot');
+    await expect(main.getByText('¥50,639 left')).toBeVisible();
+    await expect(main.getByText('¥35,839 left')).toBeVisible();
+    await expect(main.getByText('Needs to put in ¥13,760')).toBeVisible();
     await attachScreenshot(page, testInfo, 'members-360');
 
-    const summary = main.getByRole('heading', { name: 'Who owes whom' }).locator('..');
+    await expect(main.getByText('Joined late')).toHaveCount(0);
+    await main.getByRole('button', { name: 'How this is worked out' }).click();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(summary).toContainText('Jo owes the pot¥13,760');
-    await expect(summary).toContainText('The pot owes Mina¥50,639');
-    await expect(summary).toContainText('The pot owes Ken¥35,839');
-    await expect(summary).toContainText(`All balances together = ${EXPECTED.cash}, the cash in the pot.`);
-    await expect(summary).toContainText('Everyone shares all spending equally, including from before they joined.');
-    await expect(summary).toContainText(`Home shows ¥${EXPECTED.homeBalance}: the cash less ¥36,000 members paid themselves that is not marked as paid back.`);
-    await expect(summary).not.toContainText('marked completed');
-    await attachScreenshot(page, testInfo, 'members-360-who-owes-whom');
+    await expect(main.getByText('Someone who joined late is still counted for the whole time, from the first entry on 1 Oct 2026.')).toBeVisible();
+    await expect(main.getByText(/Not marked as paid back: Jo\s¥4,000, Ken\s¥23,600, Mina\s¥8,400\./)).toBeVisible();
+    await expect(main.getByText(/some used a little more: Ken\s¥1, Mina\s¥1\./)).toBeVisible();
+    await expect(main.getByText(/minus what people need to put in, adds up to ¥72,718\./)).toBeVisible();
+    await attachScreenshot(page, testInfo, 'members-360-how-this-is-worked-out');
 
-    // What the note says Home shows is what Home shows.
     await page.getByRole('link', { name: /Home/ }).click();
-    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText(EXPECTED.homeBalance);
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(EXPECTED.left);
 
-    // Home marks only Jo, with what the Members tab says Jo owes, and says who is to be paid back.
+    // Home says the same about each person, and who is to be paid back.
     const home = page.getByRole('main');
-    await home.getByText('To be paid back ¥23,600').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-    await expect(home.getByText('To be paid back ¥8,400')).toBeVisible();
-    await expect(home.getByText('After taking off ¥4,000 they paid')).toBeVisible();
-    await expect(home.getByText('Needs to top up')).toHaveText([`Needs to top up ${EXPECTED.Jo.balance.replace('-', '')}`]);
-    await expect(home.getByText(/\bowes\b/i)).toHaveCount(0);
+    await home.getByText('To be paid back ¥23,600, already counted').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
+    await expect(home.getByText('To be paid back ¥8,400, already counted')).toBeVisible();
+    await expect(home.getByText('To be paid back ¥4,000, already counted')).toBeVisible();
+    await expect(home.getByText('Needs to put in')).toHaveText(['Needs to put in ¥13,760']);
+    await expect(home.getByText('¥35,839 left')).toBeVisible();
+    await expect(home.getByText('¥50,639 left')).toBeVisible();
     // The rows fade in one by one: wait for the last.
     await expect(home.locator('div[style*="opacity"]').filter({ hasText: 'To be paid back ¥23,600' }).last()).toHaveCSS('opacity', '1');
     await attachScreenshot(page, testInfo, 'home-360-to-be-paid-back');
@@ -168,18 +160,55 @@ for (const width of [320, 360]) {
     });
 }
 
-test('a member opens their own sheet from the Members tab, and paying them back updates the tab', async ({ page }) => {
+test('the Members tab fits at 320px with text at 130%', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 320, height: 780 });
+    await openApp(page);
+    await fillPot(page);
+    await execute(page, `UPDATE members SET name = 'Maximiliana-Alexandrina von Hohenberg' WHERE id = 'member-ken';
+        UPDATE transactions SET amount = amount * 1000 WHERE member_id = 'member-ken';`);
+    await page.reload();
+    await openApp(page);
+    await page.getByRole('link', { name: /Members/ }).click();
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'How this is worked out' }).click();
+
+    const tooWide = await main.evaluate((root) => {
+        // Android's larger text: every font grows, boxes do not.
+        const all = [...root.querySelectorAll<HTMLElement>('h1, h2, p, b, dt, dd, button, span:not(:has(span))')];
+        const sizes = all.map((element) => parseFloat(getComputedStyle(element).fontSize));
+        all.forEach((element, i) => { element.style.fontSize = `${sizes[i] * 1.3}px`; });
+        return all.filter((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const box = element.parentElement!.closest('button, section, main > div')!.getBoundingClientRect(); // the card around it
+            const text = range.getBoundingClientRect();
+            return text.right > box.right + 0.5 || text.left < box.left - 0.5;
+        }).map((element) => element.textContent);
+    });
+    expect(tooWide).toEqual([]);
+    const title = (await main.getByRole('heading', { name: 'Members' }).boundingBox())!;
+    const add = (await main.getByRole('button', { name: 'Add Member' }).boundingBox())!;
+    expect(title.x + title.width <= add.x || title.y + title.height <= add.y, 'the title and Add Member do not touch').toBe(true);
+    await attachScreenshot(page, testInfo, 'members-320-large-text');
+});
+
+test('tapping a person shows their entries, and paying them back updates the tab', async ({ page }) => {
     await openApp(page);
     await fillPot(page);
     await page.getByRole('link', { name: /Members/ }).click();
 
     await page.getByRole('main').getByRole('button').filter({ hasText: 'Ken' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Electricity bill')).toBeVisible();
+    await expect(sheet.getByText('October top-up')).toHaveCount(1); // the oldest of Ken's five
+    await expect(sheet.getByText('Supermarket')).toHaveCount(0);
     await page.getByRole('button', { name: /^Reimburse ¥23,600/ }).click();
     await expect(page.getByRole('button', { name: /^Reimburse/ })).toBeHidden();
     await page.keyboard.press('Escape');
 
-    const ken = page.getByRole('main').getByRole('button').filter({ hasText: 'Ken' });
-    await expect(ken).toContainText('Paid in¥90,000');
-    await expect(ken).toContainText('Balance+¥12,239');
-    await expect(page.getByRole('main').getByText('¥49,118', { exact: true }).first()).toBeVisible();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: 'Ken has ¥12,239 left: put in ¥90,000, used ¥77,761.', exact: true })).toBeVisible();
+    // Already taken off before, so what is left in the pot stays the same.
+    await expect(main.getByText(EXPECTED.left, { exact: true })).toBeVisible();
+    await expect(main.getByText('¥49,118 in the pot now − ¥12,400 people paid with their own money')).toBeVisible();
 });

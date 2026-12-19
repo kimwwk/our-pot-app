@@ -1,6 +1,6 @@
 /**
  * After the user approves an AI proposal, the numbers on screen are the saved
- * ones: Home's Total Balance, the pot list in the header and the Members tab.
+ * ones: Home's "Left in the pot", the pot list in the header and the Members tab.
  * Updating them never changes which pot is open.
  *
  * Only the AI's side of the chat is replaced. The Agent tab with its Approve
@@ -111,7 +111,7 @@ async function openApp() {
     return { goToMembers: () => rerender(<App tab="Members" />) };
 }
 
-const homeBalance = () => screen.getByText('Total Balance').parentElement!.querySelector('h1')!.textContent;
+const homeBalance = () => screen.getByText('Left in the pot', { selector: 'p' }).parentElement!.querySelector('h1')!.textContent;
 
 async function savedBalance() {
     return (await db.query('SELECT balance FROM accounts WHERE id = ?', [potId])).values[0].balance;
@@ -173,6 +173,26 @@ it.each([
     expect((await db.query(`SELECT amount FROM transactions WHERE description = 'Groceries'`)).values).toEqual([{ amount: 3000 }]);
 });
 
+it('shows category icons on the proposal as icons, and never tells the AI how they are stored', async () => {
+    await db.run(`UPDATE categories SET icon = 'lucide:shopping-cart' WHERE id = ?`, [groceriesId]);
+    await db.run(`UPDATE accounts SET emoji = 'lucide:house'`);
+    await openApp();
+    await propose(
+        ['getCategories', {}],
+        expense(30, 'Loblaws'),
+        ['createCategoryChangeRequest', { name: 'Toys', icon: '🧸' }],
+        ['createCategoryChangeRequest', { name: 'Parking', icon: 'local_parking' }],
+    );
+
+    const groceries = screen.getByText('Loblaws').closest('.rounded-xl')!;
+    expect(groceries.querySelector('svg.lucide-shopping-cart')).not.toBeNull();
+    expect(screen.getByText('Toys').closest('.rounded-xl')?.textContent).toBe('🧸ToysNew Category');
+    expect(screen.getByText('Parking').closest('.rounded-xl')?.textContent).toBe('ParkingNew Category');
+    expect(document.body.textContent).not.toContain('lucide');
+    expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).toContain(groceriesId);
+    expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).not.toContain('lucide');
+});
+
 it('an approval that fails halfway writes nothing, so Home is still right', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     await db.run(`INSERT INTO categories (id, account_id, name, created_at, updated_at) VALUES ('gone', ?, 'Gone', ?, ?)`, [potId, STAMP, STAMP]);
@@ -225,7 +245,8 @@ describe('the Members tab', () => {
         });
     });
 
-    const stat = (label: string) => screen.getByText(label).parentElement!.textContent;
+    const leftInThePot = () => screen.getByRole('heading', { name: 'Left in the pot' }).parentElement!.textContent;
+    const mina = () => screen.getByText('Mina').closest('button')!.textContent;
 
     it('shows the saved numbers after an approval, also when it was opened before the save ended', async () => {
         const { goToMembers } = await openApp();
@@ -234,12 +255,12 @@ describe('the Members tab', () => {
 
         approve();
         goToMembers();
-        await waitFor(() => expect(stat('In the pot')).toContain('$55.50'));
-        expect(stat('Spent')).toContain('$44.50');
+        await waitFor(() => expect(leftInThePot()).toBe('Left in the pot$55.50'));
+        expect(mina()).toContain('Used $44.50');
         await finishSaving();
 
-        await waitFor(() => expect(stat('In the pot')).toContain('$25.50'));
-        expect(stat('Spent')).toContain('$74.50');
+        await waitFor(() => expect(leftInThePot()).toBe('Left in the pot$25.50'));
+        expect(mina()).toContain('Used $74.50');
         expect(homeBalance()).toBe('$25.50');
     });
 });

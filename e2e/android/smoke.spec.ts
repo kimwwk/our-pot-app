@@ -10,14 +10,18 @@
  * AI API mocked, and check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
  * browser. Then check that a first start that was cut off is finished by the next
- * one, and what the app says when its database cannot be opened.
+ * one. Then check that a first start does not make the encrypted settings file that
+ * kept the app from opening after a reinstall, and that the app opens with every
+ * record after Android put back its own backup. Then check what the app says when its
+ * database cannot be opened.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
-import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
+import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading, chooseBackupFile, openRestore, restoreBackup, undoLastRestore } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { exportAndReimport, makeBackupFile, makeBigBackupOfAnotherPhone, restoreLikeVersion2_1_1 } from './backup';
+import { backUpWithAndroid, deleteAndroidBackup, leaveOldEncryptedSettings, readAndroidBackup, ENCRYPTED_SETTINGS } from './android-backup';
 import { addHousehold } from './household';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
@@ -39,6 +43,7 @@ test.afterAll(async () => {
 
 /** Each test starts from a fresh install, so it does not depend on another test. */
 async function freshInstall() {
+    await deleteAndroidBackup(device); // one left by a test that failed would be put back
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
 }
@@ -308,6 +313,42 @@ test('a first start that was cut off is finished by the next one', async () => {
         expect(await startingData()).toEqual(complete);
     });
 });
+
+test('a first start makes no encrypted settings file', async () => {
+    await freshInstall();
+    await launch(device);
+
+    const files = await listAppFiles(device);
+    expect(files).toContain('./databases/ourpot_dbSQLite.db');
+    // The plugin makes it when androidIsEncryption is on in capacitor.config.ts (docs/decisions.md).
+    expect(files).not.toContain(`./shared_prefs/${ENCRYPTED_SETTINGS}`);
+});
+
+// Not proven here: that Android treated the second one as a transfer, and not as another cloud
+// backup. It does not report which of the two it made.
+for (const way of ['cloud backup', 'phone-to-phone transfer'] as const) {
+    test(`Android's own ${way} brings back every record on the next install`, async () => {
+        await freshInstall();
+        let page = await launch(device);
+        await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+        await addHousehold(page);
+        const original = await snapshotAll(page);
+        await leaveOldEncryptedSettings(device);
+
+        await backUpWithAndroid(device, way);
+        const backup = await readAndroidBackup(device);
+        expect(backup.includes('ourpot_dbSQLite.db'), 'the backup holds the database').toBe(true);
+        expect(backup.includes(ENCRYPTED_SETTINGS), 'the backup holds the encrypted settings file').toBe(false);
+
+        await uninstall(device);
+        await install(device, requiredEnv('CANDIDATE_APK'));
+        page = await launch(device);
+
+        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+        expect(await snapshotAll(page)).toEqual(original);
+        expect(await wrongBalances(page)).toEqual([]);
+    });
+}
 
 test('the app says so when its database cannot be opened', async ({}, testInfo) => {
     await freshInstall();

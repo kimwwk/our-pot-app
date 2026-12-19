@@ -176,6 +176,7 @@ function unknownMember(id: string): Member {
         name: "Unknown member",
         role: "member",
         is_kitty: 0,
+        position: 0,
         created_at: "",
         updated_at: "",
         deleted_at: "unknown",

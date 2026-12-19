@@ -36,10 +36,123 @@ After restoring a backup from another phone, the old pot stayed on screen.
 
 **Consequences**:
 - The restore number is SQLite's `PRAGMA user_version`. Nothing else in the app may use it. This
-  replaces the reset to 0 in the entry below. A restore by an older version left it at 1, without
-  a copy, so there is then nothing to undo.
+  replaces "Restore resets the database version number and checks the result" (2026-12-19). A
+  restore by an older version left it at 1, without a copy, so there is then nothing to undo.
 - A migration that adds a column must list it in `addedColumns`. A test fails if it does not.
 - The safety copy takes about as much space as a backup file, or twice that after restoring one.
+
+## [2026-12-19] Members tab and Home say "left" and "needs to put in"
+
+**Context**: The owner used the Members tab and could not understand it. It used
+accounting words: fair share, balance, ahead, owes, own pocket, rounding.
+
+**Decision**:
+- Each person is shown like a prepaid card: put in − used = left. The first thing on
+  a card is one line, "¥35,839 left" or "Needs to put in ¥13,760". The calculation in
+  `lib/data/member-balances.ts` did not change, only the words: "put in" is paid in,
+  "used" is the share, "left" is the balance.
+- Home and the Members tab show that line with the same component (`MemberLeft`) from
+  the same hook (`useMemberBalances`). Home's "Low" label, the top-up amounts beside
+  each name and the bar that compared them are gone: they were other numbers than the
+  ones on the Members tab.
+- "Left in the pot" is Home's total, on both screens. People's amounts add up to the
+  money in the pot now. The two differ by what people paid with their own money and is
+  not marked as paid back, so the card then says "¥72,718 in the pot now − ¥36,000
+  people paid with their own money". It does not say "still to pay back": that amount
+  includes expenses marked completed, which the pot may have paid back already. A pot
+  below zero says why: "More was used than put in." or "People paid more with their own
+  money than the pot has now."
+- On Home, "To be paid back ¥23,600, already counted" stands under the line of everyone
+  who waits for money, in the same words for all, so that nobody adds the two amounts.
+- A removed person who still has entries is marked "No longer in this pot". Below zero
+  their card says "Used ¥2,000 more than they put in", without amber: they cannot put
+  in any more, so nothing is asked of them. Home leaves removed people out.
+- Other cases: "¥0 left, nothing to put in", "Nothing put in yet", "No entries yet. Use
+  Add Funds or Expense on Home to start."
+- What a reader does not need at first is behind "How this is worked out": money people
+  paid themselves counts as put in until the pot pays it back, someone who joined late or
+  was removed is counted for the whole time, who used a coin more, and what "marked
+  completed" does. "Who owes whom" is gone: each card already says it.
+- A tap on a person lists all their entries, not only the last five. The first 20 show
+  at once, the rest after "Show all 34 entries". Closing the sheet forgets that choice,
+  because a long list is slow to open.
+
+**Alternatives**:
+- Show the money in the pot now (¥72,718) as "Left in the pot": people's amounts add up
+  to it, but Home would show another number for the same words.
+- Change Home's total to the money in the pot now: changes a number people already know.
+- Keep Home's top-up amounts with a label: a third number per person, and "put in" on the
+  Members tab is a different one.
+
+**Consequences**:
+- New text about a person's money uses these words. The test "uses no accounting words"
+  fails if an old one comes back on the Members tab.
+- The sheet of one person still says "Reimburse", as the entries and the expense form do.
+
+## [2026-12-19] The SQLite plugin's encryption setting is off
+
+**Context**: `androidIsEncryption` was `true` in `capacitor.config.ts`, although the app has always
+opened its database unencrypted. With that setting the plugin makes an encrypted settings file at
+every start. Android backs the file up, but its key never leaves the phone. After a reinstall, or on
+a new phone, Android puts the file back, the plugin cannot read it and does not start, and the app
+never opens. Every release up to 2.1.2-beta.6 has this.
+
+**Decision**:
+- `androidIsEncryption` is `false`. The plugin then never touches the file, so a phone that is
+  already stuck opens again after the update.
+- The file is left out of Android's cloud backup and phone-to-phone transfer, as AndroidX asks for
+  such files: `backup_rules.xml` for Android 11 and older, `data_extraction_rules.xml` for Android 12
+  and newer. Phones that had an older version still have the file.
+
+**Alternatives considered**:
+- *Only leave the file out of the backups*: rejected. Phones that are stuck now, and backups made by
+  older versions, already hold it.
+- *Turn Android's backup off (`allowBackup`)*: not decided here. It is the only copy outside the
+  phone for anyone who never made a backup file.
+
+**Consequences**: The setting must be on again, with a way to survive a restored backup, before the
+app can encrypt its database. The Android smoke test fails if it is turned on. Backup files made in
+the app are not affected: they were never encrypted.
+
+## [2026-12-19] One set of line icons for categories, members and pots
+
+**Context**: Categories and pots showed emoji, which every phone draws in its own
+style, and members showed one grey letter, so Mina and Mika looked the same.
+
+**Decision**:
+- `lib/constants/icon-sets.ts` holds both sets: 27 category icons and 16 pot icons,
+  from Lucide, compiled into the app. Each belongs to a family that sets its colour.
+- A picked icon is stored as `lucide:<name>` in the column that held the emoji
+  (`categories.icon`, `accounts.emoji`). Nothing stored before is changed: an emoji
+  the old pickers offered is shown as its matching icon, any other emoji is shown as
+  it is, and text that is neither, or an emoji with words, is shown as the default icon.
+- Editing a category or a pot saves an icon only when the user picked one.
+- Screens draw icons only through `CategoryIcon`, `PotIcon` and `MemberAvatar`, so
+  the stored text never reaches the screen.
+- Members have no column for an icon. Their look comes from the order they were added
+  to the pot (`Member.position`, worked out in the query, removed members counted):
+  8 colours and 7 shapes, plus two letters of the name. A Chinese, Japanese or Korean
+  name gives its last two characters, because a family shares the first. The Pot is a
+  solid green square with the cat in a pot from the app icon.
+- The AI's `getCategories` no longer returns the icon.
+
+**Alternatives**:
+- Rewrite the stored emoji: changes the user's records for a change in looks.
+- Add a column for members: needs a migration, and nobody has asked to choose.
+- A look worked out from the member's name or id: two people in a small pot could get
+  the same one, and a look from the name changes with a rename.
+- Colour alone to tell members apart: fails for colour-blind users.
+
+**Consequences**:
+- A member keeps the same look after a rename or after someone else is removed. The
+  order and length of the colour and shape lists in `MemberAvatar.tsx` must not change:
+  that would give everybody a new look.
+- The colour picker shows only for a category whose emoji is not in the set. A colour
+  chosen earlier stays stored, but an icon in the set shows its family's colour.
+- A backup made by this version and restored on an older one shows `lucide:...` as
+  text there.
+- Renaming or removing an entry in `icon-sets.ts` turns stored choices into the
+  default icon. Add new ones instead.
 
 ## [2026-12-19] Restore resets the database version number and checks the result
 
@@ -108,6 +221,34 @@ broken.
   compared with it. The tests fail if it does.
 - A pot made with "Create New Pot" is still written in separate steps, but a start
   now finishes it the same way.
+
+## [2026-12-19] Fonts are part of the app
+
+**Context**: The interface icons are a font that the app loaded from Google each time
+it started. Without internet they could show as words ("settings", "check"). The text
+fonts were downloaded from Google during the build (`next/font/google`), and a failed
+download has broken a CI build.
+
+**Decision**:
+- Both text fonts and the icon font are in `app/fonts/` with their licences and
+  sources, and are loaded with `next/font/local`.
+- They draw exactly what the app drew before: the same versions and weights, and a
+  `unicode-range` with the characters Google serves.
+- The icon font uses `display: block`, so an icon is blank until its font is ready
+  instead of showing its name.
+- `app/__tests__/fonts.test.tsx` fails if the app's source asks Google for a font, and
+  `e2e/web/fonts.spec.ts` fails if the built app asks any other server for anything.
+
+**Alternatives**:
+- Only the icons in use (a few KB instead of 1.1 MB): an icon added later and missing
+  from the file shows as its name, which is the problem being fixed.
+- Lucide for every icon: changes how the whole app looks.
+- Keep Google's link and cache it on the phone: the first start still needs internet,
+  and the phone can drop the cache.
+
+**Consequences**:
+- The app is about 1.3 MB larger.
+- A new version of a font has to be brought in by hand (`app/fonts/README.md`).
 
 ## [2026-12-19] A reload opens the pot chosen last, and a proposal is decided once
 
@@ -189,6 +330,10 @@ Play services have settled only works until their next update.
   rebuild and nine forced closes, the saved rows and balances were unchanged.
 
 ## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
+
+**Replaced** by "Members tab and Home say "left" and "needs to put in"" (2026-12-19). Still
+true: Home and the Members tab share one calculation, and "To be paid back" is not "Pot
+owes".
 
 **Context**: Home marked a member "Low" when their top-ups were under half the
 average, or less than what they were waiting to be paid back. It ignored their

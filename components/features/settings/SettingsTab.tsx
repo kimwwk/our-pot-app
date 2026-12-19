@@ -11,7 +11,7 @@ import { BackupSheet } from "@/components/sheets/BackupSheet"
 import { RestoreSheet } from "@/components/sheets/RestoreSheet"
 import { ManageCategoriesSheet } from "@/components/sheets/ManageCategoriesSheet"
 import { ManageMembersSheet } from "@/components/sheets/ManageMembersSheet"
-import { PotSheet } from "@/components/sheets/PotSheet"
+import { PotSheet, type PotInput } from "@/components/sheets/PotSheet"
 import { useCategories } from "@/lib/data/hooks/useCategories"
 import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
@@ -81,7 +81,7 @@ export function SettingsTab() {
 
   // Renaming a pot or changing its currency keeps every amount as stored:
   // the numbers stay the same, only the symbol and decimals shown change.
-  const handleSavePot = async (changes: { name: string; emoji: string; currency: string }) => {
+  const handleSavePot = async (changes: PotInput) => {
     if (!db || !account) return
     setIsSavingPot(true)
     try {

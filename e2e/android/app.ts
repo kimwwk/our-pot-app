@@ -41,8 +41,15 @@ export async function install(device: AndroidDevice, apkPath: string) {
     if (!output.includes('barrier passed')) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
 }
 
+/**
+ * Uninstall, and wait until Android has finished with the app that was running.
+ *
+ * One second after Android removes a running app's screen, it kills what still runs under that
+ * app's name. A new install that has just started is killed too, and starting it never returns.
+ */
 export async function uninstall(device: AndroidDevice) {
     await device.shell(`pm uninstall ${APP_ID}`);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
 }
 
 /**
@@ -113,6 +120,11 @@ async function within<T>(ms: number, task: () => Promise<T>): Promise<T | undefi
     } finally {
         clearTimeout(timer);
     }
+}
+
+/** Every file the app has on the phone, as a path inside the app's own folder. */
+export async function listAppFiles(device: AndroidDevice): Promise<string[]> {
+    return (await device.shell(`run-as ${APP_ID} find . -type f`)).toString().split('\n').filter(Boolean);
 }
 
 /** Call a method of the app's native SQLite plugin, from inside the app. */

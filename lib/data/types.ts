@@ -3,7 +3,7 @@
 export interface Account {
     id: string;
     name: string;
-    emoji: string; // Visual identifier for pot/account
+    emoji: string; // The pot's icon: "lucide:<name>", or an emoji (lib/constants/icon-sets.ts)
     currency: string;
     balance: number; // in cents
     created_at: string;
@@ -19,6 +19,11 @@ export interface Member {
     is_kitty: boolean | 0 | 1; // SQLite boolean is 0/1
     avatar_url?: string;
     email?: string; // Contact email for member
+    /**
+     * 0 for the first person added to the pot, 1 for the next, counting removed
+     * people. Not a column: MemberRepository works it out. It decides the avatar.
+     */
+    position: number;
     created_at: string;
     updated_at: string;
     deleted_at?: string;
@@ -28,7 +33,7 @@ export interface Category {
     id: string;
     account_id: string;
     name: string;
-    icon?: string;
+    icon?: string; // "lucide:<name>", or an emoji (lib/constants/icon-sets.ts)
     color?: string;
     created_at: string;
     updated_at: string;
