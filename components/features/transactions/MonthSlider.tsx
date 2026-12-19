@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { startOfMonth } from "@/lib/utils/months";
 
 interface MonthSliderProps {
   /** The months to choose from, oldest first (first day of each month). */
@@ -34,17 +35,19 @@ export function MonthSlider({ months, selectedMonth, onMonthChange }: MonthSlide
     return isSameMonth(date, now);
   };
 
+  // By date, not by position, so they still go to the nearest month when the
+  // selected one is not in the list (its last entry was just deleted).
   const handlePrevMonth = () => {
-    const currentIndex = months.findIndex((m) => isSameMonth(m, selectedMonth));
-    if (currentIndex > 0) {
-      onMonthChange(months[currentIndex - 1]);
+    const earlier = months.filter((m) => m < startOfMonth(selectedMonth));
+    if (earlier.length > 0) {
+      onMonthChange(earlier[earlier.length - 1]);
     }
   };
 
   const handleNextMonth = () => {
-    const currentIndex = months.findIndex((m) => isSameMonth(m, selectedMonth));
-    if (currentIndex < months.length - 1) {
-      onMonthChange(months[currentIndex + 1]);
+    const later = months.find((m) => m > selectedMonth);
+    if (later) {
+      onMonthChange(later);
     }
   };
 

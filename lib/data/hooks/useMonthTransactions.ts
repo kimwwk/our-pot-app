@@ -8,13 +8,20 @@ import { Transaction } from "../types";
 import { monthBounds, monthsToShow } from "@/lib/utils/months";
 
 /**
- * The pot's transactions in one month, read from the database each time the
- * month is shown, and the months there are to choose from (every month from
- * the oldest entry to the newest, and always this month).
+ * The month on screen and the pot's transactions in it, read from the
+ * database each time the month is shown, and the months there are to choose
+ * from (every month from the oldest entry to the newest, and always this
+ * month). Switching pots goes back to this month, which every pot has.
  */
-export function useMonthTransactions(month: Date) {
+export function useMonthTransactions() {
     const { db } = useSQLite();
     const { account } = useAccount();
+    const [month, setMonth] = useState(() => new Date());
+    const [monthPotId, setMonthPotId] = useState(account?.id);
+    if (account?.id !== monthPotId) {
+        setMonthPotId(account?.id);
+        setMonth(new Date());
+    }
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [dateRange, setDateRange] = useState<{ oldest: string | null; newest: string | null }>({ oldest: null, newest: null });
     const [isLoading, setIsLoading] = useState(true);
@@ -56,5 +63,5 @@ export function useMonthTransactions(month: Date) {
 
     const refetch = useCallback(() => setReloads((n) => n + 1), []);
 
-    return { transactions, months, isLoading, error, refetch };
+    return { month, setMonth, transactions, months, isLoading, error, refetch };
 }

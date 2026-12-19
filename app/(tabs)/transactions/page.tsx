@@ -19,8 +19,7 @@ import { formatCurrency, toStoredAmount } from "@/lib/utils/format";
 import { FitText } from "@/components/common/FitText";
 
 export default function TransactionsPage() {
-    const [selectedMonth, setSelectedMonth] = useState(new Date());
-    const { transactions, months, isLoading, refetch } = useMonthTransactions(selectedMonth);
+    const { month: selectedMonth, setMonth: setSelectedMonth, transactions, months, isLoading, refetch } = useMonthTransactions();
     const { db } = useSQLite();
     const { account, reloadAccount } = useAccount();
 

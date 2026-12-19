@@ -108,6 +108,15 @@ describe('a month', () => {
 });
 
 describe('a pot with entries older than six months', () => {
+    it('still reaches its oldest entry when some entry has a blank or unreadable date', async () => {
+        await addEntries(['2024-05-02', '2026-12-01']);
+        await addEntries([''], { id: 'tx-blank' });
+        await addEntries(['2026-3-02'], { id: 'tx-unpadded' });
+        await addEntries(['someday'], { id: 'tx-word' });
+
+        expect(await transactions.getDateRange(potId)).toEqual({ oldest: '2024-05-02', newest: '2026-12-01' });
+    });
+
     it('lets the slider reach back to its oldest entry, and that month loads', async () => {
         await addEntries(['2024-05-02', '2024-05-20', '2025-09-09', '2026-12-01']);
 
@@ -138,28 +147,31 @@ describe('a pot with entries older than six months', () => {
 });
 
 describe('the Transactions tab (useMonthTransactions)', () => {
+    const thisMonth = () => monthKey(new Date());
+
     it('reads each month from the database when it is shown', async () => {
         await addEntries(daysOf('2024-01', 3));
         await addEntries(daysOf('2026-03', 230));
 
-        const { result, rerender } = renderHook(({ month }) => useMonthTransactions(month), {
-            initialProps: { month: new Date(2026, 2, 18) },
-        });
+        const { result } = renderHook(() => useMonthTransactions());
+        expect(monthKey(result.current.month)).toBe(thisMonth());
+        await waitFor(() => expect(monthKey(result.current.months[0])).toBe('2024-01'));
 
+        act(() => result.current.setMonth(new Date(2026, 2, 1)));
         await waitFor(() => expect(result.current.transactions).toHaveLength(230));
-        expect(monthKey(result.current.months[0])).toBe('2024-01');
 
-        rerender({ month: new Date(2024, 0, 1) });
+        act(() => result.current.setMonth(new Date(2024, 0, 1)));
         await waitFor(() => expect(result.current.transactions).toHaveLength(3));
         expect(result.current.transactions.every((t) => t.date.startsWith('2024-01'))).toBe(true);
 
-        rerender({ month: new Date(2025, 5, 1) });
+        act(() => result.current.setMonth(new Date(2025, 5, 1)));
         await waitFor(() => expect(result.current.transactions).toEqual([]));
     });
 
     it('shows a new entry, and a new oldest month, after a refetch', async () => {
         await addEntries(['2026-03-05']);
-        const { result } = renderHook(() => useMonthTransactions(new Date(2026, 2, 1)));
+        const { result } = renderHook(() => useMonthTransactions());
+        act(() => result.current.setMonth(new Date(2026, 2, 1)));
         await waitFor(() => expect(result.current.transactions).toHaveLength(1));
 
         await addEntries(['2026-03-06', '2023-07-14']);
@@ -167,5 +179,46 @@ describe('the Transactions tab (useMonthTransactions)', () => {
 
         await waitFor(() => expect(result.current.transactions).toHaveLength(2));
         expect(monthKey(result.current.months[0])).toBe('2023-07');
+    });
+
+    it('keeps the month the user moved to when the reply for the one they left comes late', async () => {
+        await addEntries(['2026-03-05', '2026-04-05', '2026-04-06']);
+        let releaseMarch = () => {};
+        const marchHeld = new Promise<void>((resolve) => { releaseMarch = resolve; });
+        const query = db.query.bind(db);
+        jest.spyOn(db, 'query').mockImplementation(async (statement, values = []) => {
+            const result = await query(statement, values);
+            if (values.includes('2026-03-01')) await marchHeld;
+            return result;
+        });
+        const { result } = renderHook(() => useMonthTransactions());
+
+        act(() => result.current.setMonth(new Date(2026, 2, 1)));
+        act(() => result.current.setMonth(new Date(2026, 3, 1)));
+        await waitFor(() => expect(result.current.transactions).toHaveLength(2));
+        await act(async () => releaseMarch());
+
+        expect(result.current.transactions.map((t) => t.date)).toEqual(['2026-04-06', '2026-04-05']);
+    });
+
+    it('goes back to this month when the user switches to another pot', async () => {
+        await addEntries(['2024-01-10']);
+        await new AccountRepository(db.asPlugin).create({
+            id: 'pot-trip', name: 'Trip', emoji: '🧳', currency: 'JPY', balance: 0,
+            created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
+        });
+        const today = new Date();
+        const todayDate = `${thisMonth()}-${String(today.getDate()).padStart(2, '0')}`;
+        await addEntries(['2025-11-02', todayDate], { account_id: 'pot-trip' });
+        const { result, rerender } = renderHook(() => useMonthTransactions());
+        act(() => result.current.setMonth(new Date(2024, 0, 1)));
+        await waitFor(() => expect(result.current.transactions).toHaveLength(1));
+
+        mockAppContext.account = await new AccountRepository(db.asPlugin).getById('pot-trip');
+        rerender();
+
+        expect(monthKey(result.current.month)).toBe(thisMonth());
+        await waitFor(() => expect(result.current.transactions.map((t) => t.date)).toEqual([todayDate]));
+        expect(monthKey(result.current.months[0])).toBe('2025-11');
     });
 });

@@ -16,7 +16,10 @@ month from the oldest entry to this month (or to the newest entry, if one is
 dated later), empty months included. Months are worked out from the phone's
 calendar (`lib/utils/months.ts`), as the `date` column already is, and compared
 as text, never through UTC. When the list of months changes the slider jumps to
-the selected month instead of gliding past every month.
+the selected month instead of gliding past every month. The hook also holds the
+selected month and goes back to this month when the user switches pots, because
+the old pot's month may not be in the new pot's list. The arrows move by date,
+so they still reach the nearest month when the selected one is not in the list.
 
 **Alternatives**: Raising the 200-row limit only moves the cliff. Paging the
 whole history would still filter in memory and load rows the user is not
@@ -29,6 +32,10 @@ every row. The existing `idx_transactions_accountId` index is used.
 
 **Consequences**:
 - No migration and no index; the upgrade check is unchanged.
+- `getDateRange` only looks at dates shaped YYYY-MM-DD. A row with a blank or
+  malformed date (the date picker's Clear button can save `''`) would otherwise
+  sort first and shrink the slider to this month. Such rows still show in no
+  month, as before.
 - The slider no longer shows the 5 empty months after this one, and a new pot
   shows only this month until older entries exist.
 - Search on the Transactions tab still searches the month on screen, as before.
