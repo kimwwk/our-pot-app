@@ -3,23 +3,27 @@
  *
  * Fresh install, add an expense through the UI, kill and relaunch the app,
  * and check the expense and the balance are still there. Then check that the
- * native backup format (the plugin's JSON export, which the app's backup and
- * restore use) brings back every record, and that Restore in Settings does so
- * a second time on the same phone too. Then approve an AI proposal, with the
+ * native backup format (the plugin's JSON export, which the app's backup uses)
+ * holds every record, and that Restore in Settings brings back every record, a
+ * second time on the same phone too, and says first what happens to the data saved
+ * before an earlier restore. Then kill the app as soon as the database starts to
+ * replace the data, check the old data is complete, restore again and undo it. Then
+ * approve an AI proposal, with the
  * AI API mocked, and check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
  * browser. Then check that a first start that was cut off is finished by the next
  * one. Then check that a first start does not make the encrypted settings file that
  * kept the app from opening after a reinstall, and that the app opens with every
- * record after Android put back its own backup. Then check what the app says when its
- * database cannot be opened.
+ * record after Android put back its own backup, also without the safety copy that a
+ * restore made, which Android leaves out. Then check what the app says when its database
+ * cannot be opened.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
-import { callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
+import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
-import { addExpense, balanceHeading, restoreBackup } from '../ui';
+import { addExpense, balanceHeading, chooseBackupFile, openRestore, restoreBackup, undoLastRestore } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
-import { exportAndReimport, makeBackupFile } from './backup';
+import { exportAndReimport, makeBackupFile, makeBigBackupOfAnotherPhone, restoreLikeVersion2_1_1 } from './backup';
 import { backUpWithAndroid, deleteAndroidBackup, leaveOldEncryptedSettings, readAndroidBackup, ENCRYPTED_SETTINGS } from './android-backup';
 import { addHousehold } from './household';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
@@ -47,7 +51,10 @@ async function freshInstall() {
     await install(device, requiredEnv('CANDIDATE_APK'));
 }
 
-/** Restore rewrites each pot's balance and updated_at; compare those separately. */
+/** The data from before the first restore on a phone (lib/data/import/safety-copy.ts). */
+const SAFETY_COPY = './files/safety-copy/before-restore-1.json';
+
+/** The plugin's import rewrites each pot's balance and updated_at; compare those separately. */
 function withoutRewrittenFields(rows: Record<string, Row[]>) {
     return { ...rows, accounts: rows.accounts.map((account) => ({ ...account, balance: undefined, updated_at: undefined })) };
 }
@@ -104,16 +111,26 @@ test('the native backup format brings back every record', async () => {
     expect(recalculatedBalances).toEqual(original.accounts.map(({ id, balance }) => ({ id, balance })));
 });
 
-test('restoring twice on the same phone brings back what each backup holds', async () => {
+test('restoring twice on the same phone brings back what each backup holds', async ({}, testInfo) => {
     await freshInstall();
     let page = await launch(device);
     const backUp = async () => ({ file: await makeBackupFile(page), rows: await snapshotAll(page) });
 
     await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    await test.step('version 2.1.1 restored a backup on this phone before', async () => {
+        await restoreLikeVersion2_1_1(page);
+        await stop(device);
+        page = await launch(device);
+        expect(await query(page, 'PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+    });
     const firstBackup = await backUp();
     await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Groceries' });
     await addHousehold(page);
+    // The plugin writes this text in a backup as an empty value.
+    await execute(page, `UPDATE transactions SET description = 'null' WHERE id = (SELECT id FROM transactions WHERE merchant = 'STM' LIMIT 1);`);
     const secondBackup = await backUp();
+    expect(secondBackup.rows.transactions.filter((row) => row.description === 'null')).toHaveLength(1);
     await addExpense(page, { amount: '7', merchant: 'In no backup', category: 'Groceries' });
 
     for (const [name, backup] of Object.entries({ firstBackup, secondBackup })) {
@@ -122,9 +139,7 @@ test('restoring twice on the same phone brings back what each backup holds', asy
             page = await launch(device);
             await restoreBackup(page, backup.file);
 
-            const restored = await snapshotAll(page);
-            expect(restored.transactions.map((row) => row.description)).toEqual(backup.rows.transactions.map((row) => row.description));
-            expect(withoutRewrittenFields(restored)).toEqual(withoutRewrittenFields(backup.rows));
+            expect(await snapshotAll(page)).toEqual(backup.rows);
             expect(await wrongBalances(page)).toEqual([]);
         });
     }
@@ -133,6 +148,91 @@ test('restoring twice on the same phone brings back what each backup holds', asy
     page = await launch(device);
     await expect(balanceHeading(page)).toHaveText(/-.*17\.34/);
     await expect(page.getByText('Bakery')).toBeVisible();
+
+    /** Pick a backup and photograph what the app says about the data saved before the last restore. */
+    const readConfirmStep = async (says: RegExp, picture: string) => {
+        await chooseBackupFile(page, firstBackup.file);
+        await expect(page.getByText(says)).toBeVisible();
+        await page.getByRole('button', { name: 'Restore Backup' }).scrollIntoViewIfNeeded();
+        await testInfo.attach(picture, { body: await device.screenshot(), contentType: 'image/png' });
+        await page.getByRole('button', { name: 'Close' }).click();
+    };
+    await test.step('another restore says what happens to the data saved before', async () => {
+        await readConfirmStep(/^Nothing changed since the last restore, so undo will still go back to the data saved on /, 'confirm-saved-data-stays.png');
+        await page.getByRole('link', { name: /Home/ }).click();
+        await addExpense(page, { amount: '3', merchant: 'After the restore', category: 'Groceries' });
+        await readConfirmStep(/^The data saved on .* will be deleted\. Only the data on the phone now is kept\.$/, 'confirm-saved-data-deleted.png');
+    });
+});
+
+test('a restore that Android cuts off changes nothing, and a finished one can be undone', async ({}, testInfo) => {
+    await freshInstall();
+    let page = await launch(device);
+    const photograph = async (name: string) => testInfo.attach(name, { body: await device.screenshot(), contentType: 'image/png' });
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    await addHousehold(page);
+    const original = await snapshotAll(page);
+    const backup = await makeBigBackupOfAnotherPhone(page);
+
+    await test.step('kill the app as soon as the database starts to replace the data', async () => {
+        await chooseBackupFile(page, backup.file);
+        const shown = backup.rows.transactions.filter((row) => row.deleted_at === null).length;
+        const count = await page.getByText(String(shown), { exact: true }).boundingBox();
+        const nextLabel = await page.getByText('Accounts:', { exact: true }).boundingBox();
+        expect(count!.x + count!.width, 'the number runs into the next word on this narrow screen').toBeLessThan(nextLabel!.x);
+        await page.getByText('I understand this will replace my current data').click();
+        await photograph('restore-confirm.png');
+        // SQLite keeps what it needs to undo a transaction in the journal, from the first change until it is saved.
+        const journal = 'databases/ourpot_dbSQLite.db-journal';
+        const killed = device.shell(`timeout 90 run-as ${APP_ID} sh -c 'until [ -s ${journal} ]; do :; done' && am force-stop ${APP_ID} && echo killed`);
+        await page.getByRole('button', { name: 'Restore Backup' }).click();
+        expect((await killed).toString()).toContain('killed');
+        await stop(device);
+        const left = (await device.shell(`run-as ${APP_ID} sh -c 'wc -c < ${journal}'`)).toString();
+        expect(Number(left), 'the restore had already finished, or never started').toBeGreaterThan(0);
+    });
+
+    await test.step('the next start has all of the old data', async () => {
+        page = await launch(device);
+        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+        expect(await snapshotAll(page)).toEqual(original);
+        expect(await wrongBalances(page)).toEqual([]);
+        await openRestore(page);
+        await expect(page.getByRole('button', { name: 'Undo Last Restore' })).toBeHidden();
+        await page.getByRole('button', { name: 'Close' }).click();
+    });
+
+    await test.step('the same restore, not cut off, brings back the backup and shows its pot', async () => {
+        const started = Date.now();
+        await restoreBackup(page, backup.file);
+        console.log(`Restored ${backup.rows.transactions.length} transactions in ${Date.now() - started} ms, choosing the file included`);
+        expect({ ...(await snapshotAll(page)), schema_migrations: [] }).toEqual({ ...backup.rows, schema_migrations: [] });
+        expect(await wrongBalances(page)).toEqual([]);
+        await page.getByRole('link', { name: /Home/ }).click();
+        await expect(page.getByText('Another phone').first()).toBeVisible();
+    });
+
+    await test.step('undo brings back exactly what was on the phone, also after a restart', async () => {
+        await stop(device);
+        page = await launch(device);
+        await openRestore(page);
+        await expect(page.getByRole('button', { name: 'Undo Last Restore' })).toBeVisible();
+        await photograph('restore-undo.png');
+        await page.getByRole('button', { name: 'Close' }).click();
+        await undoLastRestore(page);
+        expect(await snapshotAll(page)).toEqual(original);
+        await stop(device);
+        page = await launch(device);
+        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+        expect(await snapshotAll(page)).toEqual(original);
+    });
+
+    await test.step('a file that is not a backup is refused', async () => {
+        await chooseBackupFile(page, { name: 'notes.db', mimeType: 'application/octet-stream', buffer: Buffer.from('not a backup') });
+        await expect(page.getByText('This file is not an Our Pot backup.')).toBeVisible();
+        await photograph('restore-refused.png');
+        expect(await snapshotAll(page)).toEqual(original);
+    });
 });
 
 test('an AI proposal is saved once when Approve is tapped twice, and Home shows the new balance', async () => {
@@ -260,6 +360,10 @@ for (const way of ['cloud backup', 'phone-to-phone transfer'] as const) {
         let page = await launch(device);
         await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
         await addHousehold(page);
+        await restoreBackup(page, await makeBackupFile(page));
+        expect(await listAppFiles(device)).toContain(SAFETY_COPY);
+        await page.getByRole('link', { name: /Home/ }).click();
+        await addExpense(page, { amount: '5', merchant: 'After the restore', category: 'Groceries' });
         const original = await snapshotAll(page);
         await leaveOldEncryptedSettings(device);
 
@@ -267,14 +371,28 @@ for (const way of ['cloud backup', 'phone-to-phone transfer'] as const) {
         const backup = await readAndroidBackup(device);
         expect(backup.includes('ourpot_dbSQLite.db'), 'the backup holds the database').toBe(true);
         expect(backup.includes(ENCRYPTED_SETTINGS), 'the backup holds the encrypted settings file').toBe(false);
+        expect(backup.includes('safety-copy'), 'the backup holds the safety copy').toBe(false);
 
         await uninstall(device);
         await install(device, requiredEnv('CANDIDATE_APK'));
         page = await launch(device);
 
-        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+        await expect(balanceHeading(page)).toHaveText(/-.*17\.34/);
         expect(await snapshotAll(page)).toEqual(original);
         expect(await wrongBalances(page)).toEqual([]);
+
+        // The database says that a backup was restored, but the copy from before it did not come along.
+        expect(await query(page, 'PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+        expect(await listAppFiles(device)).not.toContain(SAFETY_COPY);
+        const file = await makeBackupFile(page);
+        await chooseBackupFile(page, file);
+        await expect(page.getByText('The data on the phone now is saved first, so you can come back to it.')).toBeVisible();
+        await page.getByRole('button', { name: 'Cancel' }).click();
+        await expect(page.getByRole('button', { name: 'Undo Last Restore' })).toBeHidden();
+        await page.getByRole('button', { name: 'Close' }).click();
+        await restoreBackup(page, file);
+        await undoLastRestore(page);
+        expect(await snapshotAll(page)).toEqual(original);
     });
 }
 
