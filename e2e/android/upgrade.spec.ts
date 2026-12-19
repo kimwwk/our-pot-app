@@ -46,6 +46,15 @@ async function appliedMigration(page: Page): Promise<number> {
     return Number(row?.version);
 }
 
+/** Every record is still there and unchanged, and there are no extra ones. */
+function expectSameRecords(before: Record<string, Row[]>, after: Record<string, Row[]>) {
+    expect(findLostData(before, after)).toEqual([]);
+    for (const table of Object.keys(before)) {
+        if (table === 'schema_migrations') continue;
+        expect(after[table], table).toHaveLength(before[table].length);
+    }
+}
+
 async function installedVersion() {
     const info = (await device.shell(`dumpsys package ${APP_ID}`)).toString();
     return info.match(/versionName=(\S+)/)?.[1] ?? 'unknown';
@@ -88,11 +97,7 @@ test('every record made with the baseline build survives installing the candidat
     });
 
     await test.step('every record is still there and unchanged', async () => {
-        expect(findLostData(before, after)).toEqual([]);
-        for (const table of Object.keys(before)) {
-            if (table === 'schema_migrations') continue;
-            expect(after[table], table).toHaveLength(before[table].length);
-        }
+        expectSameRecords(before, after);
         expect(await wrongBalances(page)).toEqual([]);
     });
 
@@ -115,7 +120,7 @@ test("every record is there after Android put back the baseline's backup", async
     let page: Page;
     let original: Record<string, Row[]> = {};
     const expectEveryRecord = async () => {
-        expect(findLostData(original, await snapshotAll(page))).toEqual([]);
+        expectSameRecords(original, await snapshotAll(page));
         expect(await wrongBalances(page)).toEqual([]);
         await expect(page.getByText('Farmers Market')).toBeVisible();
     };
@@ -127,6 +132,7 @@ test("every record is there after Android put back the baseline's backup", async
         await addExpense(page, { amount: '42.5', merchant: 'Farmers Market', category: 'Groceries' });
         await addHousehold(page);
         original = await snapshotAll(page);
+        expect(original.transactions.length).toBeGreaterThan(10);
         await backUpWithAndroid(device, 'cloud backup');
     });
 

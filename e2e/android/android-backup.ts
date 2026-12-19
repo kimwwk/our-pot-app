@@ -9,10 +9,12 @@ import type { AndroidDevice } from '@playwright/test';
 import { APP_ID } from './app';
 
 const TEST_TRANSPORT = 'com.android.localtransport/.LocalTransport';
+const BACKUPS_FOLDER = '/data/data/com.android.localtransport/files';
 
 /**
  * Versions up to 2.1.2-beta.6 made this file at every start, and it stays on the phone after an
- * update. Its key never leaves the phone, so a backup must not hold it.
+ * update. Its key never leaves the phone and goes when the app is uninstalled, so a backup must
+ * not hold it.
  */
 export const ENCRYPTED_SETTINGS = 'sqlite_encrypted_shared_prefs.xml';
 
@@ -44,13 +46,20 @@ export async function readAndroidBackup(device: AndroidDevice): Promise<Buffer> 
     return device.shell(`su 0 cat ${await findAndroidBackup(device)}`);
 }
 
-/** Delete the backup, so that later installs start empty again. `bmgr wipe` leaves it in place. */
+/** Delete the backup, if there is one, so that later installs start empty. `bmgr wipe` leaves it in place. */
 export async function deleteAndroidBackup(device: AndroidDevice) {
-    await device.shell(`su 0 rm ${await findAndroidBackup(device)}`);
+    await device.shell(`su 0 find ${BACKUPS_FOLDER} -type f -name ${APP_ID} -delete`);
+    const left = await findAndroidBackups(device);
+    if (left.length > 0) throw new Error(`Could not delete the backup: ${left}`);
 }
 
 async function findAndroidBackup(device: AndroidDevice): Promise<string> {
-    const path = (await device.shell(`su 0 find /data/data/com.android.localtransport/files -type f -name ${APP_ID}`)).toString().trim();
-    if (!path || path.includes('\n')) throw new Error(`Expected one backup of the app, found: ${path || 'none'}`);
-    return path;
+    const backups = await findAndroidBackups(device);
+    if (backups.length !== 1) throw new Error(`Expected one backup of the app, found: ${backups.join(', ') || 'none'}`);
+    return backups[0];
+}
+
+async function findAndroidBackups(device: AndroidDevice): Promise<string[]> {
+    const output = await device.shell(`su 0 find ${BACKUPS_FOLDER} -type f -name ${APP_ID} 2>/dev/null`);
+    return output.toString().split('\n').filter(Boolean);
 }
