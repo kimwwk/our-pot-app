@@ -45,7 +45,7 @@ export function TransactionItem({ transaction, category, member, currency = "GBP
                 {!category && member ? (
                     <MemberAvatar member={member} size={40} />
                 ) : (
-                    <CategoryIcon icon={category?.icon} color={category?.color} size={40} />
+                    <CategoryIcon icon={category?.icon} color={category?.color} size={40} label={category?.name} />
                 )}
 
                 {/* Details */}

@@ -8,14 +8,15 @@ interface IconTileProps {
     /** Tint behind an emoji. */
     color?: string | null
     size: number
+    /** For screen readers, where the name is not written next to the icon. Without it they skip the icon. */
+    label?: string
     className?: string
 }
 
-/** Decorative: the name is always written next to it, so screen readers skip it. */
-export function IconTile({ icon, emoji, color, size, className }: IconTileProps) {
+export function IconTile({ icon, emoji, color, size, label, className }: IconTileProps) {
     return (
         <span
-            aria-hidden="true"
+            {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
             className={cn(
                 "inline-flex shrink-0 items-center justify-center leading-none",
                 icon ? icon.family.className : "bg-muted",
@@ -35,13 +36,14 @@ export function IconTile({ icon, emoji, color, size, className }: IconTileProps)
 }
 
 /** A category's icon, from what is stored in `categories.icon`. */
-export function CategoryIcon({ icon, color, size = 40, className }: {
+export function CategoryIcon({ icon, color, size = 40, label, className }: {
     icon?: string | null
     color?: string | null
     size?: number
+    label?: string
     className?: string
 }) {
-    return <IconTile icon={categoryIcon(icon)} emoji={icon} color={color} size={size} className={className} />
+    return <IconTile icon={categoryIcon(icon)} emoji={icon} color={color} size={size} label={label} className={className} />
 }
 
 /** A pot's icon, from what is stored in `accounts.emoji`. */
