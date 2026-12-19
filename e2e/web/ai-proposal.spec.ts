@@ -213,6 +213,13 @@ test.describe('an expense the AI says a member paid', () => {
         expect(await wrongBalances(page)).toEqual([]);
 
         // The web build keeps the database in memory until the app saves it, so stay in the app.
+        await page.getByRole('link', { name: /Home/ }).click();
+        const owedOnHome = page.getByRole('main').getByText('To be paid back');
+        await owedOnHome.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
+        await expect(owedOnHome.locator('..')).toHaveText('$25.00To be paid back');
+        expect(await owedOnHome.evaluate((label) => label.scrollWidth <= label.clientWidth), 'the label is not cut off').toBe(true);
+        await attachScreenshot(page, testInfo, '360-home-to-be-paid-back');
+
         await page.getByRole('link', { name: /Settings/ }).click();
         await page.getByText('Manage Members').click();
         await page.getByText('Ken', { exact: true }).click();

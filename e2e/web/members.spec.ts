@@ -131,6 +131,16 @@ test('the Members tab shows paid in, share and balance for each member, and who 
     // What the note says Home shows is what Home shows.
     await page.getByRole('link', { name: /Home/ }).click();
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText(EXPECTED.homeBalance);
+
+    // Home says who is waiting to be paid back, and never that they owe it.
+    const home = page.getByRole('main');
+    await home.getByText('To be paid back ¥23,600').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
+    await expect(home.getByText('To be paid back ¥8,400')).toBeVisible();
+    await expect(home.getByText('To be paid back ¥4,000')).toBeVisible();
+    await expect(home.getByText(/\bowes\b/i)).toHaveCount(0);
+    // The rows fade in one by one: wait for the last.
+    await expect(home.locator('div[style*="opacity"]').filter({ hasText: 'To be paid back ¥4,000' }).last()).toHaveCSS('opacity', '1');
+    await attachScreenshot(page, testInfo, 'home-360-to-be-paid-back');
 });
 
 // 320px: a 360px phone with Android's larger display size.

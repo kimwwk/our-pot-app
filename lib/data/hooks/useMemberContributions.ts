@@ -9,8 +9,7 @@ import { Member } from "../types";
 
 export interface MemberWithStats extends Member {
     totalContributed: number;
-    pendingReimbursement: number;
-    pendingDescription?: string; // e.g., "Owes £45 for groceries"
+    pendingReimbursement: number; // what the pot owes them
     isLowOnFunds: boolean;
     balance: number; // contribution - pending reimbursements
 }
@@ -48,23 +47,12 @@ export function useMemberContributions() {
                 const totalContributed = contributionMap.get(member.id) || 0;
                 const pendingReimbursement = await transactionRepo.getOwedByMember(member.id);
 
-                // Get the most recent pending transaction for description
-                let pendingDescription: string | undefined;
-                if (pendingReimbursement > 0) {
-                    const pendingTransactions = await transactionRepo.getPendingReimbursementsByMember(member.id);
-                    if (pendingTransactions.length > 0) {
-                        const latest = pendingTransactions[0];
-                        pendingDescription = `Owes ${latest.description || latest.merchant || 'expense'}`;
-                    }
-                }
-
                 const balance = totalContributed - pendingReimbursement;
 
                 membersWithStats.push({
                     ...member,
                     totalContributed,
                     pendingReimbursement,
-                    pendingDescription,
                     balance,
                     isLowOnFunds: false, // Will be set after calculating average
                 });

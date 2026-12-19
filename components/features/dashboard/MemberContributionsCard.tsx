@@ -75,18 +75,12 @@ export function MemberContributionsCard() {
                                     Low
                                 </span>
                             </div>
-                            <div className="flex items-baseline gap-2">
-                                <span className={cn(
-                                    "shrink-0 whitespace-nowrap text-sm font-bold",
-                                    member.balance < 0 ? "text-destructive" : "text-warning"
-                                )}>
-                                    {member.balance < 0 ? "-" : ""}{formatCurrency(Math.abs(member.balance), currency)}
+                            <div className="flex flex-wrap items-baseline gap-x-2">
+                                <span className="shrink-0 whitespace-nowrap text-sm font-bold text-warning">
+                                    {formatCurrency(member.pendingReimbursement || member.totalContributed, currency)}
                                 </span>
-                                <span className="text-xs text-muted-foreground truncate">
-                                    {member.pendingReimbursement > 0
-                                        ? `${member.pendingDescription || `Owes ${formatCurrency(member.pendingReimbursement, currency)}`}`
-                                        : "Needs to top up"
-                                    }
+                                <span className="text-xs text-muted-foreground">
+                                    {member.pendingReimbursement > 0 ? "To be paid back" : "Needs to top up"}
                                 </span>
                             </div>
                         </div>
@@ -142,7 +136,7 @@ export function MemberContributionsCard() {
                                         </div>
                                         {member.pendingReimbursement > 0 && (
                                             <span className="text-[10px] text-warning font-medium shrink-0 whitespace-nowrap">
-                                                Owes {formatCurrency(member.pendingReimbursement, currency)}
+                                                To be paid back {formatCurrency(member.pendingReimbursement, currency)}
                                             </span>
                                         )}
                                     </div>
