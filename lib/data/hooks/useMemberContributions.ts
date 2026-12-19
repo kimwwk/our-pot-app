@@ -3,15 +3,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { useSQLite } from "../contexts/SQLiteContext";
 import { useAccount } from "../contexts/AccountContext";
-import { MemberRepository } from "../repositories/MemberRepository";
-import { TransactionRepository } from "../repositories/TransactionRepository";
+import { loadPotBalances, shown } from "../member-balances";
 import { Member } from "../types";
 
 export interface MemberWithStats extends Member {
-    totalContributed: number;
-    pendingReimbursement: number; // what the pot owes them
-    isLowOnFunds: boolean;
-    balance: number; // contribution - pending reimbursements
+    totalContributed: number; // top-ups
+    pendingReimbursement: number; // expenses they paid, waiting to be paid back
+    balance: number; // as the Members tab shows it: a minus is what they owe the pot
+    isLowOnFunds: boolean; // they owe the pot
 }
 
 export function useMemberContributions() {
@@ -19,53 +18,27 @@ export function useMemberContributions() {
     const { account } = useAccount();
     const [members, setMembers] = useState<MemberWithStats[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [averageContribution, setAverageContribution] = useState(0);
 
     const fetchMemberContributions = useCallback(async () => {
         if (!db || !account) return;
 
         try {
             setIsLoading(true);
-            const memberRepo = new MemberRepository(db);
-            const transactionRepo = new TransactionRepository(db);
+            // The Members tab's own numbers, so the two screens cannot disagree.
+            const balances = await loadPotBalances(db, account);
 
-            const allMembers = await memberRepo.getAllByAccount(account.id);
-            const contributions = await transactionRepo.getMemberContributions(account.id);
-
-            // Create a map of memberId -> totalContributed
-            const contributionMap = new Map<string, number>();
-            contributions.forEach(c => {
-                contributionMap.set(c.memberId, c.totalContributed);
-            });
-
-            // Get pending reimbursements for each member
-            const membersWithStats: MemberWithStats[] = [];
-
-            for (const member of allMembers) {
-                if (member.is_kitty) continue;
-
-                const totalContributed = contributionMap.get(member.id) || 0;
-                const pendingReimbursement = await transactionRepo.getOwedByMember(member.id);
-
-                const balance = totalContributed - pendingReimbursement;
-
-                membersWithStats.push({
-                    ...member,
-                    totalContributed,
-                    pendingReimbursement,
-                    balance,
-                    isLowOnFunds: false, // Will be set after calculating average
+            const membersWithStats: MemberWithStats[] = balances.members
+                .filter((entry) => !entry.removed)
+                .map((entry) => {
+                    const balance = shown(entry.balance, account.currency);
+                    return {
+                        ...entry.member,
+                        totalContributed: entry.paidIn - entry.ownPocket,
+                        pendingReimbursement: entry.toBePaidBack,
+                        balance,
+                        isLowOnFunds: balance < 0,
+                    };
                 });
-            }
-
-            // Calculate average contribution
-            const total = membersWithStats.reduce((sum, m) => sum + m.totalContributed, 0);
-            const avg = membersWithStats.length > 0 ? total / membersWithStats.length : 0;
-
-            // Mark members as low on funds if below average or negative balance
-            membersWithStats.forEach(m => {
-                m.isLowOnFunds = m.totalContributed < avg * 0.5 || m.balance < 0;
-            });
 
             // Sort: low funds first, then by contribution descending
             membersWithStats.sort((a, b) => {
@@ -75,7 +48,6 @@ export function useMemberContributions() {
             });
 
             setMembers(membersWithStats);
-            setAverageContribution(avg);
         } catch (err) {
             console.error("Failed to fetch member contributions:", err);
         } finally {
@@ -87,5 +59,5 @@ export function useMemberContributions() {
         fetchMemberContributions();
     }, [fetchMemberContributions]);
 
-    return { members, isLoading, averageContribution, refetch: fetchMemberContributions };
+    return { members, isLoading, refetch: fetchMemberContributions };
 }

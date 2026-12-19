@@ -238,21 +238,4 @@ export class TransactionRepository extends BaseRepository {
             lastTransactionDate: dateRange?.max_date || null,
         };
     }
-
-    async getMemberContributions(accountId: string): Promise<Array<{
-        memberId: string;
-        totalContributed: number;
-    }>> {
-        return this.executeQuery<{ memberId: string; totalContributed: number }>(
-            `SELECT
-                member_id as memberId,
-                COALESCE(SUM(amount), 0) as totalContributed
-             FROM transactions
-             WHERE account_id = ?
-             AND type = 'DEPOSIT'
-             AND deleted_at IS NULL
-             GROUP BY member_id`,
-            [accountId]
-        );
-    }
 }
