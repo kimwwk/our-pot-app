@@ -4,8 +4,8 @@
  * The AI API is mocked; everything else is the real Agent tab: the chat
  * transport, tool handling, the review widget and its buttons, and the database.
  */
-import { test, expect, type Page } from '@playwright/test';
-import { openApp, query, snapshot, wrongBalances, LEDGER_TABLES } from './app';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { openApp, query, execute, snapshot, wrongBalances, LEDGER_TABLES } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
 
 async function groceriesId(page: Page) {
@@ -89,4 +89,59 @@ test('asking for changes leaves the ledger unchanged and keeps the proposal', as
     await expect.poll(() => requests.length).toBeGreaterThan(requestsBefore);
     expect(await snapshot(page, LEDGER_TABLES)).toEqual(ledgerBefore);
     expect(await snapshot(page, ['changesets', 'change_requests'])).toEqual(proposal);
+});
+
+/** A screenshot once the screen's animations have finished. */
+async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    const path = testInfo.outputPath(`${name}.png`);
+    await page.screenshot({ path });
+    await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+test.describe('an expense the AI says a member paid', () => {
+    test.use({ viewport: { width: 360, height: 780 } });
+
+    test('is shown as "Pot will reimburse", then owed to them until reimbursed', async ({ page }, testInfo) => {
+        await openApp(page);
+        const [pot] = await query(page, 'SELECT id FROM accounts');
+        const stamp = new Date().toISOString();
+        await execute(page, `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
+            VALUES ('member-ken', '${pot.id}', 'Ken', 'member', 0, '${stamp}', '${stamp}');`);
+        await page.reload();
+        await openApp(page);
+        const categoryId = await groceriesId(page);
+        await mockAiApi(page, [
+            toolCalls({ toolName: 'getMembers', input: {} }),
+            toolCalls({
+                toolName: 'createTransactionChangeRequest',
+                input: { type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId, memberId: 'member-ken' },
+            }),
+            toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Ken paid for lunch' } }),
+            text('Added the lunch Ken paid for.'),
+        ]);
+
+        await page.getByRole('link', { name: /Agent/ }).click();
+        await page.getByPlaceholder(/Paste notes/).fill('Ken paid 25 for lunch');
+        await page.getByRole('button', { name: /Parse/ }).click();
+
+        await expect(page.getByText('Paid by Ken · Pot will reimburse')).toBeVisible();
+        await attachScreenshot(page, testInfo, '360-proposal-card-member-paid');
+
+        await page.getByRole('button', { name: 'check Approve' }).click();
+        await expect.poll(() => query(page, `SELECT member_id, amount, status FROM transactions`)).toEqual([
+            { member_id: 'member-ken', amount: 2500, status: 'pending_reimbursement' },
+        ]);
+        expect(await wrongBalances(page)).toEqual([]);
+
+        // The web build keeps the database in memory until the app saves it, so stay in the app.
+        await page.getByRole('link', { name: /Settings/ }).click();
+        await page.getByText('Manage Members').click();
+        await page.getByText('Ken', { exact: true }).click();
+        const reimburse = page.getByRole('button', { name: 'Reimburse $25.00' });
+        await expect(reimburse).toBeInViewport();
+        await attachScreenshot(page, testInfo, '360-member-detail-owed');
+        await reimburse.click();
+        await expect.poll(() => query(page, `SELECT status FROM transactions`)).toEqual([{ status: 'reimbursed' }]);
+    });
 });

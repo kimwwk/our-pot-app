@@ -1,5 +1,37 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] An AI expense paid by a member is owed back, like one entered by hand
+
+**Context**: The product brief of 2026-12-19 (N-1) found that an AI entry such
+as "Ken paid 25 for lunch" lowered the pot balance but never showed as owed to
+Ken. Hand entry sets `pending_reimbursement` when a person pays ("Pot will
+reimburse"), but AI proposals never set a status, so approved rows took the
+column default `completed`. Ken's money left the books.
+
+**Decision**: `statusForNewExpense` (`lib/data/expense-status.ts`) decides the
+status of a new expense from its payer: the pot gives `completed`, a person
+gives `pending_reimbursement`. Both Add Expense screens and the AI's
+`createTransactionChangeRequest` use it, so the status is in the proposal the
+user approves, not added afterwards. The executor now looks the payer up and
+refuses a member that is not in the pot, because it cannot pick a status
+without one. The proposal card shows "Paid by Ken · Pot will reimburse" before
+approval, and the tool result tells the AI the same. Edits never change the
+status, whether by hand or by the AI.
+
+**Alternatives**: Setting the status at approval time in `applyChangeSet` would
+write something the user did not see on the card. Changing the column default
+needs a migration and would also change rows that hand entry writes on purpose.
+Reclassifying existing AI rows marked `completed` would rewrite data the owner
+already has; the brief leaves those for the owner to decide one by one.
+
+**Consequences**:
+- Existing AI rows paid by a member stay `completed` until that review exists.
+- Changing the payer of an existing expense, by hand or by the AI, keeps its
+  old status. That matches Edit Expense today; a payer change from the pot to
+  a person is not counted as owed.
+- An AI proposal naming an unknown or deleted member now fails at once with a
+  message telling the AI to call `getMembers()`, instead of failing at approval.
+
 ## [2026-12-18] Read-only Play status workflow with the beta key
 
 **Context**: Release Beta reported 2.1.2-beta.2 as uploaded to internal testing,

@@ -7,6 +7,7 @@ import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
+import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { formatCurrency } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,8 @@ interface ChangeFields {
   merchant?: string;
   amount?: number;
   category_id?: string;
+  member_id?: string;
+  status?: string;
   [key: string]: unknown;
 }
 
@@ -34,6 +37,8 @@ interface ParsedChange {
   currentData: ChangeFields | null;
   categoryName?: string;
   currentCategoryName?: string;
+  /** The person who paid, when it is not the pot. */
+  payerName?: string;
 }
 
 // Map category names to icons
@@ -70,12 +75,15 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
       const categoryRepo = new CategoryRepository(db);
       const categories = await categoryRepo.getAllByAccount(account.id);
       const categoryMap = new Map(categories.map(c => [c.id, c.name]));
+      const members = await new MemberRepository(db).getHumanMembersByAccount(account.id);
+      const personMap = new Map(members.map(m => [m.id, m.name]));
 
       const parsed = changes.map(change => {
         const proposedData = change.proposedData as ChangeFields | null;
         const currentData = change.currentData as ChangeFields | null;
         const categoryName = proposedData?.category_id ? categoryMap.get(proposedData.category_id as string) : undefined;
         const currentCategoryName = currentData?.category_id ? categoryMap.get(currentData.category_id as string) : undefined;
+        const payerName = proposedData?.member_id ? personMap.get(proposedData.member_id) : undefined;
 
         return {
           id: change.id,
@@ -85,6 +93,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
           currentData,
           categoryName,
           currentCategoryName,
+          payerName,
         };
       });
 
@@ -201,6 +210,12 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                           <div className="text-[10px] text-muted-foreground">
                             {change.categoryName || "Uncategorized"}
                           </div>
+                          {change.payerName && (
+                            <div className="text-[10px] font-medium text-amber-700 dark:text-amber-300 break-words">
+                              Paid by {change.payerName}
+                              {change.proposedData?.status === "pending_reimbursement" && " · Pot will reimburse"}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="shrink-0 whitespace-nowrap text-primary font-bold text-sm">

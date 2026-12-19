@@ -15,6 +15,7 @@ import { TransactionRepository, type TransactionFilters } from "@/lib/data/repos
 import { validateAndConvertAmount, validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
 import type { ChangeRequest } from "../types";
 import { getTodayDateString } from "@/lib/utils";
+import { statusForNewExpense } from "@/lib/data/expense-status";
 
 // ============================================================================
 // READ TOOL EXECUTORS
@@ -153,6 +154,17 @@ export async function executeCreateTransactionChangeRequest(
 
   // BUSINESS LOGIC: Apply defaults
   const memberId = converted.memberId || (await getKittyMemberId(db, accountId));
+  const payer = await new MemberRepository(db).getById(memberId);
+  if (!payer || payer.account_id !== accountId || payer.deleted_at) {
+    return {
+      success: false,
+      errors: [{
+        error: "BUSINESS_RULE_VIOLATION",
+        field: "memberId",
+        message: `No member with id "${memberId}" in this pot. Use getMembers() to find member IDs, or leave memberId out if the pot paid.`,
+      }],
+    };
+  }
   const date = converted.date || getTodayDateString();
   // Use "temp-" prefix for new proposals so they can be identified for buffer removal
   // Temp IDs will be replaced with real ULIDs at execution time
@@ -171,15 +183,21 @@ export async function executeCreateTransactionChangeRequest(
     merchant: converted.merchant || null,
     description: converted.description,
     date,
+    // Same as hand entry: paid by a person means the pot owes them.
+    status: statusForNewExpense(payer),
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     deleted_at: null,
   };
 
+  const paidBy = payer.is_kitty
+    ? "Paid from the pot."
+    : `Paid by ${payer.name}: once approved, the pot owes ${payer.name} this amount until it is reimbursed.`;
+
   return {
     success: true,
     enrichedToolInput,
-    message: `Added transaction proposal to changeset. Use entityId "${entityId}" to modify or remove this proposal.`,
+    message: `Added transaction proposal to changeset. ${paidBy} Use entityId "${entityId}" to modify or remove this proposal.`,
     entityId,
     amount: params.amount,
   };
