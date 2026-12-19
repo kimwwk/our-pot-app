@@ -10,6 +10,14 @@ export class MemberRepository extends BaseRepository {
         );
     }
 
+    /** Every member of the pot, removed ones too: their entries stay in the pot. */
+    async getAllByAccountIncludingRemoved(accountId: string): Promise<Member[]> {
+        return this.executeQuery<Member>(
+            `SELECT * FROM members WHERE account_id = ? ORDER BY name ASC`,
+            [accountId]
+        );
+    }
+
     async getHumanMembersByAccount(accountId: string): Promise<Member[]> {
         return this.executeQuery<Member>(
             `SELECT * FROM members WHERE account_id = ? AND is_kitty = 0 AND deleted_at IS NULL ORDER BY name ASC`,

@@ -32,7 +32,7 @@ module.exports = {
     {
       displayName: 'components',
       testEnvironment: 'jsdom',
-      testMatch: ['<rootDir>/components/**/__tests__/**/*.test.tsx'],
+      testMatch: ['<rootDir>/{app,components}/**/__tests__/**/*.test.tsx'],
       preset: 'ts-jest',
       moduleNameMapper: {
         '^@/(.*)$': '<rootDir>/$1',
