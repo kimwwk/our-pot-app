@@ -1,5 +1,34 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] No advertising ID
+
+**Context**: The app shows no ads, but the Firebase Analytics library adds three advertising
+permissions to the built app and reads the phone's advertising ID. Both have to be declared to users
+on Google Play. Every release from 2.1.0 to 2.1.2-beta.6 has them.
+
+**Decision**, all in `android/app/src/main/AndroidManifest.xml`:
+- `AD_ID` is [removed from the built app](https://developers.google.com/android/reference/com/google/android/gms/ads/identifier/AdvertisingIdClient.Info).
+  So are `ACCESS_ADSERVICES_AD_ID` and `ACCESS_ADSERVICES_ATTRIBUTION`, which only give access to
+  Android's [advertising APIs](https://developer.android.com/reference/android/adservices/common/AdServicesPermissions).
+- Analytics does not read the advertising ID, and marks what it sends as not for personalised ads
+  ([two settings](https://firebase.google.com/docs/analytics/android/configure-data-collection)).
+- The Android smoke test reads the permissions of the APK it built and fails if an advertising
+  permission is there. A library update can bring one back without any change in our own manifest.
+
+**Alternatives considered**:
+- *Only remove the permission*: rejected. The library would still ask for the ID and get zeros.
+- *Only turn the collection off*: rejected. The permission stays, and Google Play looks at that.
+- *Also set the consent settings `ad_storage` and `ad_user_data`*: not done. They record a user's answer
+  to a consent question, which the app does not ask.
+
+**Consequences**:
+- Events and screens are the same. Users are counted by the app instance ID, which an update keeps.
+- Age, gender and interests stay empty in Firebase for versions with this change: Google works them out
+  [from the advertising ID](https://support.google.com/analytics/answer/12948931). Country stays.
+- The answers on Google Play cover every version that is still live there, so they change only when no
+  live version has the advertising ID any more.
+- Showing or measuring ads later means undoing this and declaring it on Google Play first.
+
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
 
 **Context**: The owner used the Members tab and could not understand it. It used
