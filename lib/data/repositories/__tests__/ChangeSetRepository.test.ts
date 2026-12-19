@@ -623,6 +623,24 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       expect(insertStatement.values).not.toContain('temp-tx-123');
     });
 
+    it('keeps the ULID of an AI proposal, so its temp- id still leads to the row', async () => {
+      const changesetId = 'kept-id-test';
+      mockDb.query
+        .mockResolvedValueOnce({ values: [{ id: changesetId, status: 'pending_approval', source: 'ai', proposed_at: '2026-01-31T10:00:00Z' }] })
+        .mockResolvedValueOnce({ values: [{
+          id: 'req-1', changeset_id: changesetId, operation_type: 'create', entity_type: 'transaction',
+          proposed_data: JSON.stringify({ id: 'temp-01ARZ3NDEKTSV4RRFFQ69G5FAV', amount: 5000, description: 'Test' }),
+          execution_order: 1, created_at: '2026-01-31T10:00:00Z',
+        }] });
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
+
+      await repository.applyChangeSet(changesetId);
+
+      const [insertStatement] = mockDb.executeSet.mock.calls[0][0];
+      expect(insertStatement.values[0]).toBe('01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    });
+
     it('should handle update operations correctly', async () => {
       // Arrange
       const changesetId = 'update-test';
