@@ -39,7 +39,15 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
         [transactions, hasMore]
     )
 
+    const close = () => {
+        setAllShownFor(null)
+        onClose()
+    }
+
     useEffect(() => {
+        // False once the sheet shows someone else: entries that arrive late are not theirs.
+        let current = true
+
         async function fetchTransactions() {
             if (!db || !account || !member) return
 
@@ -49,17 +57,18 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                 const memberTransactions = await repo.getAllByAccount(account.id, {
                     memberId: member.id
                 })
-                setTransactions(memberTransactions)
+                if (current) setTransactions(memberTransactions)
             } catch (error) {
                 console.error("Failed to fetch member transactions:", error)
             } finally {
-                setLoading(false)
+                if (current) setLoading(false)
             }
         }
 
         if (isOpen && member) {
             fetchTransactions()
         }
+        return () => { current = false }
     }, [db, account, member, isOpen])
 
     const handleReimburse = async () => {
@@ -78,11 +87,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
 
             toast.success(`Reimbursed ${formatCurrency(owedByKitty, account?.currency || "GBP")} to ${member.name}`)
 
-            // Refresh data
-            const updatedTransactions = await repo.getAllByAccount(account!.id, {
-                memberId: member.id
-            })
-            setTransactions(updatedTransactions)
+            // Also reads the entries of the open sheet again (the effect above).
             await reloadAccount()
         } catch (error) {
             console.error("Failed to reimburse member:", error)
@@ -97,7 +102,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     const currency = account?.currency || "GBP"
 
     return (
-        <AnimatedSheet isOpen={isOpen} onClose={onClose}>
+        <AnimatedSheet isOpen={isOpen} onClose={close}>
             {/* Member Header */}
             <div className="py-6 flex flex-col items-center">
                 <MemberAvatar member={member} size={80} className="mb-3" />
@@ -164,7 +169,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
             {/* Actions */}
             {owedByKitty > 0 ? (
                 <SheetActions
-                    onCancel={onClose}
+                    onCancel={close}
                     onSubmit={handleReimburse}
                     submitLabel={`Reimburse ${formatCurrency(owedByKitty, currency)}`}
                     canSubmit={!isReimbursing}
@@ -174,7 +179,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
             ) : (
                 <div className="px-4 py-4">
                     <button
-                        onClick={onClose}
+                        onClick={close}
                         className="w-full h-12 rounded-full bg-muted/50 text-foreground font-medium hover:bg-muted active:scale-[0.98] transition-all"
                     >
                         Close
