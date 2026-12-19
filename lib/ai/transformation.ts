@@ -360,6 +360,17 @@ async function addToBuffer(
   const keyId = changeRequest.entityId || (changeRequest.proposedData?.id as string | null);
   const key = makeBufferKey(entityType, keyId);
 
+  // A second change to the same row adds to the first one ("it was 30", then
+  // "Ken paid"): replacing it would drop the first change without a word.
+  if (operation === 'update') {
+    const earlier = changeSetActions.getBufferAsArray().find(
+      (request) => request.operationType === 'update' && makeBufferKeyFromRequest(request) === key
+    );
+    if (earlier) {
+      changeRequest.proposedData = { ...earlier.proposedData, ...changeRequest.proposedData };
+    }
+  }
+
   changeSetActions.addChangeRequest(key, changeRequest);
 
   // Get buffer state after adding

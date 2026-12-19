@@ -113,6 +113,8 @@ describe('a pot with entries older than six months', () => {
         await addEntries([''], { id: 'tx-blank' });
         await addEntries(['2026-3-02'], { id: 'tx-unpadded' });
         await addEntries(['someday'], { id: 'tx-word' });
+        await addEntries(['2024-00-10'], { id: 'tx-month-00' });
+        await addEntries(['2027-13-01'], { id: 'tx-month-13' });
 
         expect(await transactions.getDateRange(potId)).toEqual({ oldest: '2024-05-02', newest: '2026-12-01' });
     });

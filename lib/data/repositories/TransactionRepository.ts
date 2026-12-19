@@ -79,7 +79,8 @@ export class TransactionRepository extends BaseRepository {
             `SELECT MIN(date) AS oldest, MAX(date) AS newest
              FROM transactions
              WHERE account_id = ? AND deleted_at IS NULL
-             AND date GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]*'`,
+             AND date GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]*'
+             AND substr(date, 6, 2) BETWEEN '01' AND '12'`,
             [accountId]
         );
         return { oldest: row?.oldest ?? null, newest: row?.newest ?? null };
