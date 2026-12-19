@@ -1,6 +1,7 @@
 import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { executeUpdateTransactionChangeRequest } from '../tools/tool-executors';
 import { validateAndConvertAmount, validateTransactionProposal } from '../validation';
+import { getTodayDateString } from '@/lib/utils';
 
 describe('validateAndConvertAmount', () => {
     it('stores two-decimal amounts in hundredths', () => {
@@ -93,5 +94,35 @@ describe('an AI update to the date of a transaction', () => {
     it('accepts a real past date', async () => {
         const result = await executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', date: '2026-03-02' });
         expect(result).toMatchObject({ success: true, enrichedToolInput: { date: '2026-03-02' } });
+    });
+
+    it('tells the AI to send today\'s date for today, since leaving the date out keeps the old one', async () => {
+        const today = getTodayDateString();
+        const refused = executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', date: 'today' });
+
+        await expect(refused).rejects.toThrow(`for today, send "${today}"`);
+        await expect(refused).rejects.not.toThrow(/leave it out/i);
+    });
+
+    describe('in the future', () => {
+        beforeEach(() => {
+            jest.useFakeTimers({ now: new Date(2026, 11, 18, 23, 59, 59) });
+        });
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        it('refuses tomorrow, as create does', async () => {
+            await expect(
+                executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', date: '2026-12-19' }),
+            ).rejects.toThrow('Transaction date cannot be in the future');
+            expect(validateTransactionProposal({ type: 'EXPENSE', amount: 5, description: 'Milk', categoryId: 'cat-1', date: '2026-12-19' }))
+                .toMatchObject({ valid: false, errors: [{ message: 'Transaction date cannot be in the future' }] });
+        });
+
+        it('accepts today, a second before midnight', async () => {
+            const result = await executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', date: '2026-12-18' });
+            expect(result).toMatchObject({ success: true, enrichedToolInput: { date: '2026-12-18' } });
+        });
     });
 });

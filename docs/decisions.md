@@ -11,9 +11,13 @@ comparing YYYY-MM-DD dates as text, so such rows show in no month.
 **Decision**: `isCalendarDate` (`lib/utils.ts`) accepts only a real day written
 YYYY-MM-DD. The three screens will not save without one and say "Please pick a
 date"; Edit Contribution opens its date field when a stored date is not valid.
-AI creates and updates are refused with a message showing the expected form,
-and an empty AI date is refused too (leaving the date out still means today).
-AI updates now also refuse future dates, like creates.
+AI creates and updates are refused with a message that shows the expected
+form and asks for today's date to be sent for today (`Today is 2026-12-18: for
+today, send "2026-12-18".`). It does not say "leave it out", because leaving
+the date out of an update keeps the old date, so a fix to "that was today"
+would succeed and change nothing. An empty AI date is refused
+too; on create, leaving the date out still means today. AI updates now also
+refuse future dates, like creates.
 
 **Alternatives**: Falling back to today when the date is blank, as Edit Expense
 falls back to the stored date, would save a date the user did not choose. A

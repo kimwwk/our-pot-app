@@ -58,7 +58,10 @@ export function convertCentsToDecimal(amountInCents: number): number {
  */
 export function validateDate(dateString: string): void {
   if (!isCalendarDate(dateString)) {
-    throw new Error(`Date must be a real day written YYYY-MM-DD, such as ${getTodayDateString()}. Leave it out for today.`);
+    // Said to both create and update. Leaving the date out of an update keeps the old
+    // date, so the AI is told to send today's date itself, not to leave it out.
+    const today = getTodayDateString();
+    throw new Error(`Date must be a real day written YYYY-MM-DD. Today is ${today}: for today, send "${today}".`);
   }
   const date = parseLocalDate(dateString);
   const now = new Date();
