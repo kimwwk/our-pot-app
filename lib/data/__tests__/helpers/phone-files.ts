@@ -32,7 +32,9 @@ export const Filesystem = {
     async readFile(location: Location & { encoding: string }) {
         app?.assertAppRuns();
         const data = files.get(inAppStorage(location));
-        if (data === undefined) throw new Error('File does not exist');
+        if (data === undefined) {
+            throw Object.assign(new Error(`'readFile' failed because file at '${location.path}' does not exist.`), { code: 'OS-PLUG-FILE-0008' });
+        }
         return { data };
     },
     async readdir(location: Location) {

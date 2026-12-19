@@ -7,7 +7,7 @@
  */
 import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { checkBackup, RestoreError, USER_TABLES, type TableRows } from './backup-file';
-import { deleteOtherSafetyCopies, loadSafetyCopy, readRestoreNumber, readTables, saveSafetyCopy } from './safety-copy';
+import { deleteOtherSafetyCopies, loadSafetyCopy, readRestoreNumber, readTables, saveSafetyCopy, type SafetyCopy } from './safety-copy';
 
 const NO_SAFETY_COPY = "A safety copy of your current data couldn't be saved. Is the phone's storage full?";
 const NOT_RESTORED = "The data couldn't be restored.";
@@ -28,20 +28,33 @@ export async function undoLastRestore(db: SQLiteDBConnection): Promise<void> {
     await replaceData(db, copy.tables, false);
 }
 
+/** What restoring a backup file now does to the safety copy that is there, to tell the user. Null if there is none. */
+export async function previewSafetyCopy(db: SQLiteDBConnection): Promise<{ savedAt: string; stays: boolean } | null> {
+    const copy = await loadSafetyCopy(db);
+    return copy && { savedAt: copy.savedAt, stays: await staysAtNextRestore(copy, await readTables(db)) };
+}
+
+/**
+ * Someone who tries one backup after another wants the way back to their own data. While the phone
+ * has exactly what a backup file put there, that data is also in the file, but the safety copy is
+ * nowhere else. So then the copy stays. Otherwise the data on the phone now takes its place.
+ */
+async function staysAtNextRestore(copy: SafetyCopy, current: TableRows[]): Promise<boolean> {
+    return copy.restored !== null && copy.restored === await fingerprint(current);
+}
+
 /** Throws a RestoreError if the phone still has the data it had. */
 async function replaceData(db: SQLiteDBConnection, tables: TableRows[], isBackupFile: boolean): Promise<void> {
     const restoreNumber = await readRestoreNumber(db);
     const current = await readTables(db);
+    const older = isBackupFile ? await loadSafetyCopy(db) : null;
+    const { savedAt, tables: saved } = older && await staysAtNextRestore(older, current)
+        ? older
+        : { savedAt: new Date().toISOString(), tables: current };
+    const restored = isBackupFile ? await fingerprint(tables) : null;
 
     try {
-        // Someone who tries one backup after another wants the way back to their own data. While the
-        // phone has exactly what a backup file put there, that data is also in the file. The older
-        // copy is nowhere else, so keep that one.
-        const older = isBackupFile ? await loadSafetyCopy(db) : null;
-        const copy = older?.restoredFile && holdsExactly(older.restoredFile, current)
-            ? older
-            : { savedAt: new Date().toISOString(), tables: current };
-        await saveSafetyCopy(restoreNumber + 1, { ...copy, restoredFile: isBackupFile ? tables : null }).catch((error) => {
+        await saveSafetyCopy(restoreNumber + 1, { savedAt, tables: saved, restored }).catch((error) => {
             console.error('Failed to save the safety copy:', error);
             throw new RestoreError(NO_SAFETY_COPY);
         });
@@ -51,7 +64,7 @@ async function replaceData(db: SQLiteDBConnection, tables: TableRows[], isBackup
         // The number is part of the transaction, so it tells whether the data was replaced.
         if (await readRestoreNumber(db) === restoreNumber) throw new RestoreError(NOT_RESTORED);
 
-        if (!holdsExactly(await readTables(db), tables)) {
+        if (asText(await readTables(db), tables) !== asText(tables)) {
             await db.executeSet(replaceStatements(current, restoreNumber), true);
             throw new RestoreError(NOT_RESTORED);
         }
@@ -96,15 +109,26 @@ function replaceStatements(tables: TableRows[], restoreNumber: number): { statem
     return set;
 }
 
-/** Whether `actual` has the same rows as `expected`. Balances are left out: a restore corrects them. */
-function holdsExactly(actual: TableRows[], expected: TableRows[]): boolean {
-    return USER_TABLES.every((name) => {
-        const table = (tables: TableRows[]) => tables.find((candidate) => candidate.name === name)!;
-        const columns = table(expected).columns.filter((column) => name !== 'accounts' || column !== 'balance');
-        const asText = (tables: TableRows[]) => {
-            const places = columns.map((column) => table(tables).columns.indexOf(column));
-            return table(tables).rows.map((row) => JSON.stringify(places.map((place) => row[place] ?? null))).sort().join('\n');
-        };
-        return asText(actual) === asText(expected);
-    });
+/**
+ * The rows as text that is the same for the same data, in whatever order the rows and columns are.
+ * Left out are balances, which a restore corrects, and empty values, so a column that the backup is
+ * too old to have makes no difference. Compares only the columns that `columnsOf` has.
+ */
+function asText(tables: TableRows[], columnsOf: TableRows[] = tables): string {
+    return USER_TABLES.map((name) => {
+        const table = (from: TableRows[]) => from.find((candidate) => candidate.name === name)!;
+        const { columns, rows } = table(tables);
+        const compared = table(columnsOf).columns.filter((column) => name !== 'accounts' || column !== 'balance').sort()
+            .map((column) => ({ column, place: columns.indexOf(column) }));
+        return rows
+            .map((row) => JSON.stringify(compared.map(({ column, place }) => [column, row[place]]).filter(([, value]) => value != null)))
+            .sort()
+            .join('\n');
+    }).join('\n\n');
+}
+
+/** A short text to tell later whether data is still the same: the safety copy then needs no second copy of it. */
+async function fingerprint(tables: TableRows[]): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(asText(tables)));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

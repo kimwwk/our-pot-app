@@ -10,9 +10,15 @@
  */
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
-import { USER_TABLES, type TableRows } from './backup-file';
+import { RestoreError, USER_TABLES, type TableRows } from './backup-file';
 
-/** Left out of Android's own cloud backup in res/xml/backup_rules.xml and data_extraction_rules.xml. */
+const UNREADABLE = "The safety copy from before your last restore can't be read, so close the app and try again.";
+
+/**
+ * Android leaves this folder out of its own backups and phone-to-phone transfers
+ * (res/xml/backup_rules.xml and data_extraction_rules.xml). So a new phone can have a
+ * restore number without a copy. Then there is nothing to undo.
+ */
 const FOLDER = 'safety-copy';
 const fileName = (restoreNumber: number) => `before-restore-${restoreNumber}.json`;
 const location = (restoreNumber: number) => ({ path: `${FOLDER}/${fileName(restoreNumber)}`, directory: Directory.Data });
@@ -21,8 +27,8 @@ export interface SafetyCopy {
     /** When these were the phone's data. */
     savedAt: string;
     tables: TableRows[];
-    /** What the restore put on the phone, if it came from a backup file. */
-    restoredFile: TableRows[] | null;
+    /** The fingerprint of what the restore put on the phone, if it came from a backup file. */
+    restored: string | null;
 }
 
 export async function readRestoreNumber(db: SQLiteDBConnection): Promise<number> {
@@ -51,14 +57,31 @@ export async function saveSafetyCopy(restoreNumber: number, copy: SafetyCopy): P
     if (saved.data !== data) throw new Error('The safety copy differs from the data');
 }
 
-/** The data from before the last restore, or null if nothing was restored on this phone. */
+/**
+ * The data from before the last restore, or null if this phone has none. Throws a RestoreError if
+ * there is a copy but it can't be read now: taking that for "none" would let the next restore delete it.
+ */
 export async function loadSafetyCopy(db: SQLiteDBConnection): Promise<SafetyCopy | null> {
+    const copy = location(await readRestoreNumber(db));
+    let content: string;
     try {
-        const file = await Filesystem.readFile({ ...location(await readRestoreNumber(db)), encoding: Encoding.UTF8 });
-        return JSON.parse(String(file.data));
+        content = String((await Filesystem.readFile({ ...copy, encoding: Encoding.UTF8 })).data);
+    } catch (error) {
+        if (isMissingFile(error)) return null;
+        console.error('Failed to read the safety copy:', error);
+        throw new RestoreError(UNREADABLE);
+    }
+    try {
+        return JSON.parse(content);
     } catch {
         return null;
     }
+}
+
+/** The file plugin's error for a file that is not there: a code on Android, only a message on the web. */
+function isMissingFile(error: unknown): boolean {
+    const { code, message } = error as { code?: string; message?: string };
+    return code === 'OS-PLUG-FILE-0008' || message === 'File does not exist.';
 }
 
 /** Remove what earlier restores left behind, and keep the copy that counts. */

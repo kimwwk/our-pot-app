@@ -43,7 +43,11 @@ export function readBackupFile(file: Uint8Array): TableRows[] {
     return tables.map((table) => {
         const { name, schema, values = [] } = table ?? {}; // the plugin leaves `values` out of a table without rows
         if (!Array.isArray(schema) || !Array.isArray(values) || !values.every(Array.isArray)) throw new RestoreError(DAMAGED);
-        return { name, columns: schema.flatMap((entry) => entry?.column ?? []), rows: values };
+        const fields = schema.filter((entry) => entry?.column);
+        // The plugin writes the text "null" as an empty value. A required text is never empty, so there it was that word.
+        const isRequiredText = fields.map((field) => /^TEXT\b.*\bNOT NULL\b/i.test(field.value));
+        const rows = values.map((row) => row.map((value: unknown, index: number) => (value === null && isRequiredText[index] ? 'null' : value)));
+        return { name, columns: fields.map((field) => field.column), rows };
     });
 }
 

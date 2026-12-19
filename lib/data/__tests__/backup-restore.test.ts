@@ -8,14 +8,14 @@
  * The emulator tests do this on the real database and file plugins.
  */
 import { describeBackup, readBackupFile, RestoreError } from '@/lib/data/import/backup-file';
-import { restoreBackup, undoLastRestore } from '@/lib/data/import/db-backup-importer';
+import { previewSafetyCopy, restoreBackup, undoLastRestore } from '@/lib/data/import/db-backup-importer';
 import { loadSafetyCopy } from '@/lib/data/import/safety-copy';
 import { migrations } from '@/lib/data/migrations/migrate';
 import { silenceAppLogs, startApp, usePlatform, LATEST_MIGRATION } from './helpers/app-start';
 import { makeBackupJson, toBytes, type BackupJson } from './helpers/backup-file';
-import { createV2_1_1Database, V2_1_1 } from './helpers/databases';
+import { createV2_1_1Database, firstStartOfV2_1_1, V2_1_1 } from './helpers/databases';
 import { NodeSQLiteConnection } from './helpers/node-sqlite';
-import { Filesystem, phoneFiles } from './helpers/phone-files';
+import { Directory, Encoding, Filesystem, phoneFiles } from './helpers/phone-files';
 import { findLostData, findWrongBalances, snapshot, USER_TABLES } from './helpers/snapshot';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
@@ -121,7 +121,7 @@ describe('a file that cannot be restored completely', () => {
         ['a record with a value missing', DAMAGED, edited((table) => table('transactions').values[1].pop())],
         ['a record that is not a list', DAMAGED, edited((table) => { (table('transactions').values as unknown[])[1] = 'x'; })],
         ['a table without columns', DAMAGED, edited((table) => { delete (table('members') as { schema?: unknown }).schema; })],
-        ['an empty value the app needs', DAMAGED, edited(setValue('categories', 'name', null))],
+        ['an empty value the app needs', DAMAGED, edited(setValue('members', 'is_kitty', null))],
         ['an amount that is not a number', DAMAGED, edited(setValue('transactions', 'amount', '12.50'))],
         ['a transaction that is neither money in nor out', DAMAGED, edited(setValue('transactions', 'type', 'TRANSFER'))],
         ['a transaction of a member who is not there', DAMAGED, edited(setValue('transactions', 'member_id', 'NOBODY'))],
@@ -201,6 +201,17 @@ describe('a good backup', () => {
         expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     });
 
+    it('is restored when a text in it is the word "null", which the plugin writes as an empty value', async () => {
+        const other = await otherPhone();
+        await other.run(`UPDATE transactions SET description = 'null' WHERE id = 'MANY-1'`);
+        await other.run(`UPDATE members SET name = 'null' WHERE id = ?`, [V2_1_1.kim]);
+        const db = await thisPhone();
+
+        await restoreFile(db, await backupOf(other));
+
+        expect(await userData(db)).toEqual(await userData(other));
+    });
+
     it('is described by what the user will see: removed records are not counted', async () => {
         const other = await otherPhone();
         const live = async (table: string) => (await other.query(`SELECT COUNT(*) AS n FROM ${table} WHERE deleted_at IS NULL`)).values[0].n;
@@ -258,6 +269,18 @@ describe('a restore that fails', () => {
         });
     });
 
+    it('because the older safety copy cannot be read changes nothing, and does not delete that copy', async () => {
+        const db = await thisPhone();
+        const unreadable = "The safety copy from before your last restore can't be read, so close the app and try again.";
+        await expectNothingChanged(db, unreadable, () => {
+            jest.spyOn(Filesystem, 'readFile').mockRejectedValue(new Error("'readFile' failed with: I/O error"));
+        });
+
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        jest.spyOn(Filesystem, 'readFile').mockRejectedValue(new Error("'readFile' failed with: I/O error"));
+        await expect(previewSafetyCopy(db.asPlugin)).rejects.toThrow(new RestoreError(unreadable));
+    });
+
     it('because the database refuses a record changes nothing', async () => {
         const db = await thisPhone();
         const executeSet = db.executeSet.bind(db);
@@ -293,6 +316,15 @@ describe('undoing the last restore', () => {
         expect(await userData(db)).toEqual(afterRestore);
         expect(await findWrongBalances(db.asPlugin)).toEqual([]);
         expect(phoneFiles.paths()).toHaveLength(1);
+    });
+
+    it('needs no second copy of the backup in the safety copy', async () => {
+        const db = await thisPhone();
+        await restoreFile(db, await backupOf(await otherPhone()));
+
+        const [content] = [...phoneFiles.save().values()];
+        expect(content).toContain('ON-THIS-PHONE');
+        expect(content).not.toContain('MANY-1');
     });
 
     it('still goes back to the user\'s own data after trying one backup after another', async () => {
@@ -349,7 +381,67 @@ describe('undoing the last restore', () => {
     it('is not offered when nothing was restored', async () => {
         const db = await thisPhone();
         expect(await loadSafetyCopy(db.asPlugin)).toBeNull();
+        expect(await previewSafetyCopy(db.asPlugin)).toBeNull();
         await expect(undoLastRestore(db.asPlugin)).rejects.toThrow(RestoreError);
+    });
+
+    it.each([
+        // Android leaves the safety copy out when it moves the app to another phone.
+        ['is missing', async () => phoneFiles.reset()],
+        ['is not valid JSON', async () => {
+            const [path] = phoneFiles.paths();
+            await Filesystem.writeFile({ path, data: '{"savedAt":', directory: Directory.Data, encoding: Encoding.UTF8, recursive: true });
+        }],
+    ])('is not offered when the safety copy %s, and the next restore makes a new one', async (_name, lose) => {
+        const db = await thisPhone();
+        await restoreFile(db, await backupOf(await otherPhone()));
+        const restored = await userData(db);
+        await lose();
+
+        const newPhone = await startAgain(db);
+        expect(await userData(newPhone)).toEqual(restored);
+        expect(await findWrongBalances(newPhone.asPlugin)).toEqual([]);
+        expect(await previewSafetyCopy(newPhone.asPlugin)).toBeNull();
+
+        await restoreFile(newPhone, await backupOf(await createV2_1_1Database()));
+        expect(phoneFiles.paths()).toHaveLength(1);
+        await undoLastRestore(newPhone.asPlugin);
+        expect(await userData(newPhone)).toEqual(restored);
+    });
+});
+
+describe('what the user is told about the older safety copy before another restore', () => {
+    /** A phone whose first start was cut off in version 2.1.1: the next start adds what is missing. */
+    async function cutOffPhone() {
+        const db = await NodeSQLiteConnection.create();
+        db.closeAppAfter(9);
+        await expect(firstStartOfV2_1_1(db)).rejects.toThrow('The app was closed');
+        return NodeSQLiteConnection.create(db.exportBytes());
+    }
+
+    const cases: [string, boolean, () => Promise<NodeSQLiteConnection>, (db: NodeSQLiteConnection) => Promise<NodeSQLiteConnection>][] = [
+        ['nothing changed', true, otherPhone, async (db) => db],
+        ['the app was only started again', true, otherPhone, startAgain],
+        ['an expense was added', false, otherPhone, async (db) => { await addExpense(db, 'AFTER-RESTORE', 700); return db; }],
+        ['a name was changed', false, otherPhone, async (db) => { await db.run(`UPDATE members SET name = 'Kimmy' WHERE id = ?`, [V2_1_1.kim]); return db; }],
+        ['the last restore was undone', false, otherPhone, async (db) => { await undoLastRestore(db.asPlugin); return db; }],
+        ['the next start added missing starting data', false, cutOffPhone, startAgain],
+    ];
+
+    it.each(cases)('since the last restore %s: it stays is %s, and that is what happens', async (_name, stays, backupFrom, work) => {
+        const phone = await thisPhone();
+        await restoreFile(phone, await backupOf(await backupFrom()));
+        const db = await work(phone);
+        const older = (await loadSafetyCopy(db.asPlugin))!;
+        const now = await userData(db);
+
+        expect(await previewSafetyCopy(db.asPlugin)).toEqual({ savedAt: older.savedAt, stays });
+
+        await restoreFile(db, await backupOf(await createV2_1_1Database()));
+        const copy = (await loadSafetyCopy(db.asPlugin))!;
+        if (stays) expect(copy).toMatchObject({ savedAt: older.savedAt, tables: older.tables });
+        await undoLastRestore(db.asPlugin);
+        if (!stays) expect(await userData(db)).toEqual(now);
     });
 });
 

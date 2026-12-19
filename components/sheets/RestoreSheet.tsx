@@ -7,7 +7,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { toast } from "sonner";
 import { Loader2, Upload, AlertTriangle, FileUp, Undo2 } from "lucide-react";
 import { checkBackup, describeBackup, readBackupFile, RestoreError, type TableRows } from "@/lib/data/import/backup-file";
-import { restoreBackup, undoLastRestore } from "@/lib/data/import/db-backup-importer";
+import { previewSafetyCopy, restoreBackup, undoLastRestore } from "@/lib/data/import/db-backup-importer";
 import { loadSafetyCopy, type SafetyCopy } from "@/lib/data/import/safety-copy";
 import { pickBackupFile } from "@/lib/platform/file-operations";
 import { formatDateTime } from "@/lib/utils/format";
@@ -20,8 +20,10 @@ interface RestoreSheetProps {
 /** What the user is asked to confirm: a backup file, or without one the data from before the last restore. */
 interface Choice {
     tables: TableRows[];
-    file?: { name: string; size: number };
+    file?: { name: string; size: number; safetyCopy: Awaited<ReturnType<typeof previewSafetyCopy>> };
 }
+
+const messageOf = (error: unknown, otherwise: string) => (error instanceof RestoreError ? error.message : otherwise);
 
 export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
     const { db, startScreensAgain } = useSQLite();
@@ -37,7 +39,10 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
         if (!isOpen || !db) return;
         setChoice(null);
         setProblem(null);
-        loadSafetyCopy(db).then(setSafetyCopy);
+        loadSafetyCopy(db).then(setSafetyCopy, (error) => {
+            setSafetyCopy(null);
+            setProblem(messageOf(error, "The app's data couldn't be read."));
+        });
     }, [isOpen, db]);
 
     const choose = (next: Choice | null) => {
@@ -54,10 +59,10 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
         try {
             const tables = readBackupFile(file.data);
             await checkBackup(db, tables);
-            choose({ tables, file: { name: file.name, size: file.data.length } });
+            choose({ tables, file: { name: file.name, size: file.data.length, safetyCopy: await previewSafetyCopy(db) } });
         } catch (error) {
             console.error('Backup file refused:', error);
-            setProblem(error instanceof RestoreError ? error.message : "The file couldn't be read.");
+            setProblem(messageOf(error, "The file couldn't be read."));
         } finally {
             setIsReadingFile(false);
         }
@@ -117,7 +122,7 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                             This will replace ALL your current data
                         </p>
                         <p className="text-xs text-red-800 dark:text-red-200">
-                            Your current data is saved on this phone first, so you can undo the restore here.
+                            You can undo the restore here.
                         </p>
                     </div>
                 </div>
@@ -196,7 +201,7 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                             <div className="border-t border-border/50 my-2"></div>
                             <div className="space-y-2">
                                 <p className="text-sm font-medium">{choice.file ? 'This backup contains:' : 'That data contains:'}</p>
-                                <div className="grid grid-cols-2 gap-2 text-sm">
+                                <div className="grid grid-cols-[auto_auto] justify-between gap-2 text-sm">
                                     <div>
                                         <span className="text-muted-foreground">Transactions:</span>
                                         <span className="ml-2 font-medium">{contents.transactionCount}</span>
@@ -221,6 +226,23 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
                                 )}
                             </div>
                         </div>
+
+                        {/* What is saved, and what is lost */}
+                        {!choice.file?.safetyCopy ? (
+                            <p className="text-sm text-muted-foreground">
+                                The data on the phone now is saved first, so you can come back to it.
+                            </p>
+                        ) : choice.file.safetyCopy.stays ? (
+                            <p className="text-sm text-muted-foreground">
+                                Nothing changed since the last restore, so undo will still go back to the data saved
+                                on {formatDateTime(choice.file.safetyCopy.savedAt)}.
+                            </p>
+                        ) : (
+                            <p className="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm font-medium text-red-900 dark:text-red-100">
+                                The data saved on {formatDateTime(choice.file.safetyCopy.savedAt)} will be deleted. Only
+                                the data on the phone now is kept.
+                            </p>
+                        )}
 
                         {/* Confirmation Checkbox */}
                         <label className="flex items-start gap-3 cursor-pointer">
