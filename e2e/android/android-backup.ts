@@ -10,6 +10,19 @@ import { APP_ID } from './app';
 
 const TEST_TRANSPORT = 'com.android.localtransport/.LocalTransport';
 
+/**
+ * Versions up to 2.1.2-beta.6 made this file at every start, and it stays on the phone after an
+ * update. Its key never leaves the phone, so a backup must not hold it.
+ */
+export const ENCRYPTED_SETTINGS = 'sqlite_encrypted_shared_prefs.xml';
+
+/** Put a file where those versions left theirs. Its content does not matter here. */
+export async function leaveOldEncryptedSettings(device: AndroidDevice) {
+    const folder = `/data/data/${APP_ID}/shared_prefs`;
+    const files = await device.shell(`run-as ${APP_ID} sh -c 'mkdir -p ${folder} && echo "<map />" > ${folder}/${ENCRYPTED_SETTINGS} && ls ${folder}'`);
+    if (!files.includes(ENCRYPTED_SETTINGS)) throw new Error(`Could not write the file:\n${files}`);
+}
+
 /** To the user's Google account, or straight from the old phone to the new one. */
 export type BackupWay = 'cloud backup' | 'phone-to-phone transfer';
 
@@ -28,12 +41,16 @@ export async function backUpWithAndroid(device: AndroidDevice, way: BackupWay) {
 
 /** What Android saved in the last backup: a tar archive of the app's files. */
 export async function readAndroidBackup(device: AndroidDevice): Promise<Buffer> {
-    const path = (await device.shell(`su 0 find /data/data/com.android.localtransport/files -type f -name ${APP_ID}`)).toString().trim();
-    if (!path || path.includes('\n')) throw new Error(`Expected one backup of the app, found: ${path || 'none'}`);
-    return device.shell(`su 0 cat ${path}`);
+    return device.shell(`su 0 cat ${await findAndroidBackup(device)}`);
 }
 
-/** Delete the backup, so that later installs start empty again. */
+/** Delete the backup, so that later installs start empty again. `bmgr wipe` leaves it in place. */
 export async function deleteAndroidBackup(device: AndroidDevice) {
-    await device.shell(`bmgr wipe ${TEST_TRANSPORT} ${APP_ID}`);
+    await device.shell(`su 0 rm ${await findAndroidBackup(device)}`);
+}
+
+async function findAndroidBackup(device: AndroidDevice): Promise<string> {
+    const path = (await device.shell(`su 0 find /data/data/com.android.localtransport/files -type f -name ${APP_ID}`)).toString().trim();
+    if (!path || path.includes('\n')) throw new Error(`Expected one backup of the app, found: ${path || 'none'}`);
+    return path;
 }

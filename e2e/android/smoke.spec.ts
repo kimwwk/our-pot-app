@@ -18,7 +18,7 @@ import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading, restoreBackup } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { exportAndReimport, makeBackupFile } from './backup';
-import { backUpWithAndroid, deleteAndroidBackup } from './android-backup';
+import { backUpWithAndroid, deleteAndroidBackup, leaveOldEncryptedSettings, readAndroidBackup, ENCRYPTED_SETTINGS } from './android-backup';
 import { addHousehold } from './household';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
@@ -246,9 +246,14 @@ for (const way of ['cloud backup', 'phone-to-phone transfer'] as const) {
         await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
         await addHousehold(page);
         const original = await snapshotAll(page);
+        await leaveOldEncryptedSettings(device);
 
         await backUpWithAndroid(device, way);
         try {
+            const backup = await readAndroidBackup(device);
+            expect(backup.includes('ourpot_dbSQLite.db'), 'the backup holds the database').toBe(true);
+            expect(backup.includes(ENCRYPTED_SETTINGS), 'the backup holds the encrypted settings file').toBe(false);
+
             await uninstall(device);
             await install(device, requiredEnv('CANDIDATE_APK'));
             page = await launch(device);
