@@ -138,6 +138,8 @@ test('the Members tab shows paid in, share and balance for each member, and who 
     await expect(home.getByText('To be paid back ¥8,400')).toBeVisible();
     await expect(home.getByText('To be paid back ¥4,000')).toBeVisible();
     await expect(home.getByText(/\bowes\b/i)).toHaveCount(0);
+    // The rows fade in one by one: wait for the last.
+    await expect(home.locator('div[style*="opacity"]').filter({ hasText: 'To be paid back ¥4,000' }).last()).toHaveCSS('opacity', '1');
     await attachScreenshot(page, testInfo, 'home-360-to-be-paid-back');
 });
 

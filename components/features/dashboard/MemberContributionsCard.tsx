@@ -75,11 +75,11 @@ export function MemberContributionsCard() {
                                     Low
                                 </span>
                             </div>
-                            <div className="flex items-baseline gap-2">
+                            <div className="flex flex-wrap items-baseline gap-x-2">
                                 <span className="shrink-0 whitespace-nowrap text-sm font-bold text-warning">
                                     {formatCurrency(member.pendingReimbursement || member.totalContributed, currency)}
                                 </span>
-                                <span className="text-xs text-muted-foreground truncate">
+                                <span className="text-xs text-muted-foreground">
                                     {member.pendingReimbursement > 0 ? "To be paid back" : "Needs to top up"}
                                 </span>
                             </div>
