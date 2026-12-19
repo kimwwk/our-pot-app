@@ -10,17 +10,22 @@ name: Android smoke test
 on:
   pull_request:
     branches: [develop, main]
+  # gh workflow run android-smoke.yml --ref <branch> -f api_level=29 -R kimwwk/our-pot-app
   workflow_dispatch:
+    inputs:
+      api_level:
+        description: 'Android version of the emulator, as its API level (29 is Android 10)'
+        default: '34'
 
 concurrency:
-  group: android-smoke-${{ github.event.pull_request.number || github.ref }}
+  group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.api_level) }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  API_LEVEL: 34
+  API_LEVEL: ${{ inputs.api_level || '34' }}
   # Plain Android, without Google Play services: they restart by themselves soon after
   # boot, and Android then closes every app whose WebView is using their fonts.
   IMAGE: default
@@ -94,7 +99,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: npx playwright test -c e2e/android smoke
+          script: npx playwright test -c e2e/android smoke backup-file
 
       - name: Upload test report
         if: ${{ !cancelled() }}

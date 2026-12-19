@@ -24,6 +24,11 @@ export async function connectDevice(): Promise<AndroidDevice> {
     return device;
 }
 
+/** The emulator's Android version as an API level: 29 is Android 10, 34 is Android 14. */
+export async function androidVersion(device: AndroidDevice): Promise<number> {
+    return Number((await device.shell('getprop ro.build.version.sdk')).toString());
+}
+
 /**
  * Install over whatever is there, keeping the app's data, like a Play Store update,
  * and wait until Android has finished with the installation.
@@ -37,8 +42,10 @@ export async function install(device: AndroidDevice, apkPath: string) {
     // -r replace and keep data, -t allow test builds, -d allow a lower versionCode,
     // -S read the APK from stdin (Playwright appends its size).
     await device.installApk(fs.readFileSync(apkPath), { args: ['-r', '-t', '-d', '-S'] });
-    const output = (await device.shell('am wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads')).toString();
-    if (!output.includes('barrier passed')) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
+    // Only Android 14 and newer can also wait for the apps and services that were told.
+    const wait = await androidVersion(device) >= 34 ? 'wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads' : 'wait-for-broadcast-idle';
+    const output = (await device.shell(`am ${wait}`)).toString();
+    if (!/barrier passed|queues are idle/.test(output)) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
 }
 
 /**
