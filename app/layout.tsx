@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { ThemeProvider } from "@/components/common/ThemeProvider";
 import { SQLiteProvider } from "@/lib/data/contexts/SQLiteContext";
@@ -8,15 +8,41 @@ import { ChangeSetProvider } from "@/lib/data/contexts/ChangeSetContext";
 import { Toaster } from "@/components/ui/sonner";
 import "@/lib/utils/debug-logger"; // Initialize debug logger
 
-const plusJakarta = Plus_Jakarta_Sans({
+// The fonts are in the repository, so the app looks the same offline and a build
+// downloads nothing. Where they come from and why each has a unicode-range: ./fonts/README.md
+const plusJakarta = localFont({
+  src: "./fonts/PlusJakartaSans.woff2",
   variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: "400 800",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+000D-02C7, U+02DA, U+02DC-0301, U+0303-0304, U+0308-0309, U+0323, U+1E08-2002, U+2009, U+200B, U+2013-2014, U+2018-2020, U+2022-2026, U+2032-2044, U+20A1-2113, U+2122, U+2191, U+2193, U+2212-2215",
+    },
+  ],
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "./fonts/GeistMono.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
+  declarations: [
+    {
+      prop: "unicode-range",
+      value:
+        "U+0020-02C8, U+02DA, U+02DC-0301, U+0303-0304, U+0308-0309, U+0323, U+0400-04EF, U+1E20-2020, U+2022-2026, U+2032-2044, U+20AA-20BD, U+2116, U+2122, U+2191, U+2193, U+2212, U+2500-259F, U+A78B-A78C",
+    },
+  ],
+});
+
+// "block": an icon is blank until its font is ready, never its name in letters.
+const materialSymbols = localFont({
+  src: "./fonts/MaterialSymbolsOutlined.woff2",
+  variable: "--font-material-symbols",
+  weight: "100 700",
+  display: "block",
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -31,14 +57,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <link
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-          rel="stylesheet"
-        />
-      </head>
       <body
-        className={`${plusJakarta.variable} ${geistMono.variable} font-sans antialiased`}
+        className={`${plusJakarta.variable} ${geistMono.variable} ${materialSymbols.variable} font-sans antialiased`}
       >
         <ThemeProvider
           attribute="class"
