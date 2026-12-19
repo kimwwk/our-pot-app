@@ -595,6 +595,138 @@ describe('changing an AI expense before it is approved', () => {
     });
 });
 
+describe('an AI step that ends by asking the user to approve', () => {
+    // The card shows the context's buffer; approval writes the proposal saved by
+    // confirmChangeSet. They must be the same rows, also when the AI makes its
+    // changes and asks for approval in one step, before React renders.
+    const kenId = 'member-ken';
+
+    beforeEach(async () => {
+        await addMember(kenId, 'Ken');
+        mockAppContext.db = db.asPlugin;
+        mockAppContext.account = await new AccountRepository(db.asPlugin).getById(potId);
+    });
+
+    const lunch = () => ({ type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId: groceriesId, date: '2026-03-02' });
+    const coffee = () => ({ type: 'EXPENSE', amount: 4, merchant: 'Cafe', description: 'Coffee', categoryId: groceriesId, date: '2026-03-02' });
+
+    /** What the saved proposal will write, row by row. */
+    async function savedRows(agent: ReturnType<typeof renderAgent>) {
+        const { requests } = await storedProposal(agent.context().currentChangeSetId!);
+        return requests.map((r) => {
+            const { description, member_id, status } = JSON.parse(r.proposed_data as string);
+            return { description, member_id, status };
+        });
+    }
+
+    /** What the card shows, row by row. */
+    function cardRows(agent: ReturnType<typeof renderAgent>) {
+        return agent.context().getBufferAsArray().map(({ proposedData }) => ({
+            description: proposedData?.description, member_id: proposedData?.member_id, status: proposedData?.status,
+        }));
+    }
+
+    async function writtenRows() {
+        return (await db.query(`SELECT description, member_id, status FROM transactions WHERE date = '2026-03-02' ORDER BY amount DESC`)).values;
+    }
+
+    it('"actually Ken paid", asked in the same step: the card, the proposal and the ledger all have Ken', async () => {
+        const agent = renderAgent({ showCard: true });
+        const draft = await agent.aiCalls('createTransactionChangeRequest', lunch());
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        agent.requestChanges();
+
+        const [changed, confirmed] = await agent.aiCallsInOneStep([
+            ['updateTransactionChangeRequest', { transactionId: (draft as { output: { entityId: string } }).output.entityId, memberId: kenId }],
+            ['confirmChangeSet', { title: 'Lunch, paid by Ken' }],
+        ]);
+
+        expect([changed.type, confirmed.type]).toEqual(['success', 'pause']);
+        const lunchByKen = { description: 'Lunch', member_id: kenId, status: 'pending_reimbursement' };
+        expect(await screen.findByText('Paid by Ken · Pot will reimburse')).toBeTruthy();
+        expect(cardRows(agent)).toEqual([lunchByKen]);
+        expect(await savedRows(agent)).toEqual([lunchByKen]);
+        expect(await agent.approve()).toEqual({ success: true });
+        expect(await writtenRows()).toEqual([lunchByKen]);
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
+    it('a second expense, asked in the same step: the card, the proposal and the ledger all have both', async () => {
+        const agent = renderAgent({ showCard: true });
+        await agent.aiCalls('createTransactionChangeRequest', lunch());
+
+        const [created, confirmed] = await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', coffee()],
+            ['confirmChangeSet', { title: 'Lunch and a coffee' }],
+        ]);
+
+        expect([created.type, confirmed.type]).toEqual(['success', 'pause']);
+        const both = [
+            { description: 'Lunch', member_id: kittyId, status: 'completed' },
+            { description: 'Coffee', member_id: kittyId, status: 'completed' },
+        ];
+        expect(await screen.findByText('2 changes')).toBeTruthy();
+        expect(screen.getByText('Lunch')).toBeTruthy();
+        expect(screen.getByText('Coffee')).toBeTruthy();
+        expect(cardRows(agent)).toEqual(both);
+        expect(await savedRows(agent)).toEqual(both);
+        expect(await agent.approve()).toEqual({ success: true });
+        expect(await writtenRows()).toEqual(both);
+    });
+
+    it('everything in one step, with nothing proposed before: all of it is proposed', async () => {
+        const agent = renderAgent();
+
+        const outcomes = await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', lunch()],
+            ['createTransactionChangeRequest', coffee()],
+            ['confirmChangeSet', { title: 'Lunch and a coffee' }],
+        ]);
+
+        expect(outcomes.map((o) => o.type)).toEqual(['success', 'success', 'pause']);
+        expect((await savedRows(agent)).map((r) => r.description)).toEqual(['Lunch', 'Coffee']);
+        expect(cardRows(agent)).toEqual(await savedRows(agent));
+    });
+
+    it('a change after asking, in the same step, is refused: the card and the proposal still match', async () => {
+        const agent = renderAgent({ showCard: true });
+        const draft = await agent.aiCalls('createTransactionChangeRequest', lunch());
+        const draftId = (draft as { output: { entityId: string } }).output.entityId;
+
+        const [confirmed, created, changed, removed] = await agent.aiCallsInOneStep([
+            ['confirmChangeSet', { title: 'Lunch for review' }],
+            ['createTransactionChangeRequest', coffee()],
+            ['updateTransactionChangeRequest', { transactionId: draftId, memberId: kenId }],
+            ['deleteTransactionChangeRequest', { transactionId: draftId }],
+        ]);
+
+        expect(confirmed.type).toBe('pause');
+        for (const refused of [created, changed, removed]) {
+            expect(refused.type).toBe('error');
+            expect((refused as { errorText: string }).errorText).toContain("waiting for the user's decision, so nothing was changed");
+        }
+        const lunchOnly = [{ description: 'Lunch', member_id: kittyId, status: 'completed' }];
+        expect(await screen.findByText('Lunch for review')).toBeTruthy();
+        expect(cardRows(agent)).toEqual(lunchOnly);
+        expect(await savedRows(agent)).toEqual(lunchOnly);
+        expect(await agent.approve()).toEqual({ success: true });
+        expect(await writtenRows()).toEqual(lunchOnly);
+    });
+
+    it('asked twice in one step: the second request is refused and only one proposal is saved', async () => {
+        const agent = renderAgent();
+
+        const outcomes = await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', lunch()],
+            ['confirmChangeSet', { title: 'Lunch' }],
+            ['confirmChangeSet', { title: 'Lunch again' }],
+        ]);
+
+        expect(outcomes.map((o) => o.type)).toEqual(['success', 'pause', 'error']);
+        expect((await db.query('SELECT title FROM changesets')).values).toEqual([{ title: 'Lunch' }]);
+    });
+});
+
 describe('an AI change by the id of a proposal the user has already approved', () => {
     const kenId = 'member-ken';
 
@@ -794,14 +926,16 @@ describe('an AI change to an expense already in the ledger', () => {
         expect((await db.query(`SELECT deleted_at FROM transactions WHERE id = 'tx-coffee'`)).values[0].deleted_at).toBeTruthy();
     });
 
-    it('proposed for removal in the same AI step as an update, stays removed', async () => {
+    it('proposed for removal in the same AI step as an update, stays removed, and the AI is told', async () => {
         const agent = renderAgent();
 
-        await agent.aiCallsInOneStep([
+        const [, updated] = await agent.aiCallsInOneStep([
             ['deleteTransactionChangeRequest', { transactionId: 'tx-coffee' }],
             ['updateTransactionChangeRequest', { transactionId: 'tx-coffee', amount: 5 }],
         ]);
 
+        expect(updated.type).toBe('error');
+        expect((updated as { errorText: string }).errorText).toContain('already proposed for removal');
         expect(agent.context().getBufferAsArray().map((r) => `${r.operationType} ${r.entityId}`)).toEqual(['delete tx-coffee']);
     });
 

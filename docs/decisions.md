@@ -1,5 +1,51 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] One AI step: the card and approval show the same rows
+
+**Context**: The re-check of #28 found that, within one AI step, the request
+for approval (`confirmChangeSet`) saved the buffer as it was before the step.
+AgentTab reads the ChangeSet context when a tool call starts, and React may not
+render between two calls of one step, so `getBufferAsArray` and
+`transitionToPendingApproval` read an old copy. The card reads the buffer after
+the step has rendered. So [change the payer to Ken, confirm] showed "Paid by
+Ken" on the card while approval wrote "paid by the pot"; [add Coffee, confirm]
+after an earlier Lunch showed both and wrote only Lunch; and [add, add, confirm]
+with nothing before was told "No changes to confirm". These depend on timing:
+in the web build the browser rendered between the two calls, so they did not
+show there, but nothing makes that render happen in time. A change made after
+`confirmChangeSet` in the same step does not depend on timing, and showed in
+the web build: the card listed two expenses, and approving wrote one.
+
+**Decision**:
+- The ChangeSet context keeps the buffer and the status in refs that every
+  action updates at once, before the state update that renders them. Adding,
+  merging, removing and clearing work out the new buffer from the ref.
+  `getBufferAsArray`, `transitionToPendingApproval` and the next execution order
+  read the ref, so every call of a step sees the calls before it. The card still
+  gets a new `getBufferAsArray` on each rendered change, so it updates as before.
+- From `confirmChangeSet` until the user decides, the proposal cannot change:
+  an add, update, removal or a second `confirmChangeSet` is refused, and the AI
+  is told the proposal is waiting for the user's decision. Request changes
+  opens it again. This also holds in the second after approve or discard, before
+  the buffer is cleared; changes there used to be wiped with it.
+- The delayed clear after approve or discard, and the move back to building
+  after a failed approval, happen only if nothing has changed the status since.
+- The card shows only its latest row lookup, not one that finished late.
+
+**Alternatives**:
+- Make AgentTab wait for a render between tool calls: depends on AI SDK
+  internals and still leaves the context's readers out of date.
+- Let `confirmChangeSet` save the buffer after the step's other calls: the
+  calls after it are not known when it runs.
+- Accept changes after `confirmChangeSet` and save them into the proposal too:
+  the card would change under the user while they review it.
+
+**Consequences**:
+- What the card shows and what approval writes are the same rows, also when
+  the AI changes and confirms in one step.
+- An AI that adds a change after asking for approval in the same step gets an
+  error, and has to make it after the user's decision.
+
 ## [2026-12-18] Follow-ups to AI changes and dates after #25 and #26
 
 **Context**: The re-review of #25 and #26 listed follow-ups, none blocking.
