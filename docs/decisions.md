@@ -1,5 +1,47 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] Emulator tests wait for installs to finish, and run without Play services
+
+**Context**: The emulator tests failed at random, with "Target page, context or
+browser has been closed" or "the app never finished starting", and passed on a
+re-run. Nothing saved Android's log, so nobody could say whether the app
+crashed. Repeating the smoke test on 12 fresh boots failed 5 times. The logs
+showed no crash, and two causes:
+- **Android rebuilt the app's screen.** The tests opened the app as soon as the
+  install command returned. Android tells its own services about a new app after
+  that, on a busy emulator up to 25 seconds later. One of them then refreshes the
+  app's resource paths, and Android rebuilds the screen if it is already open.
+  The page the test was using closed, or Playwright hung while attaching to it.
+- **Play services restarted.** About 85 seconds after some boots, Play services
+  load new modules and restart. Android's WebView uses their fonts for about 30
+  seconds after each app start, and Android closes an app that is using another
+  app's provider when that provider's process ends (exit reason
+  `DEPENDENCY DIED`).
+
+**Decision**:
+- When a test fails, it saves Android's log, its crash buffer, why each process
+  of the app ended, the process list, the WebView version, the memory use and the
+  screen (`e2e/android/diagnostics.ts`). The artifact is public: the emulator has
+  no account, the app holds test data, and these workflows use no secrets.
+- `install()` waits until Android has finished with the installation
+  (`am wait-for-broadcast-barrier`).
+- The emulator uses the plain Android image (`default`) instead of `google_apis`.
+
+**Alternatives**: Retrying failed tests would hide a real crash. Turning off
+AndroidX's own emoji font in the app was tried: the WebView still uses the
+provider for just as long, so the app was still closed. Saving the emulator after
+Play services have settled only works until their next update.
+
+**Consequences**:
+- The emulator tests no longer run beside Play services. Nothing they check needs
+  them: analytics is off in test builds, and a beta on the owner's phone covers it.
+- The smoke test passed on 20 of 20 fresh boots, with no rebuild and no forced
+  close, against 7 of 12 before. It also runs in about 40 seconds instead of 95.
+- Both events can happen on a phone: the app reopens on Home, or closes, and a
+  form that was not saved is lost. Saved entries are safe: an entry, or an
+  approved AI change, is written in one SQLite transaction. After one forced
+  rebuild and nine forced closes, the saved rows and balances were unchanged.
+
 ## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
 
 **Context**: Home marked a member "Low" when their top-ups were under half the

@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, execute, query, readSchema, snapshotAll, wrongBalances, requiredEnv, APP_ID, type Row } from './app';
+import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense } from '../ui';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 
@@ -20,12 +21,11 @@ let device: AndroidDevice;
 
 test.beforeAll(async () => {
     device = await connectDevice();
+    await keepWholeLog();
 });
 
 test.afterEach(async ({}, testInfo) => {
-    if (testInfo.status !== testInfo.expectedStatus) {
-        await testInfo.attach('device', { body: await device.screenshot(), contentType: 'image/png' });
-    }
+    await saveDiagnosticsOnFailure(testInfo);
 });
 
 test.afterAll(async () => {
