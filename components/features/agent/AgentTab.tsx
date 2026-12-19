@@ -97,7 +97,7 @@ export function AgentTab() {
             addChangeRequest: changeSetContextRef.current.addChangeRequest,
             removeChangeRequest: changeSetContextRef.current.removeChangeRequest,
             transitionToPendingApproval: changeSetContextRef.current.transitionToPendingApproval,
-            clearBuffer: changeSetContextRef.current.clearBuffer,
+            resetChangeSet: changeSetContextRef.current.resetChangeSet,
             getBufferAsArray: changeSetContextRef.current.getBufferAsArray,
           },
         }

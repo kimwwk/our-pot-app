@@ -76,7 +76,7 @@ function renderAgent({ showCard = false } = {}) {
         addChangeRequest: (...args: Parameters<typeof result.current.addChangeRequest>) => result.current.addChangeRequest(...args),
         removeChangeRequest: (key: string) => result.current.removeChangeRequest(key),
         transitionToPendingApproval: (...args: Parameters<typeof result.current.transitionToPendingApproval>) => result.current.transitionToPendingApproval(...args),
-        clearBuffer: () => result.current.clearBuffer(),
+        resetChangeSet: () => result.current.resetChangeSet(),
         getBufferAsArray: () => result.current.getBufferAsArray(),
     };
 
@@ -96,8 +96,8 @@ function renderAgent({ showCard = false } = {}) {
          * every call here gets the context as it was when the step began.
          */
         async aiCallsInOneStep(calls: [string, Record<string, unknown>][]) {
-            const { addChangeRequest, removeChangeRequest, transitionToPendingApproval, clearBuffer, getBufferAsArray } = result.current;
-            const stepActions = { addChangeRequest, removeChangeRequest, transitionToPendingApproval, clearBuffer, getBufferAsArray };
+            const { addChangeRequest, removeChangeRequest, transitionToPendingApproval, resetChangeSet, getBufferAsArray } = result.current;
+            const stepActions = { addChangeRequest, removeChangeRequest, transitionToPendingApproval, resetChangeSet, getBufferAsArray };
             const outcomes: Awaited<ReturnType<typeof handleToolCall>>[] = [];
             await act(async () => {
                 for (const [toolName, input] of calls) {
@@ -595,6 +595,29 @@ describe('changing an AI expense before it is approved', () => {
     });
 });
 
+const lunchExpense = () => ({ type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId: groceriesId, date: '2026-03-02' });
+const coffeeExpense = () => ({ type: 'EXPENSE', amount: 4, merchant: 'Cafe', description: 'Coffee', categoryId: groceriesId, date: '2026-03-02' });
+
+/** What the saved proposal will write, row by row. */
+async function savedRows(agent: ReturnType<typeof renderAgent>) {
+    const { requests } = await storedProposal(agent.context().currentChangeSetId!);
+    return requests.map((r) => {
+        const { description, member_id, status } = JSON.parse(r.proposed_data as string);
+        return { description, member_id, status };
+    });
+}
+
+/** What the card shows, row by row. */
+function cardRows(agent: ReturnType<typeof renderAgent>) {
+    return agent.context().getBufferAsArray().map(({ proposedData }) => ({
+        description: proposedData?.description, member_id: proposedData?.member_id, status: proposedData?.status,
+    }));
+}
+
+async function writtenRows() {
+    return (await db.query(`SELECT description, member_id, status FROM transactions WHERE date = '2026-03-02' ORDER BY amount DESC`)).values;
+}
+
 describe('an AI step that ends by asking the user to approve', () => {
     // The card shows the context's buffer; approval writes the proposal saved by
     // confirmChangeSet. They must be the same rows, also when the AI makes its
@@ -607,32 +630,9 @@ describe('an AI step that ends by asking the user to approve', () => {
         mockAppContext.account = await new AccountRepository(db.asPlugin).getById(potId);
     });
 
-    const lunch = () => ({ type: 'EXPENSE', amount: 25, merchant: 'Noodle Bar', description: 'Lunch', categoryId: groceriesId, date: '2026-03-02' });
-    const coffee = () => ({ type: 'EXPENSE', amount: 4, merchant: 'Cafe', description: 'Coffee', categoryId: groceriesId, date: '2026-03-02' });
-
-    /** What the saved proposal will write, row by row. */
-    async function savedRows(agent: ReturnType<typeof renderAgent>) {
-        const { requests } = await storedProposal(agent.context().currentChangeSetId!);
-        return requests.map((r) => {
-            const { description, member_id, status } = JSON.parse(r.proposed_data as string);
-            return { description, member_id, status };
-        });
-    }
-
-    /** What the card shows, row by row. */
-    function cardRows(agent: ReturnType<typeof renderAgent>) {
-        return agent.context().getBufferAsArray().map(({ proposedData }) => ({
-            description: proposedData?.description, member_id: proposedData?.member_id, status: proposedData?.status,
-        }));
-    }
-
-    async function writtenRows() {
-        return (await db.query(`SELECT description, member_id, status FROM transactions WHERE date = '2026-03-02' ORDER BY amount DESC`)).values;
-    }
-
     it('"actually Ken paid", asked in the same step: the card, the proposal and the ledger all have Ken', async () => {
         const agent = renderAgent({ showCard: true });
-        const draft = await agent.aiCalls('createTransactionChangeRequest', lunch());
+        const draft = await agent.aiCalls('createTransactionChangeRequest', lunchExpense());
         await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
         agent.requestChanges();
 
@@ -653,10 +653,10 @@ describe('an AI step that ends by asking the user to approve', () => {
 
     it('a second expense, asked in the same step: the card, the proposal and the ledger all have both', async () => {
         const agent = renderAgent({ showCard: true });
-        await agent.aiCalls('createTransactionChangeRequest', lunch());
+        await agent.aiCalls('createTransactionChangeRequest', lunchExpense());
 
         const [created, confirmed] = await agent.aiCallsInOneStep([
-            ['createTransactionChangeRequest', coffee()],
+            ['createTransactionChangeRequest', coffeeExpense()],
             ['confirmChangeSet', { title: 'Lunch and a coffee' }],
         ]);
 
@@ -678,8 +678,8 @@ describe('an AI step that ends by asking the user to approve', () => {
         const agent = renderAgent();
 
         const outcomes = await agent.aiCallsInOneStep([
-            ['createTransactionChangeRequest', lunch()],
-            ['createTransactionChangeRequest', coffee()],
+            ['createTransactionChangeRequest', lunchExpense()],
+            ['createTransactionChangeRequest', coffeeExpense()],
             ['confirmChangeSet', { title: 'Lunch and a coffee' }],
         ]);
 
@@ -690,12 +690,12 @@ describe('an AI step that ends by asking the user to approve', () => {
 
     it('a change after asking, in the same step, is refused: the card and the proposal still match', async () => {
         const agent = renderAgent({ showCard: true });
-        const draft = await agent.aiCalls('createTransactionChangeRequest', lunch());
+        const draft = await agent.aiCalls('createTransactionChangeRequest', lunchExpense());
         const draftId = (draft as { output: { entityId: string } }).output.entityId;
 
         const [confirmed, created, changed, removed] = await agent.aiCallsInOneStep([
             ['confirmChangeSet', { title: 'Lunch for review' }],
-            ['createTransactionChangeRequest', coffee()],
+            ['createTransactionChangeRequest', coffeeExpense()],
             ['updateTransactionChangeRequest', { transactionId: draftId, memberId: kenId }],
             ['deleteTransactionChangeRequest', { transactionId: draftId }],
         ]);
@@ -717,13 +717,149 @@ describe('an AI step that ends by asking the user to approve', () => {
         const agent = renderAgent();
 
         const outcomes = await agent.aiCallsInOneStep([
-            ['createTransactionChangeRequest', lunch()],
+            ['createTransactionChangeRequest', lunchExpense()],
             ['confirmChangeSet', { title: 'Lunch' }],
             ['confirmChangeSet', { title: 'Lunch again' }],
         ]);
 
         expect(outcomes.map((o) => o.type)).toEqual(['success', 'pause', 'error']);
+        expect((outcomes[2] as { errorText: string }).errorText).toMatch(/^A proposal is waiting for the user's decision, so nothing was changed/);
         expect((await db.query('SELECT title FROM changesets')).values).toEqual([{ title: 'Lunch' }]);
+    });
+
+    it('a reset after asking, in the same step, is refused: the proposal stays on the card for the user to decide', async () => {
+        const agent = renderAgent({ showCard: true });
+        await agent.aiCalls('createTransactionChangeRequest', lunchExpense());
+
+        const [confirmed, reset] = await agent.aiCallsInOneStep([
+            ['confirmChangeSet', { title: 'Lunch for review' }],
+            ['resetChangeSet', {}],
+        ]);
+
+        expect(confirmed.type).toBe('pause');
+        expect(reset.type).toBe('error');
+        expect((reset as { errorText: string }).errorText).toMatch(/^A proposal is waiting for the user's decision, so nothing was changed/);
+        expect(agent.context().status).toBe('pending_approval');
+        const lunchOnly = [{ description: 'Lunch', member_id: kittyId, status: 'completed' }];
+        expect(await screen.findByText('Lunch for review')).toBeTruthy();
+        expect(cardRows(agent)).toEqual(lunchOnly);
+        expect(await savedRows(agent)).toEqual(lunchOnly);
+        expect(await agent.approve()).toEqual({ success: true });
+        expect(await writtenRows()).toEqual(lunchOnly);
+    });
+
+    it('when saving the proposal fails, the AI is told it was not saved, and the next request saves it all', async () => {
+        const agent = renderAgent();
+        jest.spyOn(ChangeSetRepository.prototype, 'create').mockRejectedValueOnce(new Error('disk full'));
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+
+        const [, failed] = await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', lunchExpense()],
+            ['confirmChangeSet', { title: 'Lunch' }],
+        ]);
+        expect(failed.type).toBe('error');
+        expect((failed as { errorText: string }).errorText).toBe('Failed to persist changeset: disk full');
+        expect(agent.context().status).toBe('building');
+
+        const outcomes = await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', coffeeExpense()],
+            ['confirmChangeSet', { title: 'Lunch and a coffee' }],
+        ]);
+        expect(outcomes.map((o) => o.type)).toEqual(['success', 'pause']);
+        expect((await savedRows(agent)).map((r) => r.description)).toEqual(['Lunch', 'Coffee']);
+        jest.restoreAllMocks();
+    });
+});
+
+describe('the moments after the user decides on an AI proposal', () => {
+    // The card stays for a second after approve or discard, then the proposal is
+    // cleared. After a failed approval the AI may fix it; half a second later the
+    // proposal opens for changes again. These waits use real time.
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    async function wait(ms: number) {
+        await act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+    }
+
+    /** The AI proposes lunch and asks for approval; returns the id it was told to use for changes. */
+    async function proposeLunch(agent: ReturnType<typeof renderAgent>) {
+        const draft = await agent.aiCalls('createTransactionChangeRequest', lunchExpense());
+        await agent.aiCalls('confirmChangeSet', { title: 'Lunch' });
+        return (draft as { output: { entityId: string } }).output.entityId;
+    }
+
+    const DECISIONS = {
+        approves: async (agent: ReturnType<typeof renderAgent>) => {
+            expect(await agent.approve()).toEqual({ success: true });
+        },
+        discards: async (agent: ReturnType<typeof renderAgent>) => {
+            agent.discard();
+        },
+    };
+
+    it.each(Object.entries(DECISIONS))('when the user %s, a change or a request for approval in the next second is refused; after it, a new proposal starts empty', async (_, decide) => {
+        const agent = renderAgent();
+        await proposeLunch(agent);
+        await decide(agent);
+
+        const refused = await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', coffeeExpense()],
+            ['confirmChangeSet', { title: 'Lunch again' }],
+        ]);
+
+        expect(refused.map((o) => [o.type, (o as { errorText?: string }).errorText])).toEqual([
+            ['error', 'The last proposal was just approved or discarded, so nothing was changed. Try again.'],
+            ['error', 'The last proposal was just approved or discarded, so nothing was changed. Try again.'],
+        ]);
+        expect((await db.query('SELECT title FROM changesets')).values).toEqual([{ title: 'Lunch' }]);
+
+        await wait(1100);
+        expect(agent.context().status).toBe('idle');
+        expect(agent.context().getBufferAsArray()).toEqual([]);
+        await agent.aiCallsInOneStep([
+            ['createTransactionChangeRequest', coffeeExpense()],
+            ['confirmChangeSet', { title: 'A coffee' }],
+        ]);
+        expect((await savedRows(agent)).map((r) => r.description)).toEqual(['Coffee']);
+    });
+
+    it.each(Object.entries(DECISIONS))('when the user %s, a reset and a new draft in the next second: the draft is not cleared with the decided proposal', async (_, decide) => {
+        const agent = renderAgent();
+        await proposeLunch(agent);
+        await decide(agent);
+
+        const outcomes = await agent.aiCallsInOneStep([
+            ['resetChangeSet', {}],
+            ['createTransactionChangeRequest', coffeeExpense()],
+        ]);
+        await wait(1100);
+
+        expect(outcomes.map((o) => o.type)).toEqual(['success', 'success']);
+        expect(agent.context().status).toBe('building');
+        expect(cardRows(agent).map((r) => r.description)).toEqual(['Coffee']);
+    });
+
+    it('a fix asked for within half a second of a failed approval stays waiting for the user', async () => {
+        const agent = renderAgent();
+        const draftId = await proposeLunch(agent);
+        jest.spyOn(ChangeSetRepository.prototype, 'applyChangeSet')
+            .mockResolvedValueOnce({ success: false, error: { type: 'CONSTRAINT', message: 'Lunch could not be written' } });
+        expect((await agent.approve()).success).toBe(false);
+        expect(agent.context().status).toBe('execution_failed');
+
+        const outcomes = await agent.aiCallsInOneStep([
+            ['updateTransactionChangeRequest', { transactionId: draftId, amount: 30 }],
+            ['confirmChangeSet', { title: 'Lunch, fixed' }],
+        ]);
+        await wait(600);
+
+        expect(outcomes.map((o) => o.type)).toEqual(['success', 'pause']);
+        expect(agent.context().status).toBe('pending_approval');
+        expect(await agent.approve()).toEqual({ success: true });
+        expect((await db.query(`SELECT amount FROM transactions WHERE merchant = 'Noodle Bar'`)).values).toEqual([{ amount: 3000 }]);
     });
 });
 

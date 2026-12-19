@@ -458,7 +458,7 @@ export async function handleToolCall(
       addChangeRequest: (key: string, request: NewChangeRequest) => void;
       removeChangeRequest: (key: string) => void;
       transitionToPendingApproval: (metadata: ChangeSetMetadata, db: SQLiteDBConnection) => Promise<string>;
-      clearBuffer: () => void;
+      resetChangeSet: () => void;
       getBufferAsArray: () => ChangeRequest[];
     };
   }

@@ -1,5 +1,40 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] The AI cannot reset a proposal the user is deciding on
+
+**Context**: The review of #29 found one way around its rule that a proposal
+cannot change from `confirmChangeSet` until the user decides: `resetChangeSet`.
+It called `clearBuffer`, which had no check. After [confirmChangeSet,
+resetChangeSet] in one step, the card was gone while the saved proposal stayed
+pending. The user could not approve, discard or ask for changes, so the
+confirm call never got a result. The review also found that a refused confirm
+reached the AI as "Failed to persist changeset: …", which reads like a storage
+error, and that the delayed clear and the 1 s window after a decision had no
+tests.
+
+**Decision**:
+- The AI's reset goes through a new context action, `resetChangeSet`. It is
+  refused while a proposal waits for the user, with the same "waiting for the
+  user's decision" reason as other changes. `clearBuffer` is no longer handed
+  to the AI; only the context's own delayed clear uses it.
+- A reset in the second after approve or discard is still allowed: the
+  proposal is decided, and the buffer is about to be cleared anyway.
+- Refusals are a `ProposalClosedError`. `executeConfirmChangeSet` passes its
+  message on as it is, and keeps "Failed to persist changeset:" for real
+  storage errors.
+
+**Alternatives**:
+- Put the check in `clearBuffer` itself: the delayed clear after approve or
+  discard calls it, and the check would refuse that.
+- Refuse a reset in the second after a decision too: nothing is lost by
+  allowing it, and the AI would only have to send it again.
+
+**Consequences**:
+- From `confirmChangeSet` until the user decides, the AI cannot change or
+  remove the proposal in any way, so the card stays until the user acts.
+- Tests now cover the 1 s window, the delayed clears, the move back after a
+  failed approval, and a failed save.
+
 ## [2026-12-18] One AI step: the card and approval show the same rows
 
 **Context**: The re-check of #28 found that, within one AI step, the request

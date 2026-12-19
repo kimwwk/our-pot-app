@@ -7,6 +7,7 @@ import { ChangeSetRepository } from "../repositories/ChangeSetRepository";
 import type { ChangeSet as DbChangeSet, ChangeRequest as DbChangeRequest } from "../types";
 import type { ChangeRequest, ChangeSetStatus, ChangeSetMetadata, ExecutionError } from "@/lib/ai/types";
 import { mergeChangeRequest } from "@/lib/ai/transformation";
+import { ProposalClosedError } from "@/lib/ai/proposal-closed";
 
 // Re-export types for backward compatibility
 export type { ChangeRequest, ChangeSetStatus, ChangeSetMetadata };
@@ -23,7 +24,7 @@ export interface ChangeSetContextData {
   // Actions
   addChangeRequest: (key: string, request: Omit<ChangeRequest, "id" | "createdAt" | "executionOrder" | "changesetId">) => void;
   removeChangeRequest: (key: string) => void;
-  clearBuffer: () => void;
+  resetChangeSet: () => void; // The AI's resetChangeSet: refused while the user is deciding
   transitionToPendingApproval: (metadata: ChangeSetMetadata, db: SQLiteDBConnection) => Promise<string>; // Returns changeset ID
   transitionToBuilding: () => void;
   transitionToApproved: () => void;
@@ -43,7 +44,7 @@ const ChangeSetContext = createContext<ChangeSetContextData>({
   lastError: null,
   addChangeRequest: () => {},
   removeChangeRequest: () => {},
-  clearBuffer: () => {},
+  resetChangeSet: () => {},
   transitionToPendingApproval: async () => "",
   transitionToBuilding: () => {},
   transitionToApproved: () => {},
@@ -57,6 +58,13 @@ export const useChangeSet = () => useContext(ChangeSetContext);
 
 /** Statuses in which the AI may still change the proposal. */
 const OPEN_FOR_CHANGES: ChangeSetStatus[] = ["idle", "building", "execution_failed"];
+
+/** Statuses in which the proposal is on the card, waiting for the user's decision. */
+const AWAITING_DECISION: ChangeSetStatus[] = ["pending_approval", "executing"];
+
+const WAITING_FOR_DECISION =
+  "A proposal is waiting for the user's decision, so nothing was changed. Make further changes after the user approves, discards or asks for changes.";
+const JUST_DECIDED = "The last proposal was just approved or discarded, so nothing was changed. Try again.";
 
 /** The buffer's requests in the order they are applied. */
 function inOrder(buffer: Map<string, ChangeRequest>): ChangeRequest[] {
@@ -91,11 +99,7 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const assertOpenForChanges = useCallback(() => {
     const current = statusRef.current;
     if (OPEN_FOR_CHANGES.includes(current)) return;
-    throw new Error(
-      current === "pending_approval" || current === "executing"
-        ? "A proposal is waiting for the user's decision, so nothing was changed. Make further changes after the user approves, discards or asks for changes."
-        : "The last proposal was just approved or discarded, so nothing was changed. Try again."
-    );
+    throw new ProposalClosedError(AWAITING_DECISION.includes(current) ? WAITING_FOR_DECISION : JUST_DECIDED);
   }, []);
   const [metadata, setMetadata] = useState<ChangeSetMetadata | null>(null);
   const [currentChangeSetId, setCurrentChangeSetId] = useState<string | null>(null);
@@ -161,6 +165,17 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setLastError(null); // BUG-012: Clear error on reset
     setStatus("idle");
   }, [setBuffer, setStatus]);
+
+  /**
+   * The AI's resetChangeSet: drop the draft and start again. Refused while the
+   * user is deciding: the card would go while the proposal stays pending, and
+   * its confirmChangeSet would never get a result. Allowed once the user has
+   * decided, as the buffer is about to be cleared then anyway.
+   */
+  const resetChangeSet = useCallback(() => {
+    if (AWAITING_DECISION.includes(statusRef.current)) throw new ProposalClosedError(WAITING_FOR_DECISION);
+    clearBuffer();
+  }, [clearBuffer]);
 
   /**
    * Transition from building to pending_approval
@@ -289,7 +304,7 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lastError,
         addChangeRequest,
         removeChangeRequest,
-        clearBuffer,
+        resetChangeSet,
         transitionToPendingApproval,
         transitionToBuilding,
         transitionToApproved,
