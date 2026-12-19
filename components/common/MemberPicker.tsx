@@ -1,15 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { ChevronRight, Check, Wallet } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { ChevronRight, Check } from "lucide-react"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { cn } from "@/lib/utils"
 
 export interface MemberPickerMember {
     id: string
     name: string
-    avatar_url?: string
-    is_kitty?: boolean | 0 | 1
+    is_kitty: boolean | 0 | 1
+    position?: number
 }
 
 interface MemberPickerProps {
@@ -36,7 +36,6 @@ export function MemberPicker({
     const [isOpen, setIsOpen] = useState(false)
 
     const selectedMember = members.find(m => m.id === selectedMemberId)
-    const isKitty = selectedMember?.is_kitty
     const kittyMember = members.find(m => m.is_kitty)
     const humanMembers = members.filter(m => !m.is_kitty)
 
@@ -55,17 +54,14 @@ export function MemberPicker({
             >
                 <div>
                     <span className="text-xs text-muted-foreground block mb-1">Paid by</span>
-                    {isKitty ? (
+                    {selectedMember?.is_kitty ? (
                         <span className="text-base font-medium flex items-center gap-2">
-                            <Wallet className="h-4 w-4 text-primary" />
+                            <MemberAvatar member={selectedMember} size={24} />
                             {kittyLabel}
                         </span>
                     ) : selectedMember ? (
                         <div className="flex items-center gap-2">
-                            <Avatar className="h-5 w-5">
-                                <AvatarImage src={selectedMember.avatar_url} />
-                                <AvatarFallback className="text-[10px]">{selectedMember.name[0]}</AvatarFallback>
-                            </Avatar>
+                            <MemberAvatar member={selectedMember} size={24} />
                             <span className="text-base font-medium">{selectedMember.name}</span>
                             <span className="text-xs text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">reimburse</span>
                         </div>
@@ -91,15 +87,7 @@ export function MemberPicker({
                             )}
                             type="button"
                         >
-                            <div className={cn(
-                                "h-11 w-11 rounded-full flex items-center justify-center",
-                                selectedMemberId === kittyMember.id ? "bg-primary/15" : "bg-muted/60"
-                            )}>
-                                <Wallet className={cn(
-                                    "h-5 w-5",
-                                    selectedMemberId === kittyMember.id ? "text-primary" : "text-muted-foreground"
-                                )} />
-                            </div>
+                            <MemberAvatar member={kittyMember} size={44} />
                             <div className="flex-1 text-left">
                                 <p className="text-base font-medium">{kittyLabel}</p>
                                 <p className="text-xs text-muted-foreground">{kittySubtitle}</p>
@@ -129,10 +117,7 @@ export function MemberPicker({
                                     )}
                                     type="button"
                                 >
-                                    <Avatar className="h-11 w-11">
-                                        <AvatarImage src={member.avatar_url} />
-                                        <AvatarFallback>{member.name[0]}</AvatarFallback>
-                                    </Avatar>
+                                    <MemberAvatar member={member} size={44} />
                                     <div className="flex-1 text-left">
                                         <p className="text-base font-medium">{member.name}</p>
                                         <p className="text-xs text-amber-600">{memberSubtitle}</p>

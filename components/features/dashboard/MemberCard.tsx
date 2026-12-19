@@ -1,7 +1,7 @@
 "use client";
 
 import { Member } from "@/lib/data/types";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { MemberAvatar } from "@/components/common/MemberAvatar";
 import { formatCurrency } from "@/lib/utils/format";
 import { useMemberStats } from "@/lib/data/hooks/useMemberStats";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
@@ -17,26 +17,13 @@ export function MemberCard({ member, onClick }: MemberCardProps) {
     const { account } = useAccount();
     const { contributed, owedByKitty, isLoading } = useMemberStats(member.id);
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map(word => word[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2);
-    };
-
     return (
         <motion.button
             whileTap={{ scale: 0.96 }}
             onClick={onClick}
             className="flex flex-col items-center p-4 rounded-xl border bg-card hover:bg-accent transition-colors text-left w-full"
         >
-            <Avatar className="h-16 w-16 mb-3">
-                <AvatarFallback className="bg-primary/10 text-primary font-semibold text-lg">
-                    {getInitials(member.name)}
-                </AvatarFallback>
-            </Avatar>
+            <MemberAvatar member={member} size={64} className="mb-3" />
 
             <h3 className="font-medium text-sm truncate w-full text-center">
                 {member.name}

@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react"
 import { Member, Transaction } from "@/lib/data/types"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { formatCurrency } from "@/lib/utils/format"
 import { FitText } from "@/components/common/FitText"
 import { useMemberStats } from "@/lib/data/hooks/useMemberStats"
@@ -87,27 +87,13 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
 
     if (!member) return null
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map(word => word[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
-
     const currency = account?.currency || "GBP"
 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Member Header */}
             <div className="py-6 flex flex-col items-center">
-                <Avatar className="h-20 w-20 mb-3">
-                    <AvatarImage src={member.avatar_url} />
-                    <AvatarFallback className="bg-primary/10 text-primary font-semibold text-2xl">
-                        {getInitials(member.name)}
-                    </AvatarFallback>
-                </Avatar>
+                <MemberAvatar member={member} size={80} className="mb-3" />
                 <h2 className="text-xl font-semibold">{member.name}</h2>
             </div>
 

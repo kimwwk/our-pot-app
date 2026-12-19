@@ -15,7 +15,7 @@ import {
     FormTextArea,
     SheetActions
 } from "@/components/common/sheet"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
@@ -147,14 +147,10 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                     {/* Main Fields Card */}
                     <FormCard>
                         <FormFieldButton
+                            iconClassName="bg-transparent"
                             icon={
                                 selectedMember ? (
-                                    <Avatar className="h-7 w-7">
-                                        <AvatarImage src={selectedMember.avatar_url} />
-                                        <AvatarFallback className="text-[10px]">
-                                            {selectedMember.name[0]}
-                                        </AvatarFallback>
-                                    </Avatar>
+                                    <MemberAvatar member={selectedMember} size={40} />
                                 ) : (
                                     <div className="w-7 h-7 rounded-full bg-muted" />
                                 )

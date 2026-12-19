@@ -1,9 +1,3 @@
-// Pot/Account emoji options
-export const POT_EMOJIS = [
-    "🏠", "🏡", "🏢", "💰", "🐷", "🎯", "🎁", "✈️",
-    "🚗", "👨‍👩‍👧‍👦", "❤️", "🌴", "🎉", "📚", "🐕", "⚽",
-];
-
 export interface Currency {
     code: string;
     name: string;

@@ -6,6 +6,7 @@ import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { formatCurrency } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
+import { MemberAvatar } from "@/components/common/MemberAvatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Users } from "lucide-react";
 
@@ -60,10 +61,7 @@ export function MemberContributionsCard() {
                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-warning group-hover:w-1.5 transition-all" />
 
                     <div className="flex items-center gap-3">
-                        {/* Avatar */}
-                        <div className="h-10 w-10 rounded-full bg-warning/10 flex items-center justify-center text-warning font-bold shrink-0">
-                            {member.name.charAt(0).toUpperCase()}
-                        </div>
+                        <MemberAvatar member={member} size={40} />
 
                         {/* Info: the name gives way so the amounts always show in full */}
                         <div className="flex-1 min-w-0">
@@ -109,10 +107,7 @@ export function MemberContributionsCard() {
                                     index !== healthyMembers.length - 1 && "border-b border-border"
                                 )}
                             >
-                                {/* Avatar */}
-                                <div className="h-9 w-9 rounded-full bg-primary/20 flex items-center justify-center text-primary text-sm font-bold shrink-0">
-                                    {member.name.charAt(0).toUpperCase()}
-                                </div>
+                                <MemberAvatar member={member} size={40} />
 
                                 {/* Name and Progress */}
                                 <div className="flex-1 min-w-0">

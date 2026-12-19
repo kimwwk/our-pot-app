@@ -2,12 +2,14 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import { Check } from "lucide-react"
+import { CategoryIcon } from "@/components/common/IconTile"
 import { cn } from "@/lib/utils"
 
 export interface CategoryPickerCategory {
     id: string
     name: string
     icon?: string
+    color?: string
 }
 
 interface CategoryPickerOverlayProps {
@@ -80,17 +82,17 @@ export function CategoryPickerOverlay({
                                         className={cn(
                                             "relative flex flex-col items-center gap-2 p-4 rounded-2xl transition-all active:scale-95",
                                             selectedCategoryId === cat.id
-                                                ? "bg-foreground text-background shadow-lg"
+                                                ? "bg-primary/10 ring-2 ring-primary"
                                                 : "bg-muted/40 hover:bg-muted/60"
                                         )}
                                         type="button"
                                     >
-                                        <span className="text-3xl">{cat.icon || '📦'}</span>
+                                        <CategoryIcon icon={cat.icon} color={cat.color} size={44} />
                                         <span className="text-xs font-medium text-center leading-tight">
                                             {cat.name}
                                         </span>
                                         {selectedCategoryId === cat.id && (
-                                            <div className="absolute top-2 right-2">
+                                            <div className="absolute top-2 right-2 text-primary">
                                                 <Check className="h-4 w-4" />
                                             </div>
                                         )}
