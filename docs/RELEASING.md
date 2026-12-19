@@ -20,6 +20,7 @@ flowchart LR
 | Release Production (Play production track) | by hand, from `develop`, with a beta tag, after the owner approves the run | `our-pot-api.kivov-digital.workers.dev` | `X.Y.Z` | Play production + GitHub release |
 | Build Android AAB (Test) | by hand | production | `X.Y.Z` | workflow artifact only, **never upload it to Play** |
 | Build Android APK (Dev) | by hand | production | `X.Y.Z`, app id `com.ourpot.app.dev` | workflow artifact only |
+| Play status (read-only) | by hand, from `develop` | none | none | nothing: reads Play, writes the run summary |
 
 Nothing runs on a push, tag, schedule or another workflow, and nothing moves a
 build from one track to another by itself. The Test AAB carries the production
@@ -95,7 +96,44 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
    it in Play Console → Test and release → Testing → Internal testing → Create new
    release.
 6. Internal testing has no review; the phone gets the update from the Play Store,
-   usually within minutes.
+   usually within minutes. If it does not, run **Play status** (next section) to
+   see what Play has.
+
+## Check what Play has (Play status)
+
+**Play status (read-only)** asks Google Play, with the beta key, what it has for
+`com.ourpot.app`. Run it when a beta does not reach the phone, or after any release:
+- GitHub → Actions → **Play status (read-only)** → Run workflow → Use workflow
+  from **develop**, or
+- `gh workflow run play-status.yml --ref develop -R kimwwk/our-pot-app`
+
+It refuses to run from any other branch. The run summary (and the log) shows:
+- **Tracks**: every track (internal, alpha, beta, production and any custom closed
+  track) with each release's name, versionCodes, status (`draft`, `inProgress`,
+  `halted`, `completed`), userFraction and release notes languages.
+- **Review state**: each release's state, e.g. `NOT_SENT_FOR_REVIEW`,
+  `IN_REVIEW`, `NOT_APPROVED` or `PUBLISHED`.
+- **Testers**: for each testing track, how many Google Groups Play lists as
+  testers, or the error Play returns. The addresses are left out because this
+  repo's run logs are public. Email-list testers (the usual internal testing
+  setup) cannot be read through the API; check them in Play Console.
+- **Errors**: any call the beta key may not make, also shown as warnings on the
+  run. The other calls still run; the run fails only if the key does not work or
+  nothing at all could be read (neither the track list nor any review state).
+
+It changes nothing on Play: it opens an edit only to read, then deletes it
+without committing. But Play allows one open edit per app per service account,
+so opening one ends any other open edit made with the beta key, such as the one
+Release Beta uploads through. Play status therefore shares Release Beta's
+concurrency group: it waits while a beta is being cut, and a beta started
+meanwhile waits for it (about a minute). GitHub keeps only one waiting run per
+group, so do not start it while a second beta is queued: it would replace that
+queued beta.
+
+If the internal track shows the beta as `completed` and `PUBLISHED`, Play is
+serving it and the cause is on the phone's side: the Google account signed in to
+the Play Store must be on the internal testers email list and must have accepted
+the opt-in link (see "Internal testers and the opt-in link" below).
 
 ## Release to production (only after the owner's go)
 

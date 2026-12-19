@@ -1,5 +1,43 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Read-only Play status workflow with the beta key
+
+**Context**: Release Beta reported 2.1.2-beta.2 as uploaded to internal testing,
+but the owner's phone saw no update, and nobody but the owner can open Play
+Console. We need to see what Play has for each beta without it.
+
+**Decision**: `play-status.yml`, run by hand from `develop` in the `play-beta`
+environment, runs `.github/scripts/play-status.mjs`. The script signs a JWT with
+the beta service account key using Node's own crypto and calls the Play
+Developer API with plain `fetch`. It opens an edit, lists every track and the
+testers of each testing track, deletes the edit without committing, and reads
+each track's review state with `tracks.releases.list`. A failed call is
+reported and the rest still run. The job shares Release Beta's concurrency
+group (`release-beta`). The key comes in only through the step's
+environment. The output is scrubbed of the account's email and key id, and
+lists only how many tester Google Groups each track has, because this repo's
+run logs are public.
+
+**Alternatives**: `googleapis` or `google-auth-library` would add an install
+step and a dependency to pin, for a few HTTP calls. A separate read-only service
+account would need the owner to create a key and grant it access; the beta key
+can already open edits, and any call it may not make is reported, not fatal.
+Putting the key in a file for a CLI tool would leave it on disk.
+
+**Consequences**:
+- Play allows one open edit per app per service account: opening one ends any
+  other open edit made with the same key. A status run during a Release Beta
+  upload would make the upload fail after its beta tag is pushed, and a beta
+  upload during a status run would end the status edit. Sharing the
+  `release-beta` concurrency group keeps them apart. GitHub keeps one pending
+  run per group, so starting Play status while a second beta is queued replaces
+  that queued beta.
+- Release Production uses a separate service account (the production key), so
+  its edits are not affected. If one account were ever used for both keys, a
+  status run could end a production upload's edit too.
+- Email-list testers cannot be read through the API, so the workflow cannot show
+  whether the owner's account is on the internal testers list.
+
 ## [2026-12-18] The app stops resending to the AI after 3 failed tool rounds in a row
 
 **Context**: When an AI tool call fails (for example a yen amount with
