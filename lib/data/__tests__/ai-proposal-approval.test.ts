@@ -22,6 +22,7 @@ import { AccountRepository } from '@/lib/data/repositories/AccountRepository';
 import { handleToolCall } from '@/lib/ai/transformation';
 import { ChangeSetReviewWidget } from '@/components/features/agent/ChangeSetReviewWidget';
 import type { Account } from '@/lib/data/types';
+import { getTodayDateString } from '@/lib/utils';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
 // The proposal card reads the database and the pot from the app's contexts.
@@ -252,6 +253,15 @@ describe('an AI proposal', () => {
         expect((await db.query(`SELECT category_id, amount FROM transactions WHERE merchant = 'Toy Shop'`)).values)
             .toEqual([{ category_id: kidsRow.id, amount: 1200 }]);
         expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
+    it('takes an empty date on a new expense as today, like no date', async () => {
+        const agent = renderAgent();
+
+        const outcome = await agent.aiCalls('createTransactionChangeRequest', { type: 'EXPENSE', amount: 4, description: 'Milk', categoryId: groceriesId, date: '' });
+
+        expect(outcome.type).toBe('success');
+        expect((outcome as { output: { enrichedToolInput: { date: string } } }).output.enrichedToolInput.date).toBe(getTodayDateString());
     });
 
     it('is applied at most once', async () => {
