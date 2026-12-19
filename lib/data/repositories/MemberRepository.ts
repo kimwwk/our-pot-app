@@ -59,7 +59,7 @@ export class MemberRepository extends BaseRepository {
         return row?.count ?? 0;
     }
 
-    async create(member: Member): Promise<void> {
+    async create(member: Omit<Member, 'position'>): Promise<void> {
         await this.executeNonQuery(
             `INSERT INTO members (id, account_id, name, role, is_kitty, avatar_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             [member.id, member.account_id, member.name, member.role, member.is_kitty ? 1 : 0, member.avatar_url, member.created_at, member.updated_at]

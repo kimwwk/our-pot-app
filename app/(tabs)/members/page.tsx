@@ -19,7 +19,7 @@ function money(amount: number, currency: string): string {
     return formatCurrency(shown(amount, currency), currency);
 }
 
-const THE_POT = { name: "The Pot", is_kitty: true };
+const THE_POT = { name: "The Pot", is_kitty: true, position: 0 };
 
 export default function MembersPage() {
     const { account } = useAccount();

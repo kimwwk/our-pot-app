@@ -13,6 +13,8 @@ const CatInPot = createLucideIcon("cat-in-pot", [
 
 // People differ in colour and in shape, so colour is never the only difference.
 // 8 colours and 7 shapes: the pair first repeats with the 57th person.
+// A person's look is their place in these two lists. Changing the order or the
+// length of either one gives everybody a new look, so leave both as they are.
 const COLOURS = [
     "text-sky-800 dark:text-sky-300",
     "text-orange-800 dark:text-orange-300",
@@ -42,14 +44,25 @@ const SHAPES = [
     "M24 3.5A19.5 19.5 0 0 1 43.5 23V38A6.5 6.5 0 0 1 37 44.5H11A6.5 6.5 0 0 1 4.5 38V23A19.5 19.5 0 0 1 24 3.5Z",
 ]
 
-/** Two letters for a name ("Mina" → "Mi", "Mary Ann" → "MA"), one for a script with wide letters ("陳大文" → "陳"). */
+/** Chinese, Japanese and Korean characters. */
+const CJK = /[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}]/u
+
+const segmenter = new Intl.Segmenter()
+/** What a reader sees as separate characters: 👩‍🚀 and 🇯🇵 are one each. */
+const characters = (text: string) => Array.from(segmenter.segment(text), ({ segment }) => segment)
+
+/**
+ * Two letters for a name: "Mina" → "Mi", "Mary Ann" → "MA". A Chinese, Japanese
+ * or Korean name gives its last two characters, because the first is the family
+ * name that a household shares: "王小明" → "小明".
+ */
 export function memberLetters(name: string): string {
-    const words = name.match(/[\p{L}\p{M}\p{N}]+/gu)
+    const words = name.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu)
     // A name with no letters, such as an emoji, shows its first character.
-    if (!words) return Array.from(name.trim())[0] ?? "?"
-    const [first, second = ""] = Array.from(words[0])
-    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(first)) return first
-    return first.toUpperCase() + (words.length > 1 ? Array.from(words[1])[0].toUpperCase() : second)
+    if (!words) return characters(name.trim())[0] ?? "?"
+    const [first, second = ""] = characters(words[0])
+    if (CJK.test(first)) return characters(words.join("")).filter((character) => CJK.test(character)).slice(-2).join("")
+    return first.toUpperCase() + (words.length > 1 ? characters(words[1])[0].toUpperCase() : second)
 }
 
 interface MemberAvatarProps {
@@ -76,7 +89,8 @@ export function MemberAvatar({ member, size = 40, className }: MemberAvatarProps
         )
     }
 
-    const position = member.position ?? 0
+    const { position } = member
+    const letters = memberLetters(member.name)
     return (
         <svg
             aria-hidden="true"
@@ -98,9 +112,10 @@ export function MemberAvatar({ member, size = 40, className }: MemberAvatarProps
                 textAnchor="middle"
                 dominantBaseline="central"
                 fill="currentColor"
-                className="text-[18px] font-extrabold tracking-tight"
+                // Two of these are as wide as three or four other letters.
+                className={cn("font-extrabold tracking-tight", CJK.test(letters) ? "text-[15px]" : "text-[18px]")}
             >
-                {memberLetters(member.name)}
+                {letters}
             </text>
         </svg>
     )

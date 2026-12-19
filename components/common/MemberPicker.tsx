@@ -9,7 +9,7 @@ export interface MemberPickerMember {
     id: string
     name: string
     is_kitty: boolean | 0 | 1
-    position?: number
+    position: number
 }
 
 interface MemberPickerProps {

@@ -23,7 +23,7 @@ export interface Member {
      * 0 for the first person added to the pot, 1 for the next, counting removed
      * people. Not a column: MemberRepository works it out. It decides the avatar.
      */
-    position?: number;
+    position: number;
     created_at: string;
     updated_at: string;
     deleted_at?: string;
