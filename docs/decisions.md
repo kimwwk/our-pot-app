@@ -1,5 +1,42 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Settings links to the privacy policy, opened in the phone's browser
+
+**Context**: Google Play's User Data policy asks apps that handle personal or
+financial data to link their privacy policy inside the app, not only in Play
+Console. No build of the app had one. The policy is on the marketing site at
+https://our-pot-site.kivov-digital.workers.dev/privacy.
+
+**Decision**: Settings has a new "About" group, just above the app icon and
+version, with one row, "Privacy Policy" (title case, like the other rows). It
+opens the page in the phone's browser. The address is one constant,
+`PRIVACY_POLICY_URL` in `lib/constants/links.ts`, so a new domain is a one-line
+change. The row is a plain link (`<a target="_blank" rel="noopener noreferrer">`).
+On Android, Capacitor sends any navigation to a host other than the app's own
+(`https://localhost`) to the system as a VIEW intent (`Bridge.launchIntent`;
+Capacitor's config docs: "By default, all external URLs are opened in the
+external browser"), so the page opens in the user's browser and the app stays on
+Settings. On the web build it opens a new tab. The row ends in an "open in new"
+icon instead of a chevron and says "Opens in your browser". The Android smoke
+test taps it on the emulator and checks that Android logged a VIEW intent for
+the policy's host and that the app did not leave Settings.
+
+**Alternatives**: `@capacitor/browser` (Custom Tabs) would keep the page looking
+part of the app, but adds a native plugin, a `cap sync` and a Gradle change for
+one link, and nothing else in the app opens outside pages. Loading the page
+inside the app's WebView would need `server.allowNavigation`, which Capacitor
+says is not for production, and would leave only the back gesture to return.
+
+**Consequences**:
+- No new dependency and no native change.
+- If `server.allowNavigation` ever lists the site's host, the link would open
+  inside the app instead; the smoke test would then fail.
+- The README's support address is now ourpot.inquery@gmail.com
+  (support@our-pot.com no longer works). The app itself shows no support
+  contact; this change did not add one.
+- When the site moves to its own domain, change `PRIVACY_POLICY_URL` and the
+  Play Console listing together.
+
 ## [2026-12-18] Entries are saved only with a real YYYY-MM-DD date
 
 **Context**: The review of #24 found that Add Expense, Add Contribution and
