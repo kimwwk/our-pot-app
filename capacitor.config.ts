@@ -18,7 +18,7 @@ const config: CapacitorConfig = {
       },
       // The app's database is not encrypted. With true, the plugin still makes an encrypted settings
       // file at every start, and the app cannot open once Android puts that file back from a backup.
-      androidIsEncryption: false,
+      androidIsEncryption: true,
       androidBiometric: {
         biometricAuth : false,
         biometricTitle : "Biometric login for capacitor sqlite",
