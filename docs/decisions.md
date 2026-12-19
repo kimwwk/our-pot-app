@@ -1,5 +1,50 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] The first start is all or nothing, and finishes what 2.1.1 left half done
+
+**Context**: Android can rebuild or close the app seconds after an install. Up to
+2.1.1 the first start saved its work in separate steps: a migration, then the
+record that it ran; the pot, then "The Pot" member, then each category. Closed
+after migration 2 but before its record, every later start failed with "duplicate
+column name" and showed a grey placeholder. Closed while the starting data was
+written, the rest stayed missing, because a later start skips it once a pot
+exists. A test that closes the app after every statement left 8 of the 28 points
+broken.
+
+**Decision**:
+- A migration and its record are one transaction, and so is all starting data.
+  Each is one `executeSet` call. On Android the plugin opens, runs and commits it
+  inside that call, so no transaction is left open if the screen is rebuilt
+  between two calls. Table changes are undone with the rest. `PRAGMA foreign_keys`
+  does nothing inside a transaction, but the plugin already turns it on when it
+  opens the database. The emulator smoke test checks this on the real plugin.
+- If migration 2's column is there without its record, only the record is added.
+- A pot without some of its starting data gets the rest at the next start. A row
+  that was never written can be told from a removed one: nothing in any release
+  deletes a member or category row, removing only sets `deleted_at`, and starting
+  rows share the pot's `created_at`. The rows must be the first ones of the list,
+  in the order 2.1.1 wrote them. Any other pot is left alone.
+- If the user has made or removed a category with the name of a missing one, ours
+  is added as already removed: they see no second one, and the next start finds
+  nothing missing, whatever they rename later.
+- When the database cannot open, every tab shows "Our Pot couldn't open your data.
+  Close the app and open it again."
+
+**Alternatives**:
+- `beginTransaction` and `commitTransaction` around several calls: a rebuild
+  between the calls would leave the transaction open and the database locked.
+- A migration 3 that adds the missing rows once: every phone would get a new
+  record, also those with nothing to repair.
+- Count the starting rows only: the v2.1.1 test data has a pot with five of them
+  that was never cut off.
+
+**Consequences**:
+- A phone that works today gets no write it did not get before.
+- The list of starting categories must not change: pots already on phones are
+  compared with it. The tests fail if it does.
+- A pot made with "Create New Pot" is still written in separate steps, but a start
+  now finishes it the same way.
+
 ## [2026-12-19] Emulator tests wait for installs to finish, and run without Play services
 
 **Context**: The emulator tests failed at random, with "Target page, context or
