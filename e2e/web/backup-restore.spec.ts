@@ -5,7 +5,7 @@
  */
 import fs from 'fs';
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
-import { openApp, query, snapshot, allTables, wrongBalances, type Row } from './app';
+import { openApp, query, execute, snapshot, allTables, wrongBalances, type Row } from './app';
 import { addExpense, balanceHeading } from '../ui';
 
 async function createBackup(page: Page, testInfo: TestInfo): Promise<string> {
@@ -60,6 +60,7 @@ test('restoring a backup brings back every record exactly as it was', async ({ p
     await openApp(page);
     await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
     await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Dining Out' });
+    await execute(page, `UPDATE categories SET icon = 'lucide:utensils' WHERE name = 'Dining Out'; UPDATE accounts SET emoji = 'lucide:heart';`);
     const atBackup = await everything(page);
     const file = await createBackup(page, testInfo);
 
