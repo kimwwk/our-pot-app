@@ -4,13 +4,16 @@
  * Fresh install, add an expense through the UI, kill and relaunch the app,
  * and check the expense and the balance are still there. Then check that the
  * native backup format (the plugin's JSON export, which the app's backup and
- * restore use) brings back every record. Then check that the privacy policy
- * link in Settings leaves the app for the phone's browser.
+ * restore use) brings back every record. Then approve an AI proposal, with the
+ * AI API mocked, and check it is saved once by the native database plugin. Then
+ * check that the privacy policy link in Settings leaves the app for the phone's
+ * browser.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading } from '../ui';
+import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { exportAndReimport } from './backup';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
@@ -91,6 +94,36 @@ test('the native backup format brings back every record', async () => {
         expect(restored[table], table).toHaveLength(original[table].length);
     }
     expect(recalculatedBalances).toEqual(original.accounts.map(({ id, balance }) => ({ id, balance })));
+});
+
+test('an AI proposal is saved once when Approve is tapped twice, and Home shows the new balance', async () => {
+    await freshInstall();
+    const page = await launch(device);
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    await mockAiApi(page, [
+        toolCalls({
+            toolName: 'createTransactionChangeRequest',
+            input: { type: 'EXPENSE', amount: 45.5, merchant: 'Loblaws', description: 'Loblaws', categoryId: groceries.id },
+        }),
+        toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Groceries' } }),
+        text('Added the groceries.'),
+    ]);
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await page.getByPlaceholder(/Paste notes/).fill('Groceries 45.50 at Loblaws');
+    await page.getByRole('button', { name: /Parse/ }).click();
+
+    await page.getByRole('button', { name: 'check Approve' }).evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+    });
+
+    // Shown again once the proposal is approved and cleared, so after anything the second tap did.
+    await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+    expect(await query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Loblaws', amount: 4550 }]);
+    expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
+    expect(await wrongBalances(page)).toEqual([]);
+    await page.getByRole('link', { name: /Home/ }).click();
+    await expect(balanceHeading(page)).toHaveText(/-.*45\.50/);
 });
 
 test('the privacy policy in Settings opens in the phone\'s browser', async () => {

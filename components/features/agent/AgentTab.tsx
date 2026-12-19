@@ -154,14 +154,16 @@ export function AgentTab() {
   const handleApprove = async () => {
     const currentDb = dbRef.current;
     const currentAccount = accountRef.current;
+    const changeSetId = changeSetContext.currentChangeSetId;
 
-    if (!currentDb || !currentAccount || !changeSetContext.currentChangeSetId) {
+    if (!currentDb || !currentAccount || !changeSetId) {
       return;
     }
+    if (!changeSetContext.takeDecision(changeSetId)) return;
 
     try {
       const repo = new ChangeSetRepository(currentDb);
-      const result = await repo.applyChangeSet(changeSetContext.currentChangeSetId);
+      const result = await repo.applyChangeSet(changeSetId);
 
       if (result.success) {
         changeSetContext.transitionToApproved();
@@ -201,6 +203,8 @@ export function AgentTab() {
   };
 
   const handleReject = (feedback?: string) => {
+    if (!changeSetContext.takeDecision(changeSetContext.currentChangeSetId)) return;
+
     if (pendingConfirmationResolver.current) {
       pendingConfirmationResolver.current({
         success: false,
@@ -217,6 +221,8 @@ export function AgentTab() {
   };
 
   const handleDiscard = () => {
+    if (!changeSetContext.takeDecision(changeSetContext.currentChangeSetId)) return;
+
     changeSetContext.transitionToRejected();
     if (pendingConfirmationResolver.current) {
       pendingConfirmationResolver.current({

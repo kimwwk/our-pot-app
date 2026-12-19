@@ -177,6 +177,29 @@ test('a reset the AI asks for after asking for approval, in the same step, is re
     expect(JSON.stringify(requests[1])).toContain("waiting for the user's decision");
 });
 
+test('a double tap on Approve saves the expenses once, and the AI is told only that they were approved', async ({ page }) => {
+    await openApp(page);
+    const requests = await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
+    await askTheAgent(page, 'Groceries 45.50 at Loblaws, beer 12');
+    const requestsBefore = requests.length;
+
+    await page.getByRole('button', { name: 'check Approve' }).evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+    });
+
+    await expect(page.getByText('Changes applied successfully')).toBeVisible();
+    await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible(); // the proposal is cleared
+    expect(await query(page, 'SELECT merchant, amount FROM transactions ORDER BY merchant')).toEqual([
+        { merchant: 'Beer Store', amount: 1200 },
+        { merchant: 'Loblaws', amount: 4550 },
+    ]);
+    expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
+    expect(await wrongBalances(page)).toEqual([]);
+    expect(requests).toHaveLength(requestsBefore + 1);
+    expect(JSON.stringify(requests[requestsBefore])).toContain('approved and applied successfully');
+});
+
 /** A screenshot once the screen's animations have finished. */
 async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
