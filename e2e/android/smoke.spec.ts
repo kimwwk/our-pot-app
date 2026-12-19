@@ -211,7 +211,7 @@ test('the app says so when its database cannot be opened', async ({}, testInfo) 
     await execute(page, 'ALTER TABLE accounts RENAME TO accounts_renamed;');
     await stop(device);
 
-    page = await launch(device, (candidate) => candidate.getByText("Our Pot couldn't open your data. Close the app and open it again."));
+    page = await launch(device, (candidate) => candidate.getByText("Our Pot couldn't open your data. Close the app and open it again. Don't uninstall the app: that deletes your records."));
 
     await expect(balanceHeading(page)).toBeHidden();
     await testInfo.attach('database-cannot-open.png', { body: await device.screenshot(), contentType: 'image/png' });

@@ -36,7 +36,10 @@ it('says so in place of the tab when the database cannot be set up', async () =>
     show();
 
     const message = await screen.findByRole('alert');
-    expect(message.textContent).toBe("Our Pot couldn't open your data. Close the app and open it again.");
+    expect(message.textContent).toBe(
+        "Our Pot couldn't open your data. Close the app and open it again. " +
+        "Don't uninstall the app: that deletes your records."
+    );
     expect(screen.queryByText(/tab,/)).toBeNull();
 });
 

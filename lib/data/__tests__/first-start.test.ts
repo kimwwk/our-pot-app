@@ -9,11 +9,12 @@
  * half-done one. The next start must finish it without touching the user's records.
  */
 import { createPot } from '@/lib/data/actions/createPot';
+import { migrations } from '@/lib/data/migrations/migrate';
 import { CategoryRepository } from '@/lib/data/repositories/CategoryRepository';
 import { createV2_1_1Database, firstStartOfV2_1_1 } from './helpers/databases';
 import { NodeSQLiteConnection } from './helpers/node-sqlite';
 import { findLostData, snapshot, USER_TABLES } from './helpers/snapshot';
-import { readSchema, silenceAppLogs, startApp, usePlatform, type Platform } from './helpers/app-start';
+import { LATEST_MIGRATION, readSchema, silenceAppLogs, startApp, usePlatform, type Platform } from './helpers/app-start';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'web') } }));
 
@@ -98,6 +99,30 @@ describe.each<Platform>(['android', 'web'])('a first start that is cut off (%s)'
 
         expect(await snapshot(after.asPlugin, USER_TABLES)).toEqual(before);
         expect((await after.query('SELECT version FROM schema_migrations')).values).toEqual([{ version: 1 }, { version: 2 }]);
+    });
+
+    it('leaves nothing of a later migration that stops half way, so the next start can apply it', async () => {
+        const db = await createV2_1_1Database();
+        await startApp(db.asPlugin);
+        const before = await snapshot(db.asPlugin);
+        const schema = await readSchema(db.asPlugin);
+        const addColumn = 'ALTER TABLE accounts ADD COLUMN later TEXT;';
+        const later = { version: LATEST_MIGRATION + 1, description: 'A later migration', up: `${addColumn}\nINSERT INTO no_such_table (id) VALUES (1);` };
+        migrations.push(later);
+        try {
+            await expect(startApp(db.asPlugin)).rejects.toThrow('no_such_table');
+            expect(await snapshot(db.asPlugin)).toEqual(before);
+            expect(await readSchema(db.asPlugin)).toEqual(schema);
+
+            later.up = addColumn;
+            const after = await snapshot((await startAgain(db)).asPlugin);
+
+            expect(findLostData(before, after)).toEqual([]);
+            expect(after.accounts[0]).toHaveProperty('later', null);
+            expect(after.schema_migrations.at(-1)).toMatchObject({ version: later.version, description: later.description });
+        } finally {
+            migrations.pop();
+        }
     });
 });
 

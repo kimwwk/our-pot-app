@@ -28,7 +28,8 @@ broken.
   is added as already removed: they see no second one, and the next start finds
   nothing missing, whatever they rename later.
 - When the database cannot open, every tab shows "Our Pot couldn't open your data.
-  Close the app and open it again."
+  Close the app and open it again. Don't uninstall the app: that deletes your
+  records." Reinstalling is the next thing a user would try.
 
 **Alternatives**:
 - `beginTransaction` and `commitTransaction` around several calls: a rebuild

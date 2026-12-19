@@ -18,6 +18,7 @@ export default function TabsLayout({
             <main className="flex min-h-screen items-center justify-center px-8">
                 <p role="alert" className="max-w-xs text-center text-lg font-medium text-foreground">
                     Our Pot couldn&apos;t open your data. Close the app and open it again.
+                    Don&apos;t uninstall the app: that deletes your records.
                 </p>
             </main>
         )
