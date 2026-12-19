@@ -23,6 +23,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { Transaction } from "@/lib/data/types"
 import { toast } from "sonner"
+import { isCalendarDate } from "@/lib/utils"
 import { formatCurrency, parseCurrency, toAmountInput, toStoredAmount } from "@/lib/utils/format"
 
 interface EditContributionSheetProps {
@@ -108,6 +109,11 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
             return
         }
 
+        if (!isCalendarDate(date)) {
+            toast.error("Please pick a date")
+            return
+        }
+
         setIsSaving(true)
         try {
             const repo = new TransactionRepository(db)
@@ -162,7 +168,9 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
         }
     }
 
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId && isCalendarDate(date)
+    // Once loaded: a contribution saved with a blank date by an older version needs one now.
+    const dateMissing = !!transaction && !isCalendarDate(date)
 
     return (
         <>
@@ -213,7 +221,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                             </FormCard>
 
                             {/* Optional Details with Delete */}
-                            <CollapsibleSection title="More options">
+                            <CollapsibleSection title="More options" forceExpanded={dateMissing}>
                                 <FormDateInput label="Date" value={date} onChange={setDate} />
                                 <FormDivider />
                                 <FormTextArea
@@ -248,6 +256,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                             canSubmit={!!canSubmit}
                             isSubmitting={isSaving}
                             submittingLabel="Saving..."
+                            errorMessage={dateMissing ? "Please pick a date" : undefined}
                         />
                     </>
                 )}

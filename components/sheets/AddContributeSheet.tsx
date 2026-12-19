@@ -22,7 +22,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { ulid } from "ulid"
 import { toast } from "sonner"
-import { getTodayDateString } from "@/lib/utils"
+import { getTodayDateString, isCalendarDate } from "@/lib/utils"
 import { formatCurrency, parseCurrency, toStoredAmount } from "@/lib/utils/format"
 
 interface AddContributeSheetProps {
@@ -81,6 +81,11 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
             return
         }
 
+        if (!isCalendarDate(date)) {
+            toast.error("Please pick a date")
+            return
+        }
+
         setIsSubmitting(true)
         try {
             const repo = new TransactionRepository(db)
@@ -116,7 +121,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
     }
 
     const currency = account?.currency || "GBP"
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId && isCalendarDate(date)
     const hasDetails = !!note || date !== getTodayDateString()
 
     return (
@@ -189,6 +194,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                     canSubmit={!!canSubmit}
                     isSubmitting={isSubmitting}
                     submittingLabel="Adding..."
+                    errorMessage={isCalendarDate(date) ? undefined : "Please pick a date"}
                 />
             </AnimatedSheet>
 

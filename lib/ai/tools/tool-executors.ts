@@ -12,7 +12,7 @@ import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
 import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { TransactionRepository, type TransactionFilters } from "@/lib/data/repositories/TransactionRepository";
-import { validateAndConvertAmount, validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
+import { validateAndConvertAmount, validateDate, validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
 import type { ChangeRequest } from "../types";
 import type { Member } from "@/lib/data/types";
 import { getTodayDateString } from "@/lib/utils";
@@ -245,6 +245,8 @@ export async function executeUpdateTransactionChangeRequest(
   },
   currency?: string
 ): Promise<ExecutorResult> {
+  if (params.date !== undefined) validateDate(params.date);
+
   // BUSINESS LOGIC: Build enriched tool input (only changed fields in database format)
   const enrichedToolInput: Record<string, unknown> = {
     transactionId: params.transactionId, // For extractEntityId to find

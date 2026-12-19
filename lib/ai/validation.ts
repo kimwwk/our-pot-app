@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseLocalDate } from "@/lib/utils";
+import { getTodayDateString, isCalendarDate, parseLocalDate } from "@/lib/utils";
 import { currencyDecimals } from "@/lib/utils/format";
 
 /**
@@ -54,9 +54,12 @@ export function convertCentsToDecimal(amountInCents: number): number {
 }
 
 /**
- * Business rule: date cannot be in the future
+ * Business rules: a date is a real day written YYYY-MM-DD, and not in the future
  */
 export function validateDate(dateString: string): void {
+  if (!isCalendarDate(dateString)) {
+    throw new Error(`Date must be a real day written YYYY-MM-DD, such as ${getTodayDateString()}. Leave it out for today.`);
+  }
   const date = parseLocalDate(dateString);
   const now = new Date();
   // Set now to start of day for fair comparison
@@ -122,7 +125,7 @@ export function validateTransactionProposal(data: unknown, currency: string = "G
     const amountInCents = validateAndConvertAmount(parsed.amount, currency);
 
     // Business rule validations
-    if (parsed.date) {
+    if (parsed.date !== undefined) {
       validateDate(parsed.date);
     }
     validateCategoryForExpense(parsed.type, parsed.categoryId);

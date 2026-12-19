@@ -21,7 +21,7 @@ import {
 import { useCategories } from "@/lib/data/hooks/useCategories"
 import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
-import { getTodayDateString } from "@/lib/utils"
+import { getTodayDateString, isCalendarDate } from "@/lib/utils"
 
 export interface NewExpense {
     description: string
@@ -97,7 +97,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
 
     const handleSubmit = () => {
         const amountNum = parseFloat(amount)
-        if (amountNum > 0 && selectedCategory) {
+        if (amountNum > 0 && selectedCategory && isCalendarDate(date)) {
             const finalMemberId = memberId || kittyMember?.id
 
             if (!finalMemberId) {
@@ -118,11 +118,12 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
         }
     }
 
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory && isCalendarDate(date)
 
     // Validation errors
     const categoryError = showValidationErrors && !selectedCategory ? "Please select a category" : undefined
     const amountError = showValidationErrors && (!amount || parseFloat(amount) <= 0) ? "Please enter an amount" : undefined
+    const dateError = showValidationErrors && !isCalendarDate(date) ? "Please pick a date" : undefined
 
     const handleAttemptSubmit = () => {
         setShowValidationErrors(true)
@@ -225,7 +226,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                     submitLabel="Save Expense"
                     canSubmit={!!canSubmit}
                     onAttemptSubmit={handleAttemptSubmit}
-                    errorMessage={showValidationErrors && !canSubmit ? (categoryError || amountError) : undefined}
+                    errorMessage={showValidationErrors && !canSubmit ? (categoryError || amountError || dateError) : undefined}
                 />
             </AnimatedSheet>
 

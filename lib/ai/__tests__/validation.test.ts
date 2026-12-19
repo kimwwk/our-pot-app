@@ -40,6 +40,18 @@ describe('validateTransactionProposal', () => {
         expect(validateTransactionProposal(proposal(15.5))).toMatchObject({ valid: true, converted: { amount: 1550 } });
     });
 
+    it.each(['', '2026-3-02', '2026-02-30', 'yesterday'])('refuses the date %j', (date) => {
+        expect(validateTransactionProposal({ ...proposal(15), date })).toMatchObject({
+            valid: false,
+            errors: [{ error: 'BUSINESS_RULE_VIOLATION', message: expect.stringContaining('YYYY-MM-DD') }],
+        });
+    });
+
+    it('accepts a real past date, and no date at all (today)', () => {
+        expect(validateTransactionProposal({ ...proposal(15), date: '2026-03-02' })).toMatchObject({ valid: true, converted: { date: '2026-03-02' } });
+        expect(validateTransactionProposal(proposal(15))).toMatchObject({ valid: true });
+    });
+
     it('explains why a fractional yen amount is refused', () => {
         expect(validateTransactionProposal(proposal(15.5), 'JPY')).toEqual({
             valid: false,
@@ -66,5 +78,20 @@ describe('an AI update to the amount of a yen transaction', () => {
     it('keeps two decimals for a pot without a currency given', async () => {
         const result = await executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', amount: 16.5 });
         expect(result).toMatchObject({ success: true, enrichedToolInput: { amount: 1650 } });
+    });
+});
+
+describe('an AI update to the date of a transaction', () => {
+    const db = {} as SQLiteDBConnection;
+
+    it.each(['', '2026-3-02', '2026-02-30'])('refuses %j', async (date) => {
+        await expect(
+            executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', date }),
+        ).rejects.toThrow('YYYY-MM-DD');
+    });
+
+    it('accepts a real past date', async () => {
+        const result = await executeUpdateTransactionChangeRequest(db, 'pot-1', { transactionId: 'tx-1', date: '2026-03-02' });
+        expect(result).toMatchObject({ success: true, enrichedToolInput: { date: '2026-03-02' } });
     });
 });

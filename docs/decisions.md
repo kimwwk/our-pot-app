@@ -1,5 +1,30 @@
 # Architecture & Design Decisions
 
+## [2026-12-18] Entries are saved only with a real YYYY-MM-DD date
+
+**Context**: The review of #24 found that Add Expense, Add Contribution and
+Edit Contribution saved the date field as it was, and the date picker's Clear
+button gives `''`. AI dates were only checked for being in the future, so
+`2026-3-02` got through. The activity list finds a month's entries by
+comparing YYYY-MM-DD dates as text, so such rows show in no month.
+
+**Decision**: `isCalendarDate` (`lib/utils.ts`) accepts only a real day written
+YYYY-MM-DD. The three screens will not save without one and say "Please pick a
+date"; Edit Contribution opens its date field when a stored date is not valid.
+AI creates and updates are refused with a message showing the expected form,
+and an empty AI date is refused too (leaving the date out still means today).
+AI updates now also refuse future dates, like creates.
+
+**Alternatives**: Falling back to today when the date is blank, as Edit Expense
+falls back to the stored date, would save a date the user did not choose. A
+migration to repair or constrain existing rows is not needed for new entries,
+and existing rows are left as they are.
+
+**Consequences**:
+- No migration; rows already saved with a bad date are untouched and still show
+  in no month until edited.
+- Edit Expense keeps its fallback to the stored date when the field is cleared.
+
 ## [2026-12-18] Changing a proposed AI expense changes the proposal, not the ledger
 
 **Context**: The review of #23 found that an AI change to an expense still in
