@@ -9,6 +9,7 @@
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
+import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading } from '../ui';
 import { exportAndReimport } from './backup';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
@@ -18,12 +19,11 @@ let device: AndroidDevice;
 
 test.beforeAll(async () => {
     device = await connectDevice();
+    await keepWholeLog();
 });
 
 test.afterEach(async ({}, testInfo) => {
-    if (testInfo.status !== testInfo.expectedStatus) {
-        await testInfo.attach('device', { body: await device.screenshot(), contentType: 'image/png' });
-    }
+    await saveDiagnosticsOnFailure(testInfo);
 });
 
 test.afterAll(async () => {
@@ -34,6 +34,18 @@ test.afterAll(async () => {
 async function freshInstall() {
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
+}
+
+/**
+ * How many times a link to this site was handed to Android. Capacitor hands over a link to
+ * another host as a VIEW intent, which the system logs
+ * ("START u0 {act=android.intent.action.VIEW dat=https://host/...}").
+ */
+async function countViewIntents(url: string) {
+    const log = (await device.shell("logcat -d -b system 'ActivityTaskManager:I' '*:S'")).toString();
+    return log.split('\n')
+        .filter((line) => line.includes('act=android.intent.action.VIEW') && line.includes(`dat=https://${new URL(url).host}`))
+        .length;
 }
 
 test('an expense added by hand is still there after the app restarts', async () => {
@@ -95,16 +107,11 @@ test('the privacy policy in Settings opens in the phone\'s browser', async () =>
     await privacyPolicy.click({ trial: true }); // waits until the row is still and nothing covers it
     const row = await privacyPolicy.boundingBox();
     if (!row) throw new Error('the privacy policy row is not on screen');
-    await device.shell('logcat -c');
+    const before = await countViewIntents(PRIVACY_POLICY_URL);
     await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
 
-    // Capacitor hands a link to another host to Android as a VIEW intent, which
-    // the system logs ("START u0 {act=android.intent.action.VIEW dat=https://host/...}").
-    const host = new URL(PRIVACY_POLICY_URL).host;
-    const viewIntentLogged = async () => (await device.shell('logcat -d')).toString()
-        .split('\n')
-        .some((line) => line.includes('act=android.intent.action.VIEW') && line.includes(`dat=https://${host}`));
-    await expect.poll(viewIntentLogged, { message: 'no VIEW intent for the privacy policy', timeout: 20_000 }).toBe(true);
+    await expect.poll(() => countViewIntents(PRIVACY_POLICY_URL), { message: 'no VIEW intent for the privacy policy', timeout: 20_000 })
+        .toBeGreaterThan(before);
     // The app itself stays on Settings: the page did not load inside its WebView.
     expect(new URL(page.url()).pathname).toMatch(/^\/settings/);
 });

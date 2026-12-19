@@ -24,11 +24,21 @@ export async function connectDevice(): Promise<AndroidDevice> {
     return device;
 }
 
-/** Install over whatever is there, keeping the app's data, like a Play Store update. */
+/**
+ * Install over whatever is there, keeping the app's data, like a Play Store update,
+ * and wait until Android has finished with the installation.
+ *
+ * Android tells its own services about the new app after the install command returns, on
+ * a busy emulator up to 25 seconds after. One of them then refreshes the app's resource
+ * paths, and Android rebuilds the app's screen if it is already open. The page a test is
+ * using closes with the old screen, and Playwright hangs if it was just attaching to it.
+ */
 export async function install(device: AndroidDevice, apkPath: string) {
     // -r replace and keep data, -t allow test builds, -d allow a lower versionCode,
     // -S read the APK from stdin (Playwright appends its size).
     await device.installApk(fs.readFileSync(apkPath), { args: ['-r', '-t', '-d', '-S'] });
+    const output = (await device.shell('am wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads')).toString();
+    if (!output.includes('barrier passed')) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
 }
 
 export async function uninstall(device: AndroidDevice) {
@@ -39,11 +49,9 @@ export async function uninstall(device: AndroidDevice) {
  * Start the app and wait until it has finished starting: the home screen's
  * balance only renders after the database is open, migrated and seeded.
  *
- * Returns the page that shows the home screen, looked up afresh on every try.
- * Right after a fresh install, the first page Playwright finds for the app is
- * sometimes not the live one: in CI it stayed on "Loading..." while the screen
- * showed the app ready, or it was closed. Holding on to that first page made
- * launches fail at random.
+ * Returns the page that shows the home screen, looked up afresh on every try:
+ * if Android rebuilds the app's screen while it starts, the first page is not
+ * the live one.
  */
 export async function launch(device: AndroidDevice): Promise<Page> {
     // Every caller has stopped or reinstalled the app, so a WebView still listed
