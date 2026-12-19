@@ -6,7 +6,7 @@
  * database is read through the app's own native SQLite plugin.
  */
 import fs from 'fs';
-import { _android, expect, type AndroidDevice, type Page } from '@playwright/test';
+import { _android, expect, type AndroidDevice, type Locator, type Page } from '@playwright/test';
 import { balanceHeading } from '../ui';
 
 /** CI builds use the dev application id (see build-debug-apk.sh). */
@@ -48,12 +48,13 @@ export async function uninstall(device: AndroidDevice) {
 /**
  * Start the app and wait until it has finished starting: the home screen's
  * balance only renders after the database is open, migrated and seeded.
+ * Pass `shown` to wait for something else the app shows when it has started.
  *
- * Returns the page that shows the home screen, looked up afresh on every try:
+ * Returns the page that shows it, looked up afresh on every try:
  * if Android rebuilds the app's screen while it starts, the first page is not
  * the live one.
  */
-export async function launch(device: AndroidDevice): Promise<Page> {
+export async function launch(device: AndroidDevice, shown: (page: Page) => Locator = balanceHeading): Promise<Page> {
     // Every caller has stopped or reinstalled the app, so a WebView still listed
     // is from the old process: wait until it is gone so it can't be picked below.
     await expect.poll(() => appWebViews(device).length, { message: 'the app from before is still running', timeout: 30_000 }).toBe(0);
@@ -63,7 +64,7 @@ export async function launch(device: AndroidDevice): Promise<Page> {
     const deadline = Date.now() + 60_000;
     let seen = 'no WebView of the app';
     while (Date.now() < deadline) {
-        const found = await findHomePage(device);
+        const found = await findPage(device, shown);
         if (found.page) return found.page;
         seen = found.seen;
         await new Promise((resolve) => setTimeout(resolve, 500));
@@ -81,8 +82,8 @@ function appWebViews(device: AndroidDevice) {
     return device.webViews().filter((webView) => webView.pkg() === APP_ID);
 }
 
-/** The app's page that shows the home screen's balance, and what was found, for the error message. */
-async function findHomePage(device: AndroidDevice): Promise<{ page?: Page; seen: string }> {
+/** The app's page with `shown` on screen, and what was found, for the error message. */
+async function findPage(device: AndroidDevice, shown: (page: Page) => Locator): Promise<{ page?: Page; seen: string }> {
     const seen: string[] = [];
     for (const webView of appWebViews(device)) {
         const pages = await within(5_000, async () => (await webView.page()).context().pages());
@@ -91,8 +92,8 @@ async function findHomePage(device: AndroidDevice): Promise<{ page?: Page; seen:
             continue;
         }
         for (const page of pages) {
-            if (await within(5_000, () => balanceHeading(page).isVisible())) return { page, seen: '' };
-            seen.push(`process ${webView.pid()}: ${page.url()} without the balance`);
+            if (await within(5_000, () => shown(page).isVisible())) return { page, seen: '' };
+            seen.push(`process ${webView.pid()}: ${page.url()} without ${shown(page)}`);
         }
     }
     return { seen: seen.join('; ') || 'no WebView of the app' };
