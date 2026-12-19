@@ -5,19 +5,20 @@
 # On a phone, the Play Store updates the WebView by itself, whatever the Android version. An
 # emulator keeps the one from the day its Android version came out, and the app needs a browser
 # with Chromium 111 or newer (the default of Next.js).
-# This installs the WebView of Android 15, with Chromium 124. It works on Android 8 and newer.
+# This installs the WebView of Android 14, with Chromium 113. It works on Android 7 and newer, as
+# the app does.
 set -euo pipefail
 
 NEEDED=111
-APK_URL=https://android.googlesource.com/platform/external/chromium-webview/+/refs/tags/android-15.0.0_r1/prebuilt/x86_64/webview.apk
-APK_SHA256=b76f0b24f2f3f90dbbc7c23007721428b74eb0b2b969dc8315b5a9dc98469c8f
+APK_URL=https://android.googlesource.com/platform/external/chromium-webview/+/refs/tags/android-14.0.0_r1/prebuilt/x86_64/webview.apk
+APK_SHA256=8e8b2eed6c71f9f4def2395f92683dce42071109795e5b4cad3d82a0fa367f48
 # Emulator images are signed with Android's public test key, and take an update only from the same one.
 KEY_URL=https://android.googlesource.com/platform/build/+/refs/tags/android-10.0.0_r1/target/product/security/testkey
 KEY_SHA256=495675d32e89a149d5abe191f4e9c0e218b9068714e9b53a7c91e164a0741a23
 CERTIFICATE_SHA256=a4384ba815b9499a5ce349b4e33c1755278873fe2eac150a068823f526e6dbde
 
-webview_version() {
-    adb shell dumpsys webviewupdate | sed -n 's/.*Current WebView package[^:]*: (\(.*\), \([0-9.]*\)).*/\2/p'
+webview_version() { # the first one listed: after an update, the one Android came with is there too
+    adb shell dumpsys package com.android.webview | awk -F= '/versionName=/ && !seen { print $2; seen = 1 }'
 }
 
 download() { # <address> <file> <sha256>; the site gives files as base64
@@ -26,7 +27,7 @@ download() { # <address> <file> <sha256>; the site gives files as base64
 }
 
 version=$(webview_version)
-echo "This emulator's WebView has Chromium ${version:-unknown}"
+echo "This emulator's WebView has Chromium $version"
 if [ "${version%%.*}" -ge "$NEEDED" ]; then exit 0; fi
 
 work=$(mktemp -d)

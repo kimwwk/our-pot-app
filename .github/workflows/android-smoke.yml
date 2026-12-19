@@ -6,35 +6,50 @@ name: Android smoke test
 # approving an AI proposal saves it once. Also check that the app opens with
 # every record after Android put back its own backup of it, on a reinstall or a
 # new phone. The full list is at the top of e2e/android/smoke.spec.ts.
+#
+# A second job makes and restores a backup file on Android 10, where the app saves
+# it in another way. It is not a required check, so it does not block a pull request.
+# To try that job on another Android version, such as Android 9 (API level 28):
+#   gh workflow run android-smoke.yml --ref develop -f older_api_level=28 -R kimwwk/our-pot-app
 
 on:
   pull_request:
     branches: [develop, main]
-  # gh workflow run android-smoke.yml --ref <branch> -f api_level=29 -R kimwwk/our-pot-app
   workflow_dispatch:
     inputs:
-      api_level:
-        description: 'Android version of the emulator, as its API level (29 is Android 10)'
-        default: '34'
+      older_api_level:
+        description: 'Android version for the backup test, as its API level (29 is Android 10)'
+        default: '29'
 
 concurrency:
-  group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.api_level) }}
+  group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.older_api_level) }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  API_LEVEL: ${{ inputs.api_level || '34' }}
   # Plain Android, without Google Play services: they restart by themselves soon after
   # boot, and Android then closes every app whose WebView is using their fonts.
   IMAGE: default
 
 jobs:
   smoke:
-    name: Emulator smoke test
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Emulator smoke test # a required check: keep the name
+            api_level: '34'
+            tests: smoke backup-file
+          - name: Backup on an older Android
+            api_level: ${{ inputs.older_api_level || '29' }}
+            tests: backup-file
+    env:
+      API_LEVEL: ${{ matrix.api_level }}
 
     steps:
       - name: Checkout code
@@ -101,13 +116,13 @@ jobs:
           disable-animations: true
           script: |
             bash e2e/android/update-webview.sh
-            npx playwright test -c e2e/android smoke backup-file
+            npx playwright test -c e2e/android ${{ matrix.tests }}
 
       - name: Upload test report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: android-smoke-report
+          name: android-smoke-report-${{ matrix.api_level }}
           path: |
             playwright-report/android
             test-results/android
