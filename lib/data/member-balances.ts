@@ -2,7 +2,7 @@ import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
 import type { Account, Member } from "./types";
 import { MemberRepository } from "./repositories/MemberRepository";
 import { TransactionRepository, type PayerTotal } from "./repositories/TransactionRepository";
-import { currencyDecimals } from "@/lib/utils/format";
+import { currencyDecimals, toStoredAmount } from "@/lib/utils/format";
 
 /**
  * Who has paid what into a pot, their equal share of its spending, and the
@@ -25,6 +25,8 @@ export interface MemberBalance {
     paidIn: number;
     /** The part of `paidIn` they paid from their own pocket. */
     ownPocket: number;
+    /** The part of `ownPocket` still waiting to be paid back. */
+    toBePaidBack: number;
     share: number;
     /** How much more than the smallest share this one carries, from splitting leftover coins. */
     rounding: number;
@@ -52,6 +54,15 @@ export interface PotBalances {
 }
 
 const isPot = (member: Member | undefined) => !!member && Number(member.is_kitty) === 1;
+
+/**
+ * An amount rounded to what the screen can show. A yen pot can hold fractions
+ * of a yen from before it switched to yen: less than half a yen counts as 0,
+ * so it never reads "-¥0" or "owes the pot ¥0".
+ */
+export function shown(amount: number, currency: string): number {
+    return toStoredAmount(amount / 100, currency);
+}
 
 /** Where leftover coins go: the member added first, then the next. Never changes when a name does. */
 function byJoining(a: Member, b: Member): number {
@@ -85,11 +96,11 @@ export function splitEqually(total: number, count: number, currency: string): nu
  */
 export function computePotBalances(members: Member[], totals: PayerTotal[], currency: string): PotBalances {
     const memberById = new Map(members.map((m) => [m.id, m]));
-    const people = new Map<string, { member: Member; paidIn: number; ownPocket: number }>();
+    const people = new Map<string, { member: Member; paidIn: number; ownPocket: number; toBePaidBack: number }>();
     const person = (member: Member) => {
         let entry = people.get(member.id);
         if (!entry) {
-            entry = { member, paidIn: 0, ownPocket: 0 };
+            entry = { member, paidIn: 0, ownPocket: 0, toBePaidBack: 0 };
             people.set(member.id, entry);
         }
         return entry;
@@ -132,6 +143,7 @@ export function computePotBalances(members: Member[], totals: PayerTotal[], curr
                 entry.ownPocket += total;
                 notPaidBack += total;
                 if (row.status === "completed") markedCompleted += total;
+                if (row.status === "pending_reimbursement") entry.toBePaidBack += total;
             }
         }
     }
@@ -145,6 +157,7 @@ export function computePotBalances(members: Member[], totals: PayerTotal[], curr
         removed: !!entry.member.deleted_at,
         paidIn: entry.paidIn,
         ownPocket: entry.ownPocket,
+        toBePaidBack: entry.toBePaidBack,
         share: shares[i],
         rounding: shares[i] - smallest,
         balance: entry.paidIn - shares[i],

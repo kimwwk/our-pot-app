@@ -1,5 +1,36 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
+
+**Context**: Home marked a member "Low" when their top-ups were under half the
+average, or less than what they were waiting to be paid back. It ignored their
+share, so Home could say "Needs to top up" about someone the Members tab said
+the pot owes. Home also said "Owes ¥5,000" beside a member the pot owes.
+
+**Decision**:
+- "Low" means one thing: the member's balance on the Members tab is below
+  zero. The card says "Needs to top up" with that same amount. Less than half
+  a coin counts as even, as on the Members tab.
+- Home reads the Members tab's own calculation (`loadPotBalances`). There is
+  no second one.
+- An expense waiting to be paid back reads "To be paid back ¥X", not "Pot owes
+  ¥X". On the Members tab "owes" is about the whole balance, and a member can
+  owe the pot overall while one of their expenses waits to be paid back.
+- When both apply, the second line ends in "(already counted)": the balance
+  already includes what they paid themselves.
+- The "Nudge" button is gone, because it did nothing.
+
+**Alternatives**:
+- Never mark a member "Low" while they wait to be paid back: hides that they
+  owe the pot, and still disagrees with the Members tab when little is spent.
+- Keep the average of top-ups and fix single cases: two rules for one question.
+
+**Consequences**:
+- A member with few or no top-ups is not "Low" while the pot owes them or they
+  are even, for example before anything is spent.
+- Paying a member back raises what they need to top up by the same amount, as
+  it already lowers their balance on the Members tab.
+
 ## [2026-12-19] Members tab: paid in, equal share and balance from today's rows
 
 **Context**: The product brief of 2026-12-19 (section 4, roadmap Now 3) asks

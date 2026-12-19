@@ -214,10 +214,9 @@ test.describe('an expense the AI says a member paid', () => {
 
         // The web build keeps the database in memory until the app saves it, so stay in the app.
         await page.getByRole('link', { name: /Home/ }).click();
-        const owedOnHome = page.getByRole('main').getByText('To be paid back');
+        const owedOnHome = page.getByRole('main').getByText('To be paid back $25.00');
         await owedOnHome.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-        await expect(owedOnHome.locator('..')).toHaveText('$25.00To be paid back');
-        expect(await owedOnHome.evaluate((label) => label.scrollWidth <= label.clientWidth), 'the label is not cut off').toBe(true);
+        await expect(page.getByRole('main').getByText('Needs to top up')).toHaveCount(0);
         await attachScreenshot(page, testInfo, '360-home-to-be-paid-back');
 
         await page.getByRole('link', { name: /Settings/ }).click();

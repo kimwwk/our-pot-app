@@ -65,7 +65,7 @@ export function MemberContributionsCard() {
                             {member.name.charAt(0).toUpperCase()}
                         </div>
 
-                        {/* Info: the name gives way so the amount always shows in full */}
+                        {/* Info: the name gives way so the amounts always show in full */}
                         <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
                                 <span className="text-sm font-bold text-foreground truncate">
@@ -74,21 +74,20 @@ export function MemberContributionsCard() {
                                 <span className="shrink-0 text-[10px] font-bold text-warning bg-warning/10 px-1.5 py-0.5 rounded uppercase">
                                     Low
                                 </span>
-                            </div>
-                            <div className="flex flex-wrap items-baseline gap-x-2">
-                                <span className="shrink-0 whitespace-nowrap text-sm font-bold text-warning">
-                                    {formatCurrency(member.pendingReimbursement || member.totalContributed, currency)}
-                                </span>
-                                <span className="text-xs text-muted-foreground">
-                                    {member.pendingReimbursement > 0 ? "To be paid back" : "Needs to top up"}
+                                <span className="ml-auto shrink-0 whitespace-nowrap text-sm font-bold text-primary">
+                                    {formatCurrency(member.totalContributed, currency)}
                                 </span>
                             </div>
+                            <p className="text-xs text-muted-foreground">
+                                Needs to top up <span className="whitespace-nowrap text-sm font-bold text-warning">{formatCurrency(-member.balance, currency)}</span>
+                            </p>
+                            {/* What they owe the pot already takes this into account */}
+                            {member.pendingReimbursement > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    To be paid back <span className="whitespace-nowrap">{formatCurrency(member.pendingReimbursement, currency)}</span> (already counted)
+                                </p>
+                            )}
                         </div>
-
-                        {/* Action button */}
-                        <button className="h-8 px-3 rounded-lg bg-surface-lighter hover:bg-muted text-[10px] font-bold text-foreground transition-colors border border-border uppercase tracking-wide shrink-0">
-                            Nudge
-                        </button>
                     </div>
                 </motion.div>
             ))}

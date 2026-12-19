@@ -5,24 +5,15 @@ import { useRouter } from "next/navigation";
 import { Info, Loader2, PiggyBank, Plus, Users } from "lucide-react";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useMemberBalances } from "@/lib/data/hooks/useMemberBalances";
-import type { MemberBalance, PotBalances } from "@/lib/data/member-balances";
+import { shown, type MemberBalance, type PotBalances } from "@/lib/data/member-balances";
 import { MemberDetailSheet } from "@/components/sheets/MemberDetailSheet";
 import { Member } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { FitText } from "@/components/common/FitText";
-import { formatCurrency, formatDate, toStoredAmount } from "@/lib/utils/format";
+import { formatCurrency, formatDate } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
-
-/**
- * An amount rounded to what the screen can show. A yen pot can hold fractions
- * of a yen from before it switched to yen: less than half a yen counts as 0,
- * so it never reads "-¥0" or "owes the pot ¥0".
- */
-function shown(amount: number, currency: string): number {
-    return toStoredAmount(amount / 100, currency);
-}
 
 function money(amount: number, currency: string): string {
     return formatCurrency(shown(amount, currency), currency);
