@@ -48,6 +48,30 @@ accounting words: fair share, balance, ahead, owes, own pocket, rounding.
   fails if an old one comes back on the Members tab.
 - The sheet of one person still says "Reimburse", as the entries and the expense form do.
 
+## [2026-12-19] The SQLite plugin's encryption setting is off
+
+**Context**: `androidIsEncryption` was `true` in `capacitor.config.ts`, although the app has always
+opened its database unencrypted. With that setting the plugin makes an encrypted settings file at
+every start. Android backs the file up, but its key never leaves the phone. After a reinstall, or on
+a new phone, Android puts the file back, the plugin cannot read it and does not start, and the app
+never opens. Every release up to 2.1.2-beta.6 has this.
+
+**Decision**:
+- `androidIsEncryption` is `false`. The plugin then never touches the file, so a phone that is
+  already stuck opens again after the update.
+- The file is left out of Android's cloud backup and phone-to-phone transfer, as AndroidX asks for
+  such files: `backup_rules.xml` for Android 11 and older, `data_extraction_rules.xml` for Android 12
+  and newer. Phones that had an older version still have the file.
+
+**Alternatives considered**:
+- *Only leave the file out of the backups*: rejected. Phones that are stuck now, and backups made by
+  older versions, already hold it.
+- *Turn Android's backup off (`allowBackup`)*: not decided here. It is the only copy for anyone who
+  never made a backup file.
+
+**Consequences**: The setting must be on again, with a way to survive a restored backup, before the
+app can encrypt its database. Backup files made in the app are not affected: they were never encrypted.
+
 ## [2026-12-19] One set of line icons for categories, members and pots
 
 **Context**: Categories and pots showed emoji, which every phone draws in its own
