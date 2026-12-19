@@ -22,3 +22,23 @@ export async function addExpense(page: Page, expense: { amount: string; merchant
 export function balanceHeading(page: Page) {
     return page.getByRole('main').getByRole('heading', { level: 1 });
 }
+
+/** A backup file: its path, or its content when the app runs on a phone that cannot see this computer's files. */
+type BackupFile = string | { name: string; mimeType: string; buffer: Buffer };
+
+/** Open Restore in Settings and pick a file. */
+export async function chooseBackupFile(page: Page, file: BackupFile) {
+    await page.getByRole('link', { name: /Settings/ }).click();
+    await page.getByRole('button', { name: /Restore from Backup/ }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: /Select Backup File/ }).click();
+    await (await chooser).setFiles(file);
+}
+
+/** Restore a backup in Settings, and wait until the app says it is restored. */
+export async function restoreBackup(page: Page, file: BackupFile) {
+    await chooseBackupFile(page, file);
+    await page.getByText('I understand this will replace my current data').click();
+    await page.getByRole('button', { name: 'Restore Backup' }).click();
+    await expect(page.getByText('Database restored successfully!')).toBeVisible();
+}

@@ -9,12 +9,12 @@
 import fs from 'fs';
 import path from 'path';
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
-import { connectDevice, install, uninstall, launch, stop, execute, query, readSchema, snapshotAll, wrongBalances, requiredEnv, APP_ID, type Row } from './app';
+import { connectDevice, install, uninstall, launch, stop, query, readSchema, snapshotAll, wrongBalances, requiredEnv, APP_ID, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { addHousehold } from './household';
 import { addExpense } from '../ui';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 
-const FIXTURE_DATA = path.join(__dirname, '../../lib/data/__tests__/fixtures/v2.1.1/data.sql');
 const CANDIDATE_MIGRATIONS = path.join(__dirname, '../../lib/data/migrations/migrate.ts');
 
 let device: AndroidDevice;
@@ -31,10 +31,6 @@ test.afterEach(async ({}, testInfo) => {
 test.afterAll(async () => {
     await device?.close();
 });
-
-function withoutComments(sql: string) {
-    return sql.split('\n').filter((line) => !line.trim().startsWith('--')).join('\n');
-}
 
 /** The newest migration in the candidate's code; the upgraded app must have run it. */
 function candidateLatestMigration(): number {
@@ -65,7 +61,7 @@ test('every record made with the baseline build survives installing the candidat
         page = await launch(device);
         // Data typed in by hand, plus a household's worth written the way the app writes it.
         await addExpense(page, { amount: '42.5', merchant: 'Farmers Market', category: 'Groceries' });
-        await execute(page, withoutComments(fs.readFileSync(FIXTURE_DATA, 'utf8')));
+        await addHousehold(page);
         await stop(device);
         page = await launch(device);
         before = await snapshotAll(page);
