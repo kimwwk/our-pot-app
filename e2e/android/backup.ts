@@ -5,7 +5,7 @@
  * touched, and returns what came back.
  */
 import type { Page } from '@playwright/test';
-import { callSqlite, query, snapshotAll, type Row } from './app';
+import { callSqlite, execute, query, snapshotAll, type Row } from './app';
 
 const ROUND_TRIP_DB = 'backup_roundtrip_check';
 
@@ -30,6 +30,25 @@ function exportToJson(page: Page) {
 export async function makeBackupFile(page: Page) {
     const content = JSON.stringify(await exportToJson(page));
     return { name: 'ourpot-backup.db', mimeType: 'application/octet-stream', buffer: Buffer.from(content) };
+}
+
+/**
+ * Restore a backup of this phone the way versions up to 2.1.1 do: the plugin drops the tables
+ * and makes new ones from the backup file, and the app corrects the balances. Start the app
+ * again after this: it has lost its connection to the database.
+ */
+export async function restoreLikeVersion2_1_1(page: Page) {
+    const backup = await exportToJson(page);
+    await callSqlite(page, 'closeConnection', { database: 'ourpot_db', readonly: false });
+    await callSqlite(page, 'importFromJson', { jsonstring: JSON.stringify(backup.export) });
+    await callSqlite(page, 'createConnection', { database: 'ourpot_db', version: 1, encrypted: false, mode: 'no-encryption', readonly: false });
+    await callSqlite(page, 'open', { database: 'ourpot_db', readonly: false });
+    await execute(page, `
+        UPDATE accounts SET balance = (
+            SELECT COALESCE(SUM(CASE type WHEN 'DEPOSIT' THEN amount ELSE -amount END), 0)
+            FROM transactions WHERE account_id = accounts.id AND deleted_at IS NULL
+        );
+    `);
 }
 
 /** Enough for the restore to take long enough to be cut off in the middle. */

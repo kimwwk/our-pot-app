@@ -46,7 +46,8 @@ export async function restoreBackup(page: Page, file: BackupFile) {
     await chooseBackupFile(page, file);
     await page.getByText('I understand this will replace my current data').click();
     await page.getByRole('button', { name: 'Restore Backup' }).click();
-    await expect(page.getByText('Database restored successfully!')).toBeVisible();
+    // The biggest backup in the tests, 20,000 transactions, takes about 15 seconds on the emulator.
+    await expect(page.getByText('Database restored successfully!')).toBeVisible({ timeout: 60_000 });
 }
 
 /** Undo the last restore in Settings, and wait until the app says it is undone. */

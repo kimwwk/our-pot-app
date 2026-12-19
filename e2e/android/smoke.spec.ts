@@ -17,7 +17,7 @@ import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch,
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading, chooseBackupFile, openRestore, restoreBackup, undoLastRestore } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
-import { exportAndReimport, makeBackupFile, makeBigBackupOfAnotherPhone } from './backup';
+import { exportAndReimport, makeBackupFile, makeBigBackupOfAnotherPhone, restoreLikeVersion2_1_1 } from './backup';
 import { addHousehold } from './household';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
@@ -106,6 +106,13 @@ test('restoring twice on the same phone brings back what each backup holds', asy
     const backUp = async () => ({ file: await makeBackupFile(page), rows: await snapshotAll(page) });
 
     await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    await test.step('version 2.1.1 restored a backup on this phone before', async () => {
+        await restoreLikeVersion2_1_1(page);
+        await stop(device);
+        page = await launch(device);
+        expect(await query(page, 'PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+    });
     const firstBackup = await backUp();
     await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Groceries' });
     await addHousehold(page);
