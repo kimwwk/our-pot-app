@@ -39,17 +39,15 @@ export function AgentTab() {
 
   const dbRef = useRef(db);
   const accountRef = useRef(account);
-  const reloadAccountRef = useRef(reloadAccount);
   const isInitializedRef = useRef(isInitialized);
   const changeSetContextRef = useRef(changeSetContext);
 
   useEffect(() => {
     dbRef.current = db;
     accountRef.current = account;
-    reloadAccountRef.current = reloadAccount;
     isInitializedRef.current = isInitialized;
     changeSetContextRef.current = changeSetContext;
-  }, [db, account, reloadAccount, isInitialized, changeSetContext]);
+  }, [db, account, isInitialized, changeSetContext]);
 
   const pendingConfirmationResolver = useRef<((result: unknown) => void) | null>(null);
 
@@ -168,9 +166,8 @@ export function AgentTab() {
       if (result.success) {
         changeSetContext.transitionToApproved();
         // Home and the pot list show the account's balance. Not awaited: the
-        // changes are saved whether or not this works. From the ref, so a user
-        // who switched pots while they were being saved stays on the new pot.
-        reloadAccountRef.current().catch((err) => console.error("Failed to reload the account", err));
+        // changes are saved whether or not this works.
+        reloadAccount().catch((err) => console.error("Failed to reload the account", err));
         if (pendingConfirmationResolver.current) {
           pendingConfirmationResolver.current({
             success: true,

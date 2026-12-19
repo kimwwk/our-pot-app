@@ -1,18 +1,22 @@
 /**
- * After the user approves an AI proposal, the balances on screen are the saved
- * ones: Home's Total Balance and the pot list in the header.
+ * After the user approves an AI proposal, the numbers on screen are the saved
+ * ones: Home's Total Balance, the pot list in the header and the Members tab.
+ * Updating them never changes which pot is open.
  *
  * Only the AI's side of the chat is replaced. The Agent tab with its Approve
- * button, the account and proposal contexts, Home's balance card and the SQLite
+ * button, the account and proposal contexts, the other screens and the SQLite
  * database are the real ones.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AgentTab } from '../AgentTab';
 import { KittyBalanceCard } from '@/components/features/dashboard/KittyBalanceCard';
 import { PotSwitcher } from '@/components/common/PotSwitcher';
+import MembersPage from '@/app/(tabs)/members/page';
 import { AccountProvider } from '@/lib/data/contexts/AccountContext';
 import { ChangeSetProvider } from '@/lib/data/contexts/ChangeSetContext';
+import { AccountRepository } from '@/lib/data/repositories/AccountRepository';
 import { ChangeSetRepository } from '@/lib/data/repositories/ChangeSetRepository';
+import { MemberRepository } from '@/lib/data/repositories/MemberRepository';
 import { TransactionRepository } from '@/lib/data/repositories/TransactionRepository';
 import { createPot } from '@/lib/data/actions/createPot';
 import { NodeSQLiteConnection } from '@/lib/data/__tests__/helpers/node-sqlite';
@@ -23,7 +27,9 @@ type ToolCall = { toolName: string; toolCallId: string; input: Record<string, un
 type ToolOutput = { toolCallId: string; output?: { success: boolean } };
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'web') } }));
+jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/components/sheets/PotSheet', () => ({ PotSheet: () => null }));
+jest.mock('@/components/sheets/MemberDetailSheet', () => ({ MemberDetailSheet: () => null }));
 
 const mockChat = {
     onToolCall: jest.fn<Promise<void>, [{ toolCall: ToolCall }]>(),
@@ -87,21 +93,25 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-/** The Agent tab, with Home's balance and the header's pot list beside it, all on the app's contexts. */
+/** The Agent or Members tab, with Home's balance and the header's pot list beside it, all on the app's contexts. */
+const App = ({ tab }: { tab: 'Agent' | 'Members' }) => (
+    <AccountProvider>
+        <ChangeSetProvider>
+            <PotSwitcher />
+            <KittyBalanceCard />
+            {tab === 'Agent' ? <AgentTab /> : <MembersPage />}
+        </ChangeSetProvider>
+    </AccountProvider>
+);
+
+/** Opens the app on the Agent tab. */
 async function openApp() {
-    render(
-        <AccountProvider>
-            <ChangeSetProvider>
-                <PotSwitcher />
-                <KittyBalanceCard />
-                <AgentTab />
-            </ChangeSetProvider>
-        </AccountProvider>
-    );
+    const { rerender } = render(<App tab="Agent" />);
     await waitFor(() => expect(homeBalance()).toBe('$55.50'));
+    return { goToMembers: () => rerender(<App tab="Members" />) };
 }
 
-const homeBalance = () => screen.getByRole('heading', { level: 1 }).textContent;
+const homeBalance = () => screen.getByText('Total Balance').parentElement!.querySelector('h1')!.textContent;
 
 async function savedBalance() {
     return (await db.query('SELECT balance FROM accounts WHERE id = ?', [potId])).values[0].balance;
@@ -178,26 +188,139 @@ it('an approval that fails halfway writes nothing, so Home is still right', asyn
     expect(homeBalance()).toBe('$55.50');
 });
 
-it('switching pots while an approval is being saved stays on the new pot, and the pot list shows the saved balance', async () => {
-    await createPot(db.asPlugin, { name: 'Trip', emoji: '✈️', currency: 'CAD' });
-    await openApp();
-    await propose(expense(30, 'Groceries'));
+/** A promise and the function that resolves it, to hold something until the test lets it go on. */
+function hold() {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    return { released, release: () => act(async () => release()) };
+}
+
+/** Holds the save of the next approval until it is released. */
+function holdSave() {
+    const { released, release } = hold();
     const save = ChangeSetRepository.prototype.applyChangeSet;
-    let finishSaving = () => {};
-    const userHasSwitched = new Promise<void>((resolve) => { finishSaving = resolve; });
     jest.spyOn(ChangeSetRepository.prototype, 'applyChangeSet').mockImplementation(async function (this: ChangeSetRepository, id) {
-        await userHasSwitched;
+        await released;
         return save.call(this, id);
     });
+    return release;
+}
 
-    approve();
-    fireEvent.click(screen.getByRole('button', { name: /Current Pot/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Trip/ }));
-    await waitFor(() => expect(homeBalance()).toBe('$0.00'));
-    await act(async () => finishSaving());
+/** Holds every read of these pots from now on; returns what releases each of them. */
+function holdPots(...ids: string[]) {
+    const holds = new Map(ids.map((id) => [id, hold()]));
+    const read = AccountRepository.prototype.getById;
+    jest.spyOn(AccountRepository.prototype, 'getById').mockImplementation(async function (this: AccountRepository, id) {
+        const pot = await read.call(this, id);
+        await holds.get(id)?.released;
+        return pot;
+    });
+    return ids.map((id) => holds.get(id)!.release);
+}
 
-    await waitFor(() => expect(toldTheAi()).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: /Current Pot/ }));
-    await screen.findByRole('button', { name: /Home pot \$25\.50/ });
-    expect(homeBalance()).toBe('$0.00');
+describe('the Members tab', () => {
+    beforeEach(async () => {
+        await new MemberRepository(db.asPlugin).create({
+            id: 'mina', account_id: potId, name: 'Mina', role: 'member', is_kitty: 0, created_at: STAMP, updated_at: STAMP,
+        });
+    });
+
+    const stat = (label: string) => screen.getByText(label).parentElement!.textContent;
+
+    it('shows the saved numbers after an approval, also when it was opened before the save ended', async () => {
+        const { goToMembers } = await openApp();
+        await propose(expense(30, 'Groceries'));
+        const finishSaving = holdSave();
+
+        approve();
+        goToMembers();
+        await waitFor(() => expect(stat('In the pot')).toContain('$55.50'));
+        expect(stat('Spent')).toContain('$44.50');
+        await finishSaving();
+
+        await waitFor(() => expect(stat('In the pot')).toContain('$25.50'));
+        expect(stat('Spent')).toContain('$74.50');
+        expect(homeBalance()).toBe('$25.50');
+    });
+});
+
+describe('a user who switches pots while an approval is being saved stays on the new pot', () => {
+    let tripId: string;
+
+    beforeEach(async () => {
+        tripId = (await createPot(db.asPlugin, { name: 'Trip', emoji: '✈️', currency: 'CAD' })).accountId;
+    });
+
+    async function switchToTrip() {
+        fireEvent.click(screen.getByRole('button', { name: /Current Pot/ }));
+        fireEvent.click(await screen.findByRole('button', { name: /Trip/ }));
+    }
+
+    const tripIsOpen = () => waitFor(() => expect(homeBalance()).toBe('$0.00'));
+
+    /** Trip is still open once everything has settled, and the approved change is in the pot list. */
+    async function expectTripStaysOpen() {
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(homeBalance()).toBe('$0.00');
+        expect(localStorage.getItem('activeAccountId')).toBe(tripId);
+        fireEvent.click(screen.getByRole('button', { name: /Current Pot Trip/ }));
+        await screen.findByRole('button', { name: /Home pot \$25\.50/ });
+    }
+
+    it('when the new pot is open before the save ends', async () => {
+        await openApp();
+        await propose(expense(30, 'Groceries'));
+        const finishSaving = holdSave();
+
+        approve();
+        await switchToTrip();
+        await tripIsOpen();
+        await finishSaving();
+
+        await expectTripStaysOpen();
+    });
+
+    it('when the new pot is still loading as the save ends', async () => {
+        await openApp();
+        await propose(expense(30, 'Groceries'));
+        const finishSaving = holdSave();
+        const [finishLoadingTrip, finishLoadingHome] = holdPots(tripId, potId);
+
+        approve();
+        await switchToTrip();
+        await finishSaving();
+        await finishLoadingTrip();
+        await tripIsOpen();
+        await finishLoadingHome(); // a reload of the old pot would end last
+
+        await expectTripStaysOpen();
+    });
+
+    it('when the old pot is already being reloaded as they switch', async () => {
+        await openApp();
+        await propose(expense(30, 'Groceries'));
+        const [finishLoadingHome] = holdPots(potId);
+
+        approve();
+        await waitFor(() => expect(toldTheAi()).toHaveLength(1));
+        await switchToTrip();
+        await tripIsOpen();
+        await finishLoadingHome();
+
+        await expectTripStaysOpen();
+    });
+
+    it('when they left the Agent tab first', async () => {
+        const { goToMembers } = await openApp();
+        await propose(expense(30, 'Groceries'));
+        const finishSaving = holdSave();
+
+        approve();
+        goToMembers();
+        await switchToTrip();
+        await tripIsOpen();
+        await finishSaving();
+
+        await expectTripStaysOpen();
+    });
 });
