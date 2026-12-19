@@ -95,7 +95,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // 3. Verify status was updated to 'executing' before batch execution
       expect(mockDb.run).toHaveBeenCalledWith(
-        'UPDATE changesets SET status = \'executing\' WHERE id = ?',
+        'UPDATE changesets SET status = \'executing\' WHERE id = ? AND status = \'pending_approval\'',
         [changesetId]
       );
 
@@ -357,7 +357,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Verify status was updated to 'executing' before batch
       expect(mockDb.run).toHaveBeenNthCalledWith(1,
-        'UPDATE changesets SET status = \'executing\' WHERE id = ?',
+        'UPDATE changesets SET status = \'executing\' WHERE id = ? AND status = \'pending_approval\'',
         [changesetId]
       );
 
@@ -366,7 +366,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Verify status was updated to 'execution_failed' after error
       expect(mockDb.run).toHaveBeenNthCalledWith(2,
-        'UPDATE changesets SET status = \'execution_failed\', reviewed_at = ? WHERE id = ?',
+        'UPDATE changesets SET status = \'execution_failed\', reviewed_at = ? WHERE id = ? AND status = \'executing\'',
         expect.arrayContaining([expect.any(String), changesetId])
       );
 
@@ -566,7 +566,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Step 2: Transition to executing
       expect(mockDb.run).toHaveBeenCalledWith(
-        'UPDATE changesets SET status = \'executing\' WHERE id = ?',
+        'UPDATE changesets SET status = \'executing\' WHERE id = ? AND status = \'pending_approval\'',
         [changesetId]
       );
 

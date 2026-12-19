@@ -328,6 +328,22 @@ describe('an AI proposal', () => {
         expect(await ledgerNow()).toEqual(ledgerAfterApproval);
     });
 
+    it('is saved once and stays approved when two saves of it run at the same time', async () => {
+        const agent = renderAgent();
+        await agent.aiCalls('createTransactionChangeRequest', { type: 'EXPENSE', amount: 45, description: 'Groceries', categoryId: groceriesId });
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', amount: 1600 });
+        await agent.aiCalls('confirmChangeSet', { title: 'Groceries' });
+        const changesetId = agent.context().currentChangeSetId!;
+        const repo = new ChangeSetRepository(db.asPlugin);
+
+        const outcomes = await Promise.all([repo.applyChangeSet(changesetId), repo.applyChangeSet(changesetId)]);
+
+        expect(outcomes.map((o) => o.success).sort()).toEqual([false, true]);
+        expect((await db.query(`SELECT amount FROM transactions WHERE description = 'Groceries'`)).values).toEqual([{ amount: 4500 }]);
+        expect((await storedProposal(changesetId)).changeset.status).toBe('approved');
+        expect(await findWrongBalances(db.asPlugin)).toEqual([]);
+    });
+
     it('changes nothing at all if one of its changes fails', async () => {
         // Second change collides with an existing transaction id, so the batch fails part-way.
         const repo = new ChangeSetRepository(db.asPlugin);
