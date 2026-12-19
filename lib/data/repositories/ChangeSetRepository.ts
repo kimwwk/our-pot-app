@@ -1,5 +1,6 @@
 import { ulid } from "ulid";
 import { BaseRepository } from "./BaseRepository";
+import { ledgerIdOfProposal } from "../proposal-ids";
 import { ChangeSet, ChangeRequest } from "../types";
 import { classifyError } from "@/lib/ai/errorClassification";
 import type { ExecutionError } from "@/lib/ai/types";
@@ -150,9 +151,10 @@ export class ChangeSetRepository extends BaseRepository {
 
                 switch (req.operation_type) {
                     case 'create':
-                        // Replace temp IDs with real ULIDs before inserting
+                        // Replace temp IDs with real ULIDs before inserting. A proposal
+                        // made by the AI keeps its ULID, so its temp- id still leads to it.
                         if (data.id && typeof data.id === 'string' && data.id.startsWith('temp-')) {
-                            data.id = ulid();
+                            data.id = ledgerIdOfProposal(data.id) ?? ulid();
                         }
                         // SECURITY: Validate column names before building SQL
                         const createColumns = Object.keys(data);

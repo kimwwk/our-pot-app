@@ -40,14 +40,21 @@ export async function executeGetCategories(db: SQLiteDBConnection, accountId: st
 export async function executeGetMembers(db: SQLiteDBConnection, accountId: string) {
   const repo = new MemberRepository(db);
   const members = await repo.getHumanMembersByAccount(accountId);
+  // The pot is listed too: changing an expense to "the pot paid" needs its id.
+  const pot = await repo.getKittyMember(accountId);
 
   return {
     success: true,
-    members: members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      role: m.role,
-    })),
+    members: [
+      ...members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        isPot: false,
+      })),
+      ...(pot ? [{ id: pot.id, name: "The Pot", isPot: true }] : []),
+    ],
+    note: 'To record that the pot paid, use the id of "The Pot" as memberId.',
   };
 }
 
@@ -130,13 +137,17 @@ async function findPayer(db: SQLiteDBConnection, accountId: string, memberId: st
   return payer && payer.account_id === accountId && !payer.deleted_at ? payer : null;
 }
 
-function unknownPayer(memberId: string): ExecutorResult {
+function unknownPayer(memberId: string, operation: "create" | "update"): ExecutorResult {
+  // On an update, leaving memberId out keeps the payer: it does not mean the pot paid.
+  const potPaid = operation === "create"
+    ? "or leave memberId out if the pot paid"
+    : 'and if the pot paid, use the id of "The Pot" from getMembers()';
   return {
     success: false,
     errors: [{
       error: "BUSINESS_RULE_VIOLATION",
       field: "memberId",
-      message: `No member with id "${memberId}" in this pot. Use getMembers() to find member IDs, or leave memberId out if the pot paid.`,
+      message: `No member with id "${memberId}" in this pot. Use getMembers() to find member IDs, ${potPaid}.`,
     }],
   };
 }
@@ -185,10 +196,10 @@ export async function executeCreateTransactionChangeRequest(
   // BUSINESS LOGIC: Apply defaults
   const memberId = converted.memberId || (await getKittyMemberId(db, accountId));
   const payer = await findPayer(db, accountId, memberId);
-  if (!payer) return unknownPayer(memberId);
+  if (!payer) return unknownPayer(memberId, "create");
   const date = converted.date || getTodayDateString();
-  // Use "temp-" prefix for new proposals so they can be identified for buffer removal
-  // Temp IDs will be replaced with real ULIDs at execution time
+  // Use "temp-" prefix for new proposals so they can be identified for buffer removal.
+  // On approval the row keeps the ULID without the prefix (lib/data/proposal-ids.ts).
   const entityId = `temp-${ulid()}`;
 
   // BUSINESS LOGIC: Build enriched tool input (database format)
@@ -249,7 +260,7 @@ export async function executeUpdateTransactionChangeRequest(
   let paidBy = "";
   if (params.memberId !== undefined) {
     const payer = await findPayer(db, accountId, params.memberId);
-    if (!payer) return unknownPayer(params.memberId);
+    if (!payer) return unknownPayer(params.memberId, "update");
     enrichedToolInput.member_id = params.memberId;
     if (pending) {
       // Not written yet: it is created with the new payer's status, as hand entry would.

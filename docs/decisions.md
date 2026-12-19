@@ -13,22 +13,44 @@ at approval, and a deleted one was accepted.
 
 **Decision**: An update whose id starts with `temp-` is merged into the
 proposed create (`addToBuffer` in `lib/ai/transformation.ts`), so it stays one
-new expense with every change in it. An id that is not in the proposal is
-refused. The update executor checks a new payer the same way as create (live
-member of this pot, the pot itself included). When the payer of a proposed
-expense changes, its status is worked out again with `statusForNewExpense`;
-an expense already in the ledger keeps its status, as Edit Expense does.
+new expense with every change in it. The update executor checks a new payer
+the same way as create (live member of this pot, the pot itself included).
+When the payer of a proposed expense changes, its status is worked out again
+with `statusForNewExpense`; an expense already in the ledger keeps its status,
+as Edit Expense does.
+
+After approval the AI is told only that the changes were applied, so the
+`temp-` id is still the only id it knows for that expense. Approval therefore
+keeps the proposal's ULID: `temp-01J…` is written as `01J…`
+(`lib/data/proposal-ids.ts`). An update or removal by the old `temp-` id goes
+to that row, and the AI is told its ledger id. A `temp-` id that is neither in
+the proposal nor in the ledger (discarded, removed, or approved before this
+change) is refused with "nothing was changed", a pointer to
+`searchTransactions()`, and "ask the user before proposing it again". It never
+suggests creating the expense again, which would add it twice.
+
+`getMembers` lists the pot as "The Pot" (`isPot: true`). On an update, leaving
+`memberId` out keeps the payer, so "the pot paid" needs the pot's id, and the
+AI had no way to learn it.
 
 **Alternatives**: Telling the AI to delete and create again would leave the
 same trap for the next model that follows the tool result's advice. Rewriting
 `temp-` ids at approval time would keep two requests for one expense and make
-the proposal card show an update of a row that does not exist.
+the proposal card show an update of a row that does not exist. Keeping a map
+from `temp-` ids to new ids in memory would be lost when the app restarts and
+needs more wiring than keeping the id. A special `memberId` value meaning "the
+pot" would need a change to the tool schema in the API.
 
 **Consequences**:
 - The proposal card shows the merged expense, with its new payer.
 - An AI change of payer on an expense already in the ledger still does not
   make it owed (or stop it being owed); the 2026-12-18 decision on AI expenses
-  paid by a member covers that gap.
+  paid by a member covers that gap. This now includes "actually Ken paid" said
+  after approving: the expense moves to Ken but keeps its status.
+- AI-created rows get an id made when they were proposed rather than when they
+  were approved. Both are ULIDs, and nothing sorts by id.
+- A change sent in the second after approval, before the proposal is cleared,
+  is still lost, as before. The AI only acts on the user's next message.
 
 ## [2026-12-18] The activity list loads one month at a time, and the slider reaches the oldest entry
 
