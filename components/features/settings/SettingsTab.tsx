@@ -21,6 +21,7 @@ import { AccountRepository } from "@/lib/data/repositories/AccountRepository"
 import { clearDebugLogs } from "@/lib/utils/debug-logger"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { PRIVACY_POLICY_URL } from "@/lib/constants/links"
 
 export function SettingsTab() {
   const { theme, setTheme } = useTheme()
@@ -162,6 +163,17 @@ export function SettingsTab() {
         },
       ],
     },
+    {
+      title: "About",
+      items: [
+        {
+          icon: "privacy_tip",
+          label: "Privacy Policy",
+          description: "Opens in your browser",
+          href: PRIVACY_POLICY_URL,
+        },
+      ],
+    },
     // Debug button disabled for release (v2.1.0). Re-enable with handleShowDebugLogs above.
     // {
     //   title: "Developer Tools",
@@ -203,14 +215,18 @@ export function SettingsTab() {
             <div className="rounded-2xl bg-card border border-border overflow-hidden">
               {group.items.map((item, itemIndex) => {
                 const isToggle = 'toggle' in item && item.toggle
-                const Wrapper = isToggle ? "div" : "button"
+                // A row with an href leaves the app: on Android, Capacitor opens it in the phone's browser.
+                const href = 'href' in item ? item.href : undefined
+                const Wrapper = isToggle ? "div" : href ? "a" : "button"
                 return (
                   <Wrapper
                     key={item.label}
-                    {...(!isToggle && {
-                      disabled: 'disabled' in item ? item.disabled : false,
-                      onClick: 'onClick' in item ? item.onClick : undefined,
-                    })}
+                    {...(href
+                      ? { href, target: "_blank", rel: "noopener noreferrer" }
+                      : !isToggle && {
+                          disabled: 'disabled' in item ? item.disabled : false,
+                          onClick: 'onClick' in item ? item.onClick : undefined,
+                        })}
                     className={cn(
                       "w-full flex items-center gap-4 p-4 transition-colors",
                       'disabled' in item && item.disabled
@@ -241,7 +257,7 @@ export function SettingsTab() {
                     ) : (
                       !('disabled' in item && item.disabled) && (
                         <span className="material-symbols-outlined text-muted-foreground" style={{ fontSize: "20px" }}>
-                          chevron_right
+                          {href ? "open_in_new" : "chevron_right"}
                         </span>
                       )
                     )}

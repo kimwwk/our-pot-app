@@ -4,13 +4,15 @@
  * Fresh install, add an expense through the UI, kill and relaunch the app,
  * and check the expense and the balance are still there. Then check that the
  * native backup format (the plugin's JSON export, which the app's backup and
- * restore use) brings back every record.
+ * restore use) brings back every record. Then check that the privacy policy
+ * link in Settings leaves the app for the phone's browser.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { addExpense, balanceHeading } from '../ui';
 import { exportAndReimport } from './backup';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
+import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
 
 let device: AndroidDevice;
 
@@ -77,4 +79,32 @@ test('the native backup format brings back every record', async () => {
         expect(restored[table], table).toHaveLength(original[table].length);
     }
     expect(recalculatedBalances).toEqual(original.accounts.map(({ id, balance }) => ({ id, balance })));
+});
+
+test('the privacy policy in Settings opens in the phone\'s browser', async () => {
+    await freshInstall();
+    const page = await launch(device);
+    await page.getByRole('link', { name: /Settings/ }).click();
+    const privacyPolicy = page.getByRole('link', { name: /Privacy Policy/ });
+    await expect(privacyPolicy).toHaveAttribute('href', PRIVACY_POLICY_URL);
+
+    // Tap the middle of the row with the mouse, clear of the bottom bar. locator.click()
+    // would wait for the WebView to finish navigating, which never happens: Capacitor
+    // cancels the navigation and hands the address to Android.
+    await privacyPolicy.evaluate((link) => link.scrollIntoView({ block: 'center' }));
+    await privacyPolicy.click({ trial: true }); // waits until the row is still and nothing covers it
+    const row = await privacyPolicy.boundingBox();
+    if (!row) throw new Error('the privacy policy row is not on screen');
+    await device.shell('logcat -c');
+    await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
+
+    // Capacitor hands a link to another host to Android as a VIEW intent, which
+    // the system logs ("START u0 {act=android.intent.action.VIEW dat=https://host/...}").
+    const host = new URL(PRIVACY_POLICY_URL).host;
+    const viewIntentLogged = async () => (await device.shell('logcat -d')).toString()
+        .split('\n')
+        .some((line) => line.includes('act=android.intent.action.VIEW') && line.includes(`dat=https://${host}`));
+    await expect.poll(viewIntentLogged, { message: 'no VIEW intent for the privacy policy', timeout: 20_000 }).toBe(true);
+    // The app itself stays on Settings: the page did not load inside its WebView.
+    expect(new URL(page.url()).pathname).toMatch(/^\/settings/);
 });
