@@ -26,10 +26,16 @@ export function balanceHeading(page: Page) {
 /** A backup file: its path, or its content when the app runs on a phone that cannot see this computer's files. */
 type BackupFile = string | { name: string; mimeType: string; buffer: Buffer };
 
-/** Open Restore in Settings and pick a file. */
-export async function chooseBackupFile(page: Page, file: BackupFile) {
+/** Open Restore in Settings. */
+export async function openRestore(page: Page) {
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /Restore from Backup/ }).click();
+    await expect(page.getByRole('button', { name: /Select Backup File/ })).toBeVisible();
+}
+
+/** Open Restore in Settings and pick a file. */
+export async function chooseBackupFile(page: Page, file: BackupFile) {
+    await openRestore(page);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: /Select Backup File/ }).click();
     await (await chooser).setFiles(file);
@@ -41,4 +47,13 @@ export async function restoreBackup(page: Page, file: BackupFile) {
     await page.getByText('I understand this will replace my current data').click();
     await page.getByRole('button', { name: 'Restore Backup' }).click();
     await expect(page.getByText('Database restored successfully!')).toBeVisible();
+}
+
+/** Undo the last restore in Settings, and wait until the app says it is undone. */
+export async function undoLastRestore(page: Page) {
+    await openRestore(page);
+    await page.getByRole('button', { name: 'Undo Last Restore' }).click();
+    await page.getByText('I understand this will replace my current data').click();
+    await page.getByRole('button', { name: 'Undo Restore' }).click();
+    await expect(page.getByText('The last restore was undone.')).toBeVisible();
 }
