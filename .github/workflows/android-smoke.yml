@@ -2,7 +2,8 @@ name: Android smoke test
 
 # On every pull request: build the debug app, start an Android emulator,
 # add an expense through the UI, restart the app and check it is still there,
-# and check the native backup format brings back every record.
+# check the native backup format brings back every record, and check that
+# approving an AI proposal saves it once.
 
 on:
   pull_request:
