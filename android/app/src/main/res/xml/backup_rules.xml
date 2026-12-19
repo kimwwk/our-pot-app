@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android leaves out of its own backups, on Android 11 and older.
+     safety-copy holds the data from before a restore (lib/data/import/safety-copy.ts). -->
+<full-backup-content>
+    <exclude domain="file" path="safety-copy/" />
+</full-backup-content>

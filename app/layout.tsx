@@ -52,8 +52,8 @@ export default function RootLayout({
                 {children}
               </ChangeSetProvider>
             </AccountProvider>
-            <Toaster />
           </SQLiteProvider>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

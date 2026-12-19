@@ -73,7 +73,8 @@ export class NodeSQLiteConnection {
     /**
      * Act as if Android closes the app once `steps` more statements have run: nothing
      * after them runs, and a transaction that is still open is lost. To start the app
-     * again, make a new connection from exportBytes().
+     * again, make a new connection from exportBytes(). With phoneFiles.usedBy(connection)
+     * writing and deleting files are steps too.
      */
     closeAppAfter(steps: number) {
         this.stepsUntilAppCloses = steps;
@@ -97,6 +98,7 @@ export class NodeSQLiteConnection {
     async query(statement: string, values: BindValue[] = []): Promise<{ values: Row[] }> {
         this.calls.push(`query: ${statement.trim().split('\n')[0]}`);
         this.assertOpen();
+        this.assertAppRuns();
         const stmt = this.db.prepare(statement);
         try {
             stmt.bind(toBindValues(values));
@@ -140,9 +142,13 @@ export class NodeSQLiteConnection {
         });
     }
 
-    private countStep() {
-        if (this.stepsUntilAppCloses === 0) throw new Error('The app was closed');
+    countStep() {
+        this.assertAppRuns();
         this.stepsUntilAppCloses -= 1;
+    }
+
+    assertAppRuns() {
+        if (this.stepsUntilAppCloses === 0) throw new Error('The app was closed');
     }
 
     private runOne(statement: string, values: BindValue[]) {
