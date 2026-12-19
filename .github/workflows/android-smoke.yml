@@ -74,7 +74,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ env.API_LEVEL }}-${{ env.IMAGE }}-x86_64
+          key: avd-${{ env.API_LEVEL }}-${{ env.IMAGE }}-x86_64-${{ hashFiles('e2e/android/update-webview.sh') }}
 
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -86,7 +86,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: echo "Emulator snapshot created"
+          script: bash e2e/android/update-webview.sh
 
       - name: Run smoke test on the emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -99,7 +99,9 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: npx playwright test -c e2e/android smoke backup-file
+          script: |
+            bash e2e/android/update-webview.sh
+            npx playwright test -c e2e/android smoke backup-file
 
       - name: Upload test report
         if: ${{ !cancelled() }}
