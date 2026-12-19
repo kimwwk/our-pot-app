@@ -1,5 +1,5 @@
 import {
-    Baby, BookOpen, Building2, Car, CircleEllipsis, Coffee, Coins, Droplet, Fuel, Gift, GraduationCap,
+    Baby, BookOpen, Building2, Car, CircleEllipsis, Clapperboard, Coffee, Coins, Droplet, Fuel, Gamepad2, Gift, GraduationCap,
     Heart, HeartPulse, House, HouseHeart, PartyPopper, PawPrint, PiggyBank, Plane, Popcorn, Repeat,
     Scissors, Shield, Shirt, ShoppingCart, Sofa, SprayCan, Target, TrainFront, TreePalm, Users,
     Utensils, Volleyball, Wifi, Wrench, Zap, type LucideIcon,
@@ -56,7 +56,8 @@ export const CATEGORY_ICONS: IconChoice[] = [
     choice("zap", "Electricity", Zap, BILLS),
     choice("droplet", "Water & gas", Droplet, BILLS),
     choice("wifi", "Internet & phone", Wifi, BILLS),
-    choice("repeat", "Subscriptions", Repeat, BILLS),
+    // The soft hyphen (\u00AD) is where the word breaks when it does not fit on a narrow phone.
+    choice("repeat", "Subscrip\u00ADtions", Repeat, BILLS),
     choice("train-front", "Transport", TrainFront, GETTING_AROUND),
     choice("fuel", "Car & fuel", Fuel, GETTING_AROUND),
     choice("plane", "Travel", Plane, GETTING_AROUND),
@@ -66,6 +67,9 @@ export const CATEGORY_ICONS: IconChoice[] = [
     choice("heart-pulse", "Health", HeartPulse, HEALTH),
     choice("scissors", "Personal care", Scissors, HEALTH),
     choice("popcorn", "Going out", Popcorn, LIFESTYLE),
+    choice("clapperboard", "Films", Clapperboard, LIFESTYLE),
+    choice("gamepad-2", "Games", Gamepad2, LIFESTYLE),
+    choice("volleyball", "Sport", Volleyball, LIFESTYLE),
     choice("shirt", "Clothing", Shirt, LIFESTYLE),
     choice("graduation-cap", "Education", GraduationCap, LIFESTYLE),
     choice("shield", "Insurance & fees", Shield, ADMIN),
@@ -99,9 +103,9 @@ export const DEFAULT_POT_ICON = `${PREFIX}house`;
 /** What the app stored before this set: the old 16-emoji picker, the six default categories, and 📦 for "none picked". */
 const CATEGORY_EMOJI: Record<string, string> = {
     "🛒": "shopping-cart", "🍔": "utensils", "🚗": "fuel", "🏠": "house",
-    "💡": "zap", "🎮": "popcorn", "👕": "shirt", "💊": "heart-pulse",
-    "🎬": "popcorn", "✈": "plane", "📱": "wifi", "🎁": "gift",
-    "🐕": "paw-print", "💇": "scissors", "📚": "graduation-cap", "⚽": "heart-pulse",
+    "💡": "zap", "🎮": "gamepad-2", "👕": "shirt", "💊": "heart-pulse",
+    "🎬": "clapperboard", "✈": "plane", "📱": "wifi", "🎁": "gift",
+    "🐕": "paw-print", "💇": "scissors", "📚": "graduation-cap", "⚽": "volleyball",
     "🚆": "train-front", "🎭": "popcorn", "⚡": "zap", "🍽": "utensils",
     "📦": "circle-ellipsis",
 };
@@ -116,9 +120,9 @@ const POT_EMOJI: Record<string, string> = {
 
 /**
  * The icon to show for a stored value, or null when it is an emoji of the
- * user's (or the AI's) own, which is shown as it is. Anything else that is not
- * an emoji, such as a name from a newer version, gets the default icon, so it
- * never shows up as text.
+ * user's (or the AI's) own, which is shown as it is. Anything else, such as a
+ * name from a newer version or an emoji with words, gets the default icon, so
+ * it never shows up as text.
  */
 function find(set: IconChoice[], emoji: Record<string, string>, fallback: string, stored?: string | null): IconChoice | null {
     // The same emoji is written with or without U+FE0F, the "show in colour" mark.
@@ -126,8 +130,10 @@ function find(set: IconChoice[], emoji: Record<string, string>, fallback: string
     const value = emoji[key] ? `${PREFIX}${emoji[key]}` : key;
     const known = set.find((icon) => icon.value === value);
     if (known) return known;
-    const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(key);
-    return isEmoji ? null : set.find((icon) => icon.value === fallback)!;
+    // Flags are pairs of regional indicators, and 1️⃣ is a digit with U+20E3 on it. ℹ️ is an emoji that also counts as a letter.
+    const hasEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(key);
+    const hasWords = /(?!\p{Extended_Pictographic})\p{L}/u.test(key);
+    return hasEmoji && !hasWords ? null : set.find((icon) => icon.value === fallback)!;
 }
 
 export function categoryIcon(stored?: string | null): IconChoice | null {

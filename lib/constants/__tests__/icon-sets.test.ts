@@ -10,10 +10,10 @@ const OLD_CATEGORY_PICKER = ['🛒', '🍔', '🚗', '🏠', '💡', '🎮', '�
 const OLD_POT_PICKER = ['🏠', '🏡', '🏢', '💰', '🐷', '🎯', '🎁', '✈️', '🚗', '👨‍👩‍👧‍👦', '❤️', '🌴', '🎉', '📚', '🐕', '⚽'];
 
 describe('the category icons', () => {
-    it('are 24, each with its own name, label and drawing', () => {
-        expect(CATEGORY_ICONS).toHaveLength(24);
+    it('are 27, each with its own name, label and drawing', () => {
+        expect(CATEGORY_ICONS).toHaveLength(27);
         for (const of of ['value', 'label', 'Icon'] as const) {
-            expect(new Set(CATEGORY_ICONS.map((icon) => icon[of])).size).toBe(24);
+            expect(new Set(CATEGORY_ICONS.map((icon) => icon[of])).size).toBe(27);
         }
         for (const icon of CATEGORY_ICONS) expect(categoryIcon(icon.value)).toBe(icon);
     });
@@ -24,19 +24,19 @@ describe('the category icons', () => {
         );
         expect(shown).toEqual({
             '🛒': 'Groceries', '🍔': 'Dining out', '🚗': 'Car & fuel', '🏠': 'Rent & home',
-            '💡': 'Electricity', '🎮': 'Going out', '👕': 'Clothing', '💊': 'Health',
-            '🎬': 'Going out', '✈️': 'Travel', '📱': 'Internet & phone', '🎁': 'Gifts',
-            '🐕': 'Pets', '💇': 'Personal care', '📚': 'Education', '⚽': 'Health',
+            '💡': 'Electricity', '🎮': 'Games', '👕': 'Clothing', '💊': 'Health',
+            '🎬': 'Films', '✈️': 'Travel', '📱': 'Internet & phone', '🎁': 'Gifts',
+            '🐕': 'Pets', '💇': 'Personal care', '📚': 'Education', '⚽': 'Sport',
             '🚆': 'Transport', '🎭': 'Going out', '⚡': 'Electricity', '🍽️': 'Dining out',
             '📦': 'Other',
         });
     });
 
-    it.each(['🧸', '🍺', '👩‍🚀', '🇯🇵', '❤️'])('leave any other emoji as it is: %s', (emoji) => {
+    it.each(['🧸', '🍺', '👩‍🚀', '🇯🇵', '❤️', '1️⃣', '#️⃣', 'ℹ️'])('leave any other emoji as it is: %s', (emoji) => {
         expect(categoryIcon(emoji)).toBeNull();
     });
 
-    it.each([undefined, null, '', 'lucide:from-a-newer-version', 'shopping_cart', 'constructor'])('show Other for %p', (stored) => {
+    it.each([undefined, null, '', 'lucide:from-a-newer-version', 'shopping_cart', 'constructor', '🍺 beer', 'lucide:🍺', '啤酒🍺', '1'])('show Other for %p', (stored) => {
         expect(categoryIcon(stored)?.label).toBe('Other');
     });
 });
