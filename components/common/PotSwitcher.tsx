@@ -6,8 +6,10 @@ import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { formatCurrency } from "@/lib/utils/format";
 import { useMembers } from "@/lib/data/hooks/useMembers";
-import { PotSheet } from "@/components/sheets/PotSheet";
+import { PotIcon } from "@/components/common/IconTile";
+import { PotSheet, type PotInput } from "@/components/sheets/PotSheet";
 import { createPot } from "@/lib/data/actions/createPot";
+import { DEFAULT_POT_ICON } from "@/lib/constants/icon-sets";
 import { toast } from "sonner";
 
 export function PotSwitcher() {
@@ -25,12 +27,12 @@ export function PotSwitcher() {
         setIsOpen(false);
     };
 
-    const handleCreatePot = async (data: { name: string; emoji: string; currency: string }) => {
+    const handleCreatePot = async (data: PotInput) => {
         if (!db) return;
 
         setIsCreating(true);
         try {
-            const result = await createPot(db, data);
+            const result = await createPot(db, { ...data, emoji: data.emoji ?? DEFAULT_POT_ICON });
 
             // Switch to the new pot
             await switchAccount(result.accountId);
@@ -57,11 +59,7 @@ export function PotSwitcher() {
                 onClick={() => setIsOpen(!isOpen)}
                 className="flex items-center gap-3 rounded-full bg-card pl-2 pr-4 py-1.5 ring-1 ring-border active:scale-95 transition-all hover:ring-primary/30 group"
             >
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                    <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-                        savings
-                    </span>
-                </div>
+                <PotIcon icon={account.emoji} size={32} />
                 <div className="flex flex-col items-start">
                     <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider leading-none mb-0.5">
                         Current Pot
@@ -119,11 +117,7 @@ export function PotSwitcher() {
                                                     : "hover:bg-muted"
                                             }`}
                                         >
-                                            <div className={`h-10 w-10 rounded-full flex items-center justify-center text-lg ${
-                                                isActive ? "bg-primary text-primary-foreground" : "bg-muted"
-                                            }`}>
-                                                {pot.emoji}
-                                            </div>
+                                            <PotIcon icon={pot.emoji} size={40} />
                                             <div className="flex-1 min-w-0 text-left">
                                                 <p className="font-bold text-sm text-foreground truncate">{pot.name}</p>
                                                 <p className="text-xs text-muted-foreground">

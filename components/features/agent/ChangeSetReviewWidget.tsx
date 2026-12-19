@@ -8,6 +8,8 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
+import type { Category } from "@/lib/data/types";
+import { CategoryIcon } from "@/components/common/IconTile";
 import { formatCurrency } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +26,8 @@ interface ChangeFields {
   merchant?: string;
   amount?: number;
   category_id?: string;
+  icon?: string | null;
+  color?: string | null;
   member_id?: string;
   status?: string;
   [key: string]: unknown;
@@ -35,26 +39,10 @@ interface ParsedChange {
   entity: string;
   proposedData: ChangeFields | null;
   currentData: ChangeFields | null;
-  categoryName?: string;
-  currentCategoryName?: string;
+  category?: Category;
   /** The person who paid, when it is not the pot. */
   payerName?: string;
 }
-
-// Map category names to icons
-const getCategoryIcon = (categoryName?: string): string => {
-  const iconMap: Record<string, string> = {
-    "Food & Drink": "restaurant",
-    "Groceries": "shopping_cart",
-    "Transport": "local_taxi",
-    "Entertainment": "local_bar",
-    "Shopping": "shopping_bag",
-    "Bills": "receipt_long",
-    "Health": "medical_services",
-    "Travel": "flight",
-  };
-  return iconMap[categoryName || ""] || "payments";
-};
 
 export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModifyRequest }: ChangeSetReviewWidgetProps) {
   const { getBufferAsArray, metadata } = useChangeSet();
@@ -76,15 +64,14 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
 
       const categoryRepo = new CategoryRepository(db);
       const categories = await categoryRepo.getAllByAccount(account.id);
-      const categoryMap = new Map(categories.map(c => [c.id, c.name]));
+      const categoryMap = new Map(categories.map(c => [c.id, c]));
       const members = await new MemberRepository(db).getHumanMembersByAccount(account.id);
       const personMap = new Map(members.map(m => [m.id, m.name]));
 
       const parsed = changes.map(change => {
         const proposedData = change.proposedData as ChangeFields | null;
         const currentData = change.currentData as ChangeFields | null;
-        const categoryName = proposedData?.category_id ? categoryMap.get(proposedData.category_id as string) : undefined;
-        const currentCategoryName = currentData?.category_id ? categoryMap.get(currentData.category_id as string) : undefined;
+        const category = proposedData?.category_id ? categoryMap.get(proposedData.category_id) : undefined;
         const payerName = proposedData?.member_id ? personMap.get(proposedData.member_id) : undefined;
 
         return {
@@ -93,8 +80,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
           entity: change.entityType,
           proposedData,
           currentData,
-          categoryName,
-          currentCategoryName,
+          category,
           payerName,
         };
       });
@@ -176,9 +162,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                 <div className="space-y-2">
                   {categories.map((change) => (
                     <div key={change.id} className="bg-muted/30 rounded-xl p-3 flex items-center gap-3 border border-border">
-                      <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-sm">new_label</span>
-                      </div>
+                      <CategoryIcon icon={change.proposedData?.icon} color={change.proposedData?.color} size={36} />
                       <div className="flex-1 min-w-0">
                         <span className="text-sm font-bold text-foreground">{change.proposedData?.name}</span>
                         <p className="text-[10px] text-muted-foreground">New Category</p>
@@ -205,15 +189,13 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                       className="bg-muted/30 rounded-xl p-3 flex items-center justify-between gap-3 border border-border"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-sm">{getCategoryIcon(change.categoryName)}</span>
-                        </div>
+                        <CategoryIcon icon={change.category?.icon} color={change.category?.color} size={36} />
                         <div className="min-w-0">
                           <div className="font-semibold text-sm text-foreground break-words">
                             {change.proposedData?.description || change.proposedData?.merchant || "Transaction"}
                           </div>
                           <div className="text-[10px] text-muted-foreground">
-                            {change.categoryName || "Uncategorized"}
+                            {change.category?.name || "Uncategorized"}
                           </div>
                           {change.payerName && (
                             <div className="text-[10px] font-medium text-amber-700 dark:text-amber-300 break-words">

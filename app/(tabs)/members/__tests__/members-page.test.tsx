@@ -16,6 +16,7 @@ const mockHook = jest.fn();
 jest.mock('@/lib/data/hooks/useMemberBalances', () => ({ useMemberBalances: () => mockHook() }));
 
 const member = (name: string, overrides: Partial<Member> = {}): Member => ({
+    position: 0,
     id: name, account_id: 'pot', name, role: 'member', is_kitty: 0, created_at: '2026-01-01', updated_at: '2026-01-01', ...overrides,
 });
 const POT = member('Pot', { is_kitty: 1 });

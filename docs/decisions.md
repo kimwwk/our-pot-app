@@ -1,5 +1,45 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] One set of line icons for categories, members and pots
+
+**Context**: Categories and pots showed emoji, which every phone draws in its own
+style, and members showed one grey letter, so Mina and Mika looked the same.
+
+**Decision**:
+- `lib/constants/icon-sets.ts` holds both sets: 27 category icons and 16 pot icons,
+  from Lucide, compiled into the app. Each belongs to a family that sets its colour.
+- A picked icon is stored as `lucide:<name>` in the column that held the emoji
+  (`categories.icon`, `accounts.emoji`). Nothing stored before is changed: an emoji
+  the old pickers offered is shown as its matching icon, any other emoji is shown as
+  it is, and text that is neither, or an emoji with words, is shown as the default icon.
+- Editing a category or a pot saves an icon only when the user picked one.
+- Screens draw icons only through `CategoryIcon`, `PotIcon` and `MemberAvatar`, so
+  the stored text never reaches the screen.
+- Members have no column for an icon. Their look comes from the order they were added
+  to the pot (`Member.position`, worked out in the query, removed members counted):
+  8 colours and 7 shapes, plus two letters of the name. A Chinese, Japanese or Korean
+  name gives its last two characters, because a family shares the first. The Pot is a
+  solid green square with the cat in a pot from the app icon.
+- The AI's `getCategories` no longer returns the icon.
+
+**Alternatives**:
+- Rewrite the stored emoji: changes the user's records for a change in looks.
+- Add a column for members: needs a migration, and nobody has asked to choose.
+- A look worked out from the member's name or id: two people in a small pot could get
+  the same one, and a look from the name changes with a rename.
+- Colour alone to tell members apart: fails for colour-blind users.
+
+**Consequences**:
+- A member keeps the same look after a rename or after someone else is removed. The
+  order and length of the colour and shape lists in `MemberAvatar.tsx` must not change:
+  that would give everybody a new look.
+- The colour picker shows only for a category whose emoji is not in the set. A colour
+  chosen earlier stays stored, but an icon in the set shows its family's colour.
+- A backup made by this version and restored on an older one shows `lucide:...` as
+  text there.
+- Renaming or removing an entry in `icon-sets.ts` turns stored choices into the
+  default icon. Add new ones instead.
+
 ## [2026-12-19] Restore resets the database version number and checks the result
 
 **Context**: The SQLite plugin (7.0.2) skips an import, without an error, when the database
