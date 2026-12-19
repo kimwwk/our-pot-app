@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useSQLite } from "./SQLiteContext";
 import { AccountRepository } from "../repositories/AccountRepository";
 import { Account } from "../types";
@@ -31,10 +31,16 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
-    const fetchAccount = async (id?: string) => {
+    // The pot the user last chose, set as soon as they choose it (null until
+    // they switch). Whatever was on screen when a reload was asked for, it loads
+    // this pot, so it never puts the user back on one they have left.
+    const chosenPotId = useRef<string | null>(null);
+
+    /** Returns whether the pot asked for could be read. */
+    const fetchAccount = async (id?: string): Promise<boolean> => {
         if (!db || !isInitialized) {
             setIsLoading(false);
-            return;
+            return false;
         }
 
         try {
@@ -46,7 +52,9 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({
 
             if (id) {
                 const found = await repo.getById(id);
-                if (found) {
+                if (!found) return false;
+                // Ignored if the user chose another pot while this one was read.
+                if ((chosenPotId.current ?? id) === id) {
                     setAccount(found);
                     localStorage.setItem("activeAccountId", id);
                 }
@@ -71,8 +79,10 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({
                     }
                 }
             }
+            return true;
         } catch (err) {
             console.error("Failed to load account", err);
+            return false;
         } finally {
             setIsLoading(false);
         }
@@ -85,16 +95,15 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({
     }, [isInitialized, db]);
 
     const switchAccount = async (id: string) => {
+        chosenPotId.current = id;
         setIsLoading(true);
-        await fetchAccount(id);
+        const opened = await fetchAccount(id);
+        // The switch failed: the pot on screen is still the open one.
+        if (!opened && chosenPotId.current === id) chosenPotId.current = account?.id ?? null;
     };
 
     const reloadAccount = async () => {
-        if (account) {
-            await fetchAccount(account.id);
-        } else {
-            await fetchAccount();
-        }
+        await fetchAccount(chosenPotId.current ?? account?.id);
     }
 
     return (

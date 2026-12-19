@@ -45,6 +45,43 @@ broken.
 - A pot made with "Create New Pot" is still written in separate steps, but a start
   now finishes it the same way.
 
+## [2026-12-19] A reload opens the pot chosen last, and a proposal is decided once
+
+**Context**: Saving an approved AI proposal takes a moment, and the user can keep
+tapping. Two things went wrong:
+- **Switching pots.** A reload loaded the pot that was on screen when it was asked
+  for, and made it the open pot again. A user who switched pots while an approval
+  was being saved could end on the pot they had left, and add the next expense there.
+- **Tapping twice.** A second tap on Approve, Discard or Request Changes ran a
+  second decision. The AI could be told that a saved approval had failed, propose
+  the same entry again, and a second approval put the money in the ledger twice.
+
+**Decision**:
+- `AccountContext` remembers the pot the user chose last, from the moment they tap
+  it. `reloadAccount()` loads that pot, and a late result for any other pot is
+  ignored. If the new pot cannot be read, the pot on screen stays the open one.
+- `ChangeSetContext` keeps the id of the proposal the user decided on. The first tap
+  on Approve, Discard or Request Changes takes the decision (`takeDecision`), before
+  anything else runs. Later taps on the same proposal do nothing.
+- `ChangeSetRepository` also marks a proposal `executing` only while it is
+  `pending_approval`, stops if no row changed, and never overwrites `approved`.
+
+**Alternatives**:
+- Keep the decision in the Agent tab: lost when the user leaves the tab and comes
+  back during a save, while the card is still there.
+- Only disable the buttons: that takes effect on the next render, so a quick second
+  tap still gets through.
+- Only guard the database record: the AI would still be told that a saved approval
+  failed.
+
+**Consequences**:
+- Every way to change an entry can call `reloadAccount()` without checking which pot
+  is open.
+- A proposal cannot be decided again, also after its approval failed. The AI
+  corrects it and asks again, which makes a new proposal with a new id.
+- Every approval depends on the number of changed rows the database plugin returns.
+  The emulator smoke test approves a proposal on the real Android plugin.
+
 ## [2026-12-19] Emulator tests wait for installs to finish, and run without Play services
 
 **Context**: The emulator tests failed at random, with "Target page, context or

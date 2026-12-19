@@ -21,6 +21,13 @@ export interface ChangeSetContextData {
   currentChangeSetId: string | null;
   lastError: ExecutionError | null; // BUG-012: Classified error for AI recovery
 
+  /**
+   * Called with the proposal on the card when the user taps Approve, Discard or
+   * Request Changes, before anything else. True for the first tap only: a later
+   * one, on any of the three, must do nothing.
+   */
+  takeDecision: (changeSetId: string | null) => boolean;
+
   // Actions
   addChangeRequest: (key: string, request: Omit<ChangeRequest, "id" | "createdAt" | "executionOrder" | "changesetId">) => void;
   removeChangeRequest: (key: string) => void;
@@ -42,6 +49,7 @@ const ChangeSetContext = createContext<ChangeSetContextData>({
   metadata: null,
   currentChangeSetId: null,
   lastError: null,
+  takeDecision: () => false,
   addChangeRequest: () => {},
   removeChangeRequest: () => {},
   resetChangeSet: () => {},
@@ -104,6 +112,16 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [metadata, setMetadata] = useState<ChangeSetMetadata | null>(null);
   const [currentChangeSetId, setCurrentChangeSetId] = useState<string | null>(null);
   const [lastError, setLastError] = useState<ExecutionError | null>(null); // BUG-012
+
+  // The last proposal the user decided on. Kept here and not in the Agent tab,
+  // because the card is still there if they leave the tab and come back while
+  // an approval is being saved. Never cleared: every confirmation has a new id.
+  const decidedIdRef = useRef<string | null>(null);
+  const takeDecision = useCallback((changeSetId: string | null) => {
+    if (!changeSetId || decidedIdRef.current === changeSetId) return false;
+    decidedIdRef.current = changeSetId;
+    return true;
+  }, []);
 
   /**
    * Get next execution order (current value, doesn't increment)
@@ -302,6 +320,7 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         metadata,
         currentChangeSetId,
         lastError,
+        takeDecision,
         addChangeRequest,
         removeChangeRequest,
         resetChangeSet,

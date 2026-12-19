@@ -7,6 +7,7 @@
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { openApp, query, execute, snapshot, wrongBalances, LEDGER_TABLES } from './app';
 import { mockAiApi, toolCalls, text } from './ai-mock';
+import { balanceHeading } from '../ui';
 
 async function groceriesId(page: Page) {
     const [row] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
@@ -37,6 +38,7 @@ async function askTheAgent(page: Page, note: string) {
 
 test('nothing is written while the proposal waits for review, and approving applies it', async ({ page }) => {
     await openApp(page);
+    await expect(balanceHeading(page)).toHaveText('$0.00');
     const ledgerBefore = await snapshot(page, LEDGER_TABLES);
     await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
 
@@ -54,6 +56,12 @@ test('nothing is written while the proposal waits for review, and approving appl
     expect(await query(page, 'SELECT balance FROM accounts')).toEqual([{ balance: -5750 }]);
     expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
     expect(await wrongBalances(page)).toEqual([]);
+
+    // Home shows the new balance without restarting the app, and so does the pot list.
+    await page.getByRole('link', { name: /Home/ }).click();
+    await expect(balanceHeading(page)).toHaveText('-$57.50');
+    await page.getByRole('button', { name: /Current Pot/ }).click();
+    await expect(page.getByRole('button', { name: /-\$57\.50 · \d+ members/ })).toBeVisible();
 });
 
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal', async ({ page }) => {
@@ -167,6 +175,29 @@ test('a reset the AI asks for after asking for approval, in the same step, is re
     // The request for approval gets its result, and the AI is told why the reset was refused.
     await expect.poll(() => requests.length).toBe(2);
     expect(JSON.stringify(requests[1])).toContain("waiting for the user's decision");
+});
+
+test('a double tap on Approve saves the expenses once, and the AI is told only that they were approved', async ({ page }) => {
+    await openApp(page);
+    const requests = await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
+    await askTheAgent(page, 'Groceries 45.50 at Loblaws, beer 12');
+    const requestsBefore = requests.length;
+
+    await page.getByRole('button', { name: 'check Approve' }).evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+    });
+
+    await expect(page.getByText('Changes applied successfully')).toBeVisible();
+    await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible(); // the proposal is cleared
+    expect(await query(page, 'SELECT merchant, amount FROM transactions ORDER BY merchant')).toEqual([
+        { merchant: 'Beer Store', amount: 1200 },
+        { merchant: 'Loblaws', amount: 4550 },
+    ]);
+    expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
+    expect(await wrongBalances(page)).toEqual([]);
+    expect(requests).toHaveLength(requestsBefore + 1);
+    expect(JSON.stringify(requests[requestsBefore])).toContain('approved and applied successfully');
 });
 
 /** A screenshot once the screen's animations have finished. */

@@ -128,10 +128,17 @@ export class ChangeSetRepository extends BaseRepository {
 
         // Step 2: Transition to 'executing' state BEFORE batch execution
         // This prevents orphaned changesets - if batch fails, status is 'executing' not 'pending_approval'
-        await this.executeNonQuery(
-            `UPDATE changesets SET status = 'executing' WHERE id = ?`,
+        // Only from 'pending_approval': another save of it may have started since it was read above.
+        const marked = await this.executeNonQuery(
+            `UPDATE changesets SET status = 'executing' WHERE id = ? AND status = 'pending_approval'`,
             [id]
         );
+        if (!marked?.changes) {
+            return {
+                success: false,
+                error: classifyError(new Error(`Changeset ${id} is already being applied, so it was not applied again`)),
+            };
+        }
 
         try {
             // Step 3: Build all SQL statements for batch execution
@@ -239,10 +246,11 @@ export class ChangeSetRepository extends BaseRepository {
             });
 
             // Step 6: Mark as failed - changeset is already in 'executing' state,
-            // so even if this fails, it won't be orphaned in 'pending_approval'
+            // so even if this fails, it won't be orphaned in 'pending_approval'.
+            // Only from 'executing', so a record that says 'approved' stays so.
             try {
                 await this.executeNonQuery(
-                    `UPDATE changesets SET status = 'execution_failed', reviewed_at = ? WHERE id = ?`,
+                    `UPDATE changesets SET status = 'execution_failed', reviewed_at = ? WHERE id = ? AND status = 'executing'`,
                     [new Date().toISOString(), id]
                 );
             } catch (updateError) {
