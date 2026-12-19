@@ -95,11 +95,12 @@ never opens. Every release up to 2.1.2-beta.6 has this.
 **Alternatives considered**:
 - *Only leave the file out of the backups*: rejected. Phones that are stuck now, and backups made by
   older versions, already hold it.
-- *Turn Android's backup off (`allowBackup`)*: not decided here. It is the only copy for anyone who
-  never made a backup file.
+- *Turn Android's backup off (`allowBackup`)*: not decided here. It is the only copy outside the
+  phone for anyone who never made a backup file.
 
 **Consequences**: The setting must be on again, with a way to survive a restored backup, before the
-app can encrypt its database. Backup files made in the app are not affected: they were never encrypted.
+app can encrypt its database. The Android smoke test fails if it is turned on. Backup files made in
+the app are not affected: they were never encrypted.
 
 ## [2026-12-19] One set of line icons for categories, members and pots
 

@@ -122,6 +122,11 @@ async function within<T>(ms: number, task: () => Promise<T>): Promise<T | undefi
     }
 }
 
+/** Every file the app has on the phone, as a path inside the app's own folder. */
+export async function listAppFiles(device: AndroidDevice): Promise<string[]> {
+    return (await device.shell(`run-as ${APP_ID} find . -type f`)).toString().split('\n').filter(Boolean);
+}
+
 /** Call a method of the app's native SQLite plugin, from inside the app. */
 export async function callSqlite<T = unknown>(page: Page, method: string, options: Record<string, unknown>): Promise<T> {
     const result = await page.evaluate(async ({ method, options }) => {

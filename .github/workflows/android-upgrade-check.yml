@@ -4,9 +4,11 @@ name: Android upgrade check
 # version on an emulator, fills it with real-looking data, installs the
 # candidate over it like a Play Store update, and checks that every record
 # survived the candidate's migrations and that the schema matches a fresh
-# install. The candidate is the branch or tag this workflow runs on; the
-# baseline is the tag of the version being upgraded from (see docs/RELEASING.md,
-# "Cut a beta" and "Release to production").
+# install. Then does the same with Android's own backup of the baseline, put back
+# on a phone that gets the update and on a new phone. The candidate is the
+# branch or tag this workflow runs on; the baseline is the tag of the version
+# being upgraded from (see docs/RELEASING.md, "Cut a beta" and "Release to
+# production").
 #
 #   gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app
 

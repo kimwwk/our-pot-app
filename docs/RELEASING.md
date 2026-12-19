@@ -80,8 +80,9 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
 
    It installs the baseline on an emulator, fills it with real-looking data,
    installs develop over it like a Play update and fails if any record changed or
-   went missing (about 7 minutes). If it fails, do not cut the beta; the run's
-   report artifact lists the records.
+   went missing. It checks the same for a phone where Android put back its own
+   backup of the baseline, after an update and on a new phone (about 7 minutes).
+   If it fails, do not cut the beta; the run's report artifact lists the records.
 3. Run it:
    - GitHub → Actions → **Release Beta (Play internal testing)** → Run workflow →
      Use workflow from **develop**, or

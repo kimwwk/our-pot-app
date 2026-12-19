@@ -3,7 +3,9 @@ name: Android smoke test
 # On every pull request: build the debug app, start an Android emulator,
 # add an expense through the UI, restart the app and check it is still there,
 # check the native backup format brings back every record, and check that
-# approving an AI proposal saves it once.
+# approving an AI proposal saves it once. Also check that the app opens with
+# every record after Android put back its own backup of it, on a reinstall or a
+# new phone. The full list is at the top of e2e/android/smoke.spec.ts.
 
 on:
   pull_request:
