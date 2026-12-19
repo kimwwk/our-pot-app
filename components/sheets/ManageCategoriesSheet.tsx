@@ -10,8 +10,12 @@ import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository"
 import { generateId } from "@/lib/utils/ulid"
 import { toast } from "sonner"
 import { Category } from "@/lib/data/types"
-import { CategorySheet } from "./CategorySheet"
+import { CategorySheet, type CategoryInput } from "./CategorySheet"
+import { CategoryIcon } from "@/components/common/IconTile"
 import { EmptyState } from "@/components/common/EmptyState"
+import { DEFAULT_CATEGORY_ICON, categoryIcon } from "@/lib/constants/icon-sets"
+
+const DEFAULT_COLOR = categoryIcon(DEFAULT_CATEGORY_ICON)!.family.color
 
 interface ManageCategoriesSheetProps {
     isOpen: boolean
@@ -42,7 +46,7 @@ export function ManageCategoriesSheet({
 
     const showSearch = categories.length > 5
 
-    const handleCreate = async (data: { name: string; icon: string; color: string }) => {
+    const handleCreate = async (data: CategoryInput) => {
         if (!db || !account) return
 
         try {
@@ -51,8 +55,8 @@ export function ManageCategoriesSheet({
                 id: generateId(),
                 account_id: account.id,
                 name: data.name,
-                color: data.color,
-                icon: data.icon,
+                color: data.color ?? DEFAULT_COLOR,
+                icon: data.icon ?? DEFAULT_CATEGORY_ICON,
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
             })
@@ -65,15 +69,13 @@ export function ManageCategoriesSheet({
         }
     }
 
-    const handleUpdate = async (data: { name: string; icon: string; color: string }) => {
+    const handleUpdate = async (data: CategoryInput) => {
         if (!db || !editingCategory) return
 
         try {
             const repo = new CategoryRepository(db)
             await repo.update(editingCategory.id, {
-                name: data.name,
-                color: data.color,
-                icon: data.icon,
+                ...data,
                 updated_at: new Date().toISOString(),
             })
 
@@ -125,6 +127,7 @@ export function ManageCategoriesSheet({
                         <div className="flex items-center gap-3 px-4 py-4 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[env(safe-area-inset-top,0px)]">
                             <button
                                 onClick={onClose}
+                                aria-label="Back"
                                 className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted active:scale-95 transition-all"
                             >
                                 <ArrowLeft className="h-5 w-5" />
@@ -174,15 +177,11 @@ export function ManageCategoriesSheet({
                                                     onClick={() => setEditingCategory(category)}
                                                     className="flex items-center gap-3 p-3 border rounded-xl bg-card cursor-pointer hover:bg-muted/50 active:bg-muted transition-colors"
                                                 >
-                                                    <div
-                                                        className="w-10 h-10 rounded-xl flex items-center justify-center text-lg"
-                                                        style={{ backgroundColor: `${category.color}20` }}
-                                                    >
-                                                        {category.icon || "📦"}
-                                                    </div>
+                                                    <CategoryIcon icon={category.icon} color={category.color} size={40} />
                                                     <span className="font-medium flex-1">{category.name}</span>
                                                     <button
                                                         onClick={(e) => handleDelete(e, category)}
+                                                        aria-label={`Delete ${category.name}`}
                                                         className="w-9 h-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                                                     >
                                                         <Trash2 className="h-4 w-4" />

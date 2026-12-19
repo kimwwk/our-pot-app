@@ -1,5 +1,6 @@
 "use client";
 
+import { CategoryIcon } from "@/components/common/IconTile";
 import { useCategories } from "@/lib/data/hooks/useCategories";
 import { cn } from "@/lib/utils/cn";
 import { Plus } from "lucide-react";
@@ -36,14 +37,8 @@ export function CategoriesSection() {
                     <button
                         key={category.id}
                         className="flex flex-col items-center gap-2 p-3 rounded-xl border bg-card active:scale-95 transition-transform"
-                        style={category.color ? { backgroundColor: `${category.color}10`, borderColor: `${category.color}40` } : undefined}
                     >
-                        <span
-                            className="text-3xl"
-                            style={{ color: category.color }}
-                        >
-                            {category.icon || "📁"}
-                        </span>
+                        <CategoryIcon icon={category.icon} color={category.color} size={40} />
                         <span className="text-xs font-medium text-center truncate w-full">
                             {category.name}
                         </span>

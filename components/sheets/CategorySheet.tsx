@@ -8,73 +8,69 @@ import {
     FormDivider,
     SheetActions
 } from "@/components/common/sheet"
+import { CategoryIcon } from "@/components/common/IconTile"
+import { IconPicker } from "@/components/common/IconPicker"
+import { CATEGORY_ICONS, categoryIcon } from "@/lib/constants/icon-sets"
 import { cn } from "@/lib/utils"
 import { Category } from "@/lib/data/types"
+
+export interface CategoryInput {
+    name: string
+    icon?: string
+    color?: string
+}
 
 interface CategorySheetProps {
     isOpen: boolean
     onClose: () => void
-    onSubmit: (category: { name: string; icon: string; color: string }) => void
+    /** Icon and colour are there only when the user picked one, so that a new name changes nothing else. */
+    onSubmit: (category: CategoryInput) => void
     /** Pass category to edit, or undefined for add mode */
     category?: Category | null
 }
 
-const CATEGORY_ICONS = [
-    "🛒", "🍔", "🚗", "🏠", "💡", "🎮", "👕", "💊",
-    "🎬", "✈️", "📱", "🎁", "🐕", "💇", "📚", "⚽",
-]
-
+/** For the tint behind an emoji that is not in the icon set. The set's icons have their own colours. */
 const CATEGORY_COLORS = [
-    "#ef4444", // red
-    "#f97316", // orange
-    "#eab308", // yellow
-    "#22c55e", // green
-    "#14b8a6", // teal
-    "#3b82f6", // blue
-    "#8b5cf6", // violet
-    "#ec4899", // pink
+    { name: "Red", value: "#ef4444" },
+    { name: "Orange", value: "#f97316" },
+    { name: "Yellow", value: "#eab308" },
+    { name: "Green", value: "#22c55e" },
+    { name: "Teal", value: "#14b8a6" },
+    { name: "Blue", value: "#3b82f6" },
+    { name: "Violet", value: "#8b5cf6" },
+    { name: "Pink", value: "#ec4899" },
 ]
 
 export function CategorySheet({ isOpen, onClose, onSubmit, category }: CategorySheetProps) {
     const [name, setName] = useState("")
-    const [icon, setIcon] = useState("📦")
-    const [color, setColor] = useState(CATEGORY_COLORS[5])
+    const [picked, setPicked] = useState<Pick<CategoryInput, "icon" | "color">>({})
 
     const isEditMode = !!category
 
     // Initialize form when category changes or sheet opens
     useEffect(() => {
         if (isOpen) {
-            if (category) {
-                setName(category.name)
-                setIcon(category.icon || "📦")
-                setColor(category.color || CATEGORY_COLORS[5])
-            } else {
-                setName("")
-                setIcon("📦")
-                setColor(CATEGORY_COLORS[5])
-            }
+            setName(category?.name ?? "")
+            setPicked({})
         }
     }, [isOpen, category])
 
     const handleSubmit = () => {
         if (!name.trim()) return
-        onSubmit({ name: name.trim(), icon, color })
+        onSubmit({ name: name.trim(), ...picked })
         onClose()
     }
 
     const canSubmit = name.trim().length > 0
+    const icon = picked.icon ?? category?.icon
+    const color = picked.color ?? category?.color
+    const shownIcon = categoryIcon(icon)
 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Hero Preview */}
             <div className="py-8 flex flex-col items-center gap-2">
-                <div
-                    className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl"
-                    style={{ backgroundColor: `${color}20` }}
-                >
-                    {icon}
-                </div>
+                <CategoryIcon icon={icon} color={color} size={64} />
                 <span className={cn(
                     "text-lg font-medium transition-colors",
                     name ? "text-foreground" : "text-muted-foreground/40"
@@ -99,53 +95,46 @@ export function CategorySheet({ isOpen, onClose, onSubmit, category }: CategoryS
                         <label className="text-[10px] text-muted-foreground/50 uppercase tracking-wider font-medium block mb-3">
                             Icon
                         </label>
-                        <div className="grid grid-cols-8 gap-2">
-                            {CATEGORY_ICONS.map((emoji) => (
-                                <button
-                                    key={emoji}
-                                    type="button"
-                                    onClick={() => setIcon(emoji)}
-                                    className={cn(
-                                        "w-10 h-10 rounded-xl flex items-center justify-center text-xl transition-all",
-                                        icon === emoji
-                                            ? "bg-primary/10 ring-2 ring-primary scale-110"
-                                            : "bg-muted/50 hover:bg-muted active:scale-95"
-                                    )}
-                                >
-                                    {emoji}
-                                </button>
-                            ))}
-                        </div>
+                        <IconPicker
+                            icons={CATEGORY_ICONS}
+                            selected={shownIcon}
+                            onSelect={(choice) => setPicked({ icon: choice.value, color: choice.family.color })}
+                        />
                     </div>
 
-                    <FormDivider />
-
-                    {/* Color Picker */}
-                    <div className="px-4 py-3">
-                        <label className="text-[10px] text-muted-foreground/50 uppercase tracking-wider font-medium block mb-3">
-                            Color
-                        </label>
-                        <div className="flex gap-3 justify-center">
-                            {CATEGORY_COLORS.map((c) => (
-                                <button
-                                    key={c}
-                                    type="button"
-                                    onClick={() => setColor(c)}
-                                    className={cn(
-                                        "w-9 h-9 rounded-full transition-all",
-                                        color === c
-                                            ? "ring-2 ring-offset-2 ring-offset-background scale-110"
-                                            : "hover:scale-105 active:scale-95"
-                                    )}
-                                    style={{
-                                        backgroundColor: c,
-                                        // @ts-expect-error CSS custom property for ring color
-                                        "--tw-ring-color": c
-                                    }}
-                                />
-                            ))}
-                        </div>
-                    </div>
+                    {/* Color Picker, only for an emoji that is not in the set */}
+                    {!shownIcon && (
+                        <>
+                            <FormDivider />
+                            <div className="px-4 py-3">
+                                <label className="text-[10px] text-muted-foreground/50 uppercase tracking-wider font-medium block mb-3">
+                                    Color
+                                </label>
+                                <div className="flex gap-3 justify-center">
+                                    {CATEGORY_COLORS.map(({ name: colorName, value }) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            onClick={() => setPicked({ ...picked, color: value })}
+                                            aria-label={colorName}
+                                            aria-pressed={color === value}
+                                            className={cn(
+                                                "aspect-square max-w-9 flex-1 rounded-full transition-all",
+                                                color === value
+                                                    ? "ring-2 ring-offset-2 ring-offset-background scale-110"
+                                                    : "hover:scale-105 active:scale-95"
+                                            )}
+                                            style={{
+                                                backgroundColor: value,
+                                                // @ts-expect-error CSS custom property for ring color
+                                                "--tw-ring-color": value
+                                            }}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        </>
+                    )}
                 </FormCard>
             </div>
 

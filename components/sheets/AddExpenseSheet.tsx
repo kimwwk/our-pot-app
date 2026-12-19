@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Wallet } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { CategoryIcon } from "@/components/common/IconTile"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
 import { AmountInputOverlay } from "@/components/common/AmountInputOverlay"
 import { CategoryPickerOverlay } from "@/components/common/CategoryPickerOverlay"
@@ -168,7 +168,8 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                         />
                         <FormDivider />
                         <FormFieldButton
-                            icon={<span className="text-xl">{selectedCategoryData?.icon || '📦'}</span>}
+                            icon={<CategoryIcon icon={selectedCategoryData?.icon} color={selectedCategoryData?.color} size={40} />}
+                            iconClassName="bg-transparent"
                             label="Category"
                             value={selectedCategoryData?.name}
                             placeholder="Select category"
@@ -178,16 +179,10 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                         />
                         <FormDivider />
                         <FormFieldButton
+                            iconClassName="bg-transparent"
                             icon={
-                                selectedPayerData?.is_kitty ? (
-                                    <Wallet className="h-5 w-5 text-primary" />
-                                ) : selectedPayerData ? (
-                                    <Avatar className="h-7 w-7">
-                                        <AvatarImage src={selectedPayerData.avatar_url} />
-                                        <AvatarFallback className="text-[10px]">
-                                            {selectedPayerData.name[0]}
-                                        </AvatarFallback>
-                                    </Avatar>
+                                selectedPayerData ? (
+                                    <MemberAvatar member={selectedPayerData} size={40} />
                                 ) : (
                                     <div className="w-7 h-7 rounded-full bg-muted" />
                                 )

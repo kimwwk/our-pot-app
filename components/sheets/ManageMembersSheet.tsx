@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { createPortal } from "react-dom"
 import { motion, AnimatePresence } from "framer-motion"
-import { ArrowLeft, Plus, Search, Users, Wallet, Trash2, Pencil } from "lucide-react"
+import { ArrowLeft, Plus, Search, Users, Trash2, Pencil } from "lucide-react"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository"
@@ -11,7 +11,7 @@ import { TransactionRepository } from "@/lib/data/repositories/TransactionReposi
 import { generateId } from "@/lib/utils/ulid"
 import { toast } from "sonner"
 import { Member } from "@/lib/data/types"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { MemberSheet } from "./MemberSheet"
 import { MemberDetailSheet } from "./MemberDetailSheet"
 import { EmptyState } from "@/components/common/EmptyState"
@@ -36,6 +36,7 @@ export function ManageMembersSheet({
     const [editingMember, setEditingMember] = useState<Member | null>(null)
     const [viewingMember, setViewingMember] = useState<Member | null>(null)
     const [isAddingMember, setIsAddingMember] = useState(false)
+    const [nextPosition, setNextPosition] = useState(0)
 
     // Filter members by search
     const filteredMembers = useMemo(() => {
@@ -50,6 +51,16 @@ export function ManageMembersSheet({
     const humanMembers = filteredMembers.filter(m => !m.is_kitty)
     const kittyMember = members.find(m => m.is_kitty)
     const showSearch = members.length > 5
+
+    // The sheet shows the new person with the look they will get.
+    useEffect(() => {
+        if (!isAddingMember || !db || !account) return
+        let current = true
+        new MemberRepository(db).getNextPosition(account.id)
+            .then((position) => { if (current) setNextPosition(position) })
+            .catch((e) => console.error("Failed to read the next member's look", e))
+        return () => { current = false }
+    }, [isAddingMember, db, account])
 
     const handleCreate = async (data: { name: string }) => {
         if (!db || !account) return
@@ -144,6 +155,7 @@ export function ManageMembersSheet({
                         <div className="flex items-center gap-3 px-4 py-4 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 pt-[env(safe-area-inset-top,0px)]">
                             <button
                                 onClick={onClose}
+                                aria-label="Back"
                                 className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-muted active:scale-95 transition-all"
                             >
                                 <ArrowLeft className="h-5 w-5" />
@@ -188,9 +200,7 @@ export function ManageMembersSheet({
                                                 Shared Pot
                                             </div>
                                             <div className="flex items-center gap-3 p-3 border rounded-xl bg-card">
-                                                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                                    <Wallet className="h-5 w-5 text-primary" />
-                                                </div>
+                                                <MemberAvatar member={kittyMember} size={40} />
                                                 <span className="font-medium flex-1">The Pot</span>
                                                 <span className="text-xs text-muted-foreground">Shared fund</span>
                                             </div>
@@ -215,22 +225,21 @@ export function ManageMembersSheet({
                                                             onClick={() => setViewingMember(member)}
                                                             className="flex items-center gap-3 p-3 border rounded-xl bg-card cursor-pointer hover:bg-muted/50 active:bg-muted transition-colors"
                                                         >
-                                                            <Avatar className="h-10 w-10">
-                                                                <AvatarImage src={member.avatar_url} />
-                                                                <AvatarFallback>{member.name[0]}</AvatarFallback>
-                                                            </Avatar>
+                                                            <MemberAvatar member={member} size={40} />
                                                             <span className="font-medium flex-1">{member.name}</span>
                                                             <button
                                                                 onClick={(e) => {
                                                                     e.stopPropagation()
                                                                     setEditingMember(member)
                                                                 }}
+                                                                aria-label={`Edit ${member.name}`}
                                                                 className="w-9 h-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
                                                             >
                                                                 <Pencil className="h-4 w-4" />
                                                             </button>
                                                             <button
                                                                 onClick={(e) => handleDelete(e, member)}
+                                                                aria-label={`Remove ${member.name}`}
                                                                 className="w-9 h-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                                                             >
                                                                 <Trash2 className="h-4 w-4" />
@@ -266,6 +275,7 @@ export function ManageMembersSheet({
                         }}
                         onSubmit={editingMember ? handleUpdate : handleCreate}
                         member={editingMember}
+                        position={editingMember?.position ?? nextPosition}
                     />
 
                     {/* Member Detail Sheet (for viewing pot details) */}

@@ -76,28 +76,28 @@ const kenPaid = (yen: number, status: Transaction['status']): Entry => ['Ken', '
 // Mina topped up ¥10,000 in every case. A plus is what the pot owes Ken.
 it.each<[string, Entry[], { home: string; balance: string; owes?: string }]>([
     ['topped up, and the pot owes them', [topUp(10_000), potPaid(6_000)],
-        { home: 'KKen¥10,000', balance: '+¥7,000' }],
+        { home: 'KeKen¥10,000', balance: '+¥7,000' }],
     ['topped up too little for their share', [topUp(1_000), potPaid(6_000)],
-        { home: 'KKenLow¥1,000Needs to top up ¥2,000', balance: '-¥2,000', owes: '¥2,000' }],
+        { home: 'KeKenLow¥1,000Needs to top up ¥2,000', balance: '-¥2,000', owes: '¥2,000' }],
     ['topped up far less than Mina, but little is spent', [topUp(1_000), potPaid(500)],
-        { home: 'KKen¥1,000', balance: '+¥750' }],
+        { home: 'KeKen¥1,000', balance: '+¥750' }],
     ['paid themselves, with no top-up', [kenPaid(7_000, 'pending_reimbursement')],
-        { home: 'KKen¥0To be paid back ¥7,000', balance: '+¥3,500' }],
+        { home: 'KeKen¥0To be paid back ¥7,000', balance: '+¥3,500' }],
     ['topped up, and paid themselves', [topUp(10_000), kenPaid(4_000, 'pending_reimbursement')],
-        { home: 'KKen¥10,000To be paid back ¥4,000', balance: '+¥12,000' }],
+        { home: 'KeKen¥10,000To be paid back ¥4,000', balance: '+¥12,000' }],
     ['topped up, and already paid back', [topUp(10_000), kenPaid(5_000, 'reimbursed')],
-        { home: 'KKen¥10,000', balance: '+¥7,500' }],
+        { home: 'KeKen¥10,000', balance: '+¥7,500' }],
     ['one expense marked completed, one to be paid back', [topUp(10_000), kenPaid(3_000, 'completed'), kenPaid(4_000, 'pending_reimbursement')],
-        { home: 'KKen¥10,000To be paid back ¥4,000', balance: '+¥13,500' }],
+        { home: 'KeKen¥10,000To be paid back ¥4,000', balance: '+¥13,500' }],
     ['a large expense marked completed, with no top-up', [kenPaid(30_000, 'completed')],
-        { home: 'KKen¥0', balance: '+¥15,000' }],
+        { home: 'KeKen¥0', balance: '+¥15,000' }],
     ['no entries', [],
-        { home: 'KKen¥0', balance: '¥0' }],
+        { home: 'KeKen¥0', balance: '¥0' }],
     ['owes the pot, with two expenses to be paid back', [topUp(1_000), kenPaid(2_000, 'pending_reimbursement'), kenPaid(1_000, 'pending_reimbursement'), potPaid(9_000)],
-        { home: 'KKenLow¥1,000Needs to top up ¥2,000After taking off ¥3,000 they paid', balance: '-¥2,000', owes: '¥2,000' }],
+        { home: 'KeKenLow¥1,000Needs to top up ¥2,000After taking off ¥3,000 they paid', balance: '-¥2,000', owes: '¥2,000' }],
     // ¥0.40 left from before the pot switched to yen, all in Ken's share.
     ['owes less than half a yen', [potPaid(0.4)],
-        { home: 'KKen¥0', balance: '¥0' }],
+        { home: 'KeKen¥0', balance: '¥0' }],
 ])('agrees with the Members tab: %s', async (_case, entries, expected) => {
     await add([['Mina', 'DEPOSIT', 10_000], ...entries]);
 
@@ -115,7 +115,7 @@ it('shows the cents a member owes, as the Members tab does', async () => {
 
     const { home, membersTab, whoOwesWhom } = await openBoth();
 
-    expect(home).toBe('KKenLow$10.00Needs to top up $12.75');
+    expect(home).toBe('KeKenLow$10.00Needs to top up $12.75');
     expect(membersTab).toContain('Balance-$12.75');
     expect(whoOwesWhom).toContain('Ken owes the pot$12.75');
 });
@@ -124,14 +124,14 @@ it('updates when the account is reloaded after a change', async () => {
     await add([['Mina', 'DEPOSIT', 10_000]]);
     const { container, rerender } = render(<MemberContributionsCard />);
     const ken = async () => (await within(container).findByText('Ken')).closest('.gap-3')!.textContent;
-    expect(await ken()).toBe('KKen¥0');
+    expect(await ken()).toBe('KeKen¥0');
 
     // What reloadAccount() does: the same pot, read again as a new object.
     await add([potPaid(6_000)]);
     mockApp.account = { ...mockApp.account! };
     rerender(<MemberContributionsCard />);
 
-    await waitFor(async () => expect(await ken()).toBe('KKenLow¥0Needs to top up ¥3,000'));
+    await waitFor(async () => expect(await ken()).toBe('KeKenLow¥0Needs to top up ¥3,000'));
 });
 
 it('leaves out a removed member, whom the Members tab marks as removed', async () => {

@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Info, Loader2, PiggyBank, Plus, Users } from "lucide-react";
+import { Info, Loader2, Plus, Users } from "lucide-react";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useMemberBalances } from "@/lib/data/hooks/useMemberBalances";
 import { shown, type MemberBalance, type PotBalances } from "@/lib/data/member-balances";
 import { MemberDetailSheet } from "@/components/sheets/MemberDetailSheet";
 import { Member } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { MemberAvatar } from "@/components/common/MemberAvatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { FitText } from "@/components/common/FitText";
 import { formatCurrency, formatDate } from "@/lib/utils/format";
@@ -19,9 +19,7 @@ function money(amount: number, currency: string): string {
     return formatCurrency(shown(amount, currency), currency);
 }
 
-function initials(name: string): string {
-    return name.split(" ").map((word) => word[0]).join("").toUpperCase().slice(0, 2);
-}
+const THE_POT = { name: "The Pot", is_kitty: true, position: 0 };
 
 export default function MembersPage() {
     const { account } = useAccount();
@@ -140,10 +138,7 @@ function MemberCard({ entry, count, currency, onClick }: {
             )}
         >
             <div className="flex items-center gap-2.5">
-                <Avatar className="h-8 w-8 border border-border shrink-0">
-                    <AvatarImage src={member.avatar_url} />
-                    <AvatarFallback className="text-xs bg-muted">{initials(member.name)}</AvatarFallback>
-                </Avatar>
+                <MemberAvatar member={member} size={36} />
                 <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold text-foreground truncate">{member.name}</p>
                     <p className="text-[11px] text-muted-foreground truncate">
@@ -211,11 +206,7 @@ function WhoOwesWhom({ balances, currency }: { balances: PotBalances; currency: 
                 {owing.map((entry) => (
                     <Line
                         key={entry.member.id}
-                        icon={
-                            <Avatar className="h-[22px] w-[22px] shrink-0">
-                                <AvatarFallback className="text-[10px] bg-warning/10 text-warning">{initials(entry.member.name)}</AvatarFallback>
-                            </Avatar>
-                        }
+                        icon={<MemberAvatar member={entry.member} size={24} />}
                         text={`${entry.member.name} owes the pot`}
                         amount={money(-entry.balance, currency)}
                         amountClassName="text-warning"
@@ -224,14 +215,14 @@ function WhoOwesWhom({ balances, currency }: { balances: PotBalances; currency: 
                 {owed.map((entry) => (
                     <Line
                         key={entry.member.id}
-                        icon={<PiggyBank className="h-[18px] w-[18px] mx-0.5 shrink-0 text-primary" />}
+                        icon={<MemberAvatar member={THE_POT} size={24} />}
                         text={`The pot owes ${entry.member.name}`}
                         amount={money(entry.balance, currency)}
                     />
                 ))}
                 {balances.notFromMembers !== 0 && (
                     <Line
-                        icon={<PiggyBank className="h-[18px] w-[18px] mx-0.5 shrink-0 text-muted-foreground" />}
+                        icon={<MemberAvatar member={THE_POT} size={24} />}
                         text="Deposits not from a member"
                         amount={money(balances.notFromMembers, currency)}
                     />
