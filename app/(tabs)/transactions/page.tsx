@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { TransactionList } from "@/components/features/transactions/TransactionList";
 import { MonthSlider } from "@/components/features/transactions/MonthSlider";
-import { useTransactions } from "@/lib/data/hooks/useTransactions";
+import { useMonthTransactions } from "@/lib/data/hooks/useMonthTransactions";
 import { AddExpenseSheet, type NewExpense } from "@/components/sheets/AddExpenseSheet";
 import { AddContributeSheet } from "@/components/sheets/AddContributeSheet";
 import { EditExpenseSheet } from "@/components/sheets/EditExpenseSheet";
@@ -15,13 +15,12 @@ import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
 import { statusForNewExpense } from "@/lib/data/expense-status";
 import { generateId } from "@/lib/utils/ulid";
 import { toast } from "sonner";
-import { parseLocalDate } from "@/lib/utils";
 import { formatCurrency, toStoredAmount } from "@/lib/utils/format";
 import { FitText } from "@/components/common/FitText";
 
 export default function TransactionsPage() {
-    const { transactions, isLoading, refetch } = useTransactions({ limit: 200 });
     const [selectedMonth, setSelectedMonth] = useState(new Date());
+    const { transactions, months, isLoading, refetch } = useMonthTransactions(selectedMonth);
     const { db } = useSQLite();
     const { account, reloadAccount } = useAccount();
 
@@ -75,23 +74,12 @@ export default function TransactionsPage() {
         refetch();
     };
 
-    // Filter transactions by selected month
-    const filteredTransactions = useMemo(() => {
-        return transactions.filter(t => {
-            const transactionDate = parseLocalDate(t.date);
-            return (
-                transactionDate.getFullYear() === selectedMonth.getFullYear() &&
-                transactionDate.getMonth() === selectedMonth.getMonth()
-            );
-        });
-    }, [transactions, selectedMonth]);
-
     // Calculate month stats
     const monthStats = useMemo(() => {
         let spent = 0;
         let funded = 0;
 
-        filteredTransactions.forEach(t => {
+        transactions.forEach(t => {
             if (t.type === 'EXPENSE') {
                 spent += Math.abs(t.amount);
             } else if (t.type === 'DEPOSIT') {
@@ -100,12 +88,13 @@ export default function TransactionsPage() {
         });
 
         return { spent, funded, balance: funded - spent };
-    }, [filteredTransactions]);
+    }, [transactions]);
 
     return (
         <div className="space-y-0">
             {/* Month Slider */}
             <MonthSlider
+                months={months}
                 selectedMonth={selectedMonth}
                 onMonthChange={setSelectedMonth}
             />
@@ -149,7 +138,7 @@ export default function TransactionsPage() {
             {/* Transaction List */}
             <div className="pt-4">
                 <TransactionList
-                    transactions={filteredTransactions}
+                    transactions={transactions}
                     isLoading={isLoading}
                     onTransactionClick={(id) => setEditingTransactionId(id)}
                     onAddClick={() => setShowAddExpense(true)}

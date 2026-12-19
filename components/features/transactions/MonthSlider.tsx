@@ -1,31 +1,18 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface MonthSliderProps {
+  /** The months to choose from, oldest first (first day of each month). */
+  months: Date[];
   selectedMonth: Date;
   onMonthChange: (month: Date) => void;
 }
 
-export function MonthSlider({ selectedMonth, onMonthChange }: MonthSliderProps) {
+export function MonthSlider({ months, selectedMonth, onMonthChange }: MonthSliderProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  // Generate 12 months: 6 before current, current, 5 after current
-  const generateMonths = () => {
-    const months: Date[] = [];
-    const current = new Date();
-
-    for (let i = -6; i <= 5; i++) {
-      const date = new Date(current.getFullYear(), current.getMonth() + i, 1);
-      months.push(date);
-    }
-
-    return months;
-  };
-
-  const [months] = useState(generateMonths());
 
   const formatMonth = (date: Date) => {
     return date.toLocaleDateString("en-US", { month: "short" });
@@ -61,7 +48,9 @@ export function MonthSlider({ selectedMonth, onMonthChange }: MonthSliderProps) 
     }
   };
 
-  // Auto-scroll to selected month
+  // Auto-scroll to selected month: jump there when the list of months is new
+  // (a long pot would otherwise glide past every month), glide when the user moves.
+  const scrolledMonthsRef = useRef<Date[] | null>(null);
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -71,10 +60,11 @@ export function MonthSlider({ selectedMonth, onMonthChange }: MonthSliderProps) 
 
     if (selectedButton) {
       selectedButton.scrollIntoView({
-        behavior: "smooth",
+        behavior: scrolledMonthsRef.current === months ? "smooth" : "instant",
         block: "nearest",
         inline: "center",
       });
+      scrolledMonthsRef.current = months;
     }
   }, [selectedMonth, months]);
 
