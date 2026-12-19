@@ -23,7 +23,7 @@ export function IconPicker({ icons, selected, onSelect }: IconPickerProps) {
                         aria-label={icon.label.replace("\u00AD", "")}
                         aria-pressed={isSelected}
                         className={cn(
-                            "flex flex-col items-center gap-1.5 rounded-2xl px-0.5 pt-2 pb-1 transition-all active:scale-95",
+                            "flex flex-col items-center gap-1.5 rounded-2xl pt-2 pb-1 transition-all active:scale-95",
                             isSelected ? "bg-primary/10 ring-2 ring-inset ring-primary" : "hover:bg-muted/50"
                         )}
                     >
