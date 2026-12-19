@@ -13,7 +13,7 @@ CI runs them on every pull request (`.github/workflows/ci.yml`).
 | [ai-proposal-approval.test.ts](./ai-proposal-approval.test.ts) | With the AI replaced by scripted tool calls: nothing reaches the ledger while a proposal is built or reviewed; approving applies exactly the proposal; discarding leaves the ledger unchanged and keeps the proposal; asking for changes keeps the first proposal and applies only the revised one; a proposal is applied at most once; a proposal that fails part-way changes nothing. An expense paid by a member is shown on the proposal card as "Pot will reimburse" and, once approved, is owed back to them like hand entry, also after edits; one paid by the pot stays completed. A change to a proposed expense through its `temp-` id ("actually Ken paid") is merged into it, so approving writes one expense with the change and the new payer's status; payers who are not live members of the pot are refused on create and update. After approval, a change or removal by the old `temp-` id reaches the row that was written instead of adding a second expense, and an id that leads nowhere is refused without suggesting a new one. The pot is listed by getMembers, so "the pot paid" can be set on an update. An approved temp- id of another pot or of a deleted row is refused. An expense in a category proposed in the same changeset, before or after it, is written with the category's ledger id. A payer change on a ledger expense keeps its status, and the AI is told whether the new payer is owed. Two AI changes to the same ledger row or draft are both applied, also when they come in one AI step; a removal is not undone by a later update. When the AI makes changes and asks for approval in one step, the card, the saved proposal and what approval writes are the same rows; a change, a reset or a second request for approval after asking, in the same step, is refused. A failed save is reported as one, and the next request saves everything. In the second after the user approves or discards, changes are refused, and a draft started after a reset there is not cleared with the decided proposal; a fix confirmed soon after a failed approval stays waiting for the user. |
 | [activity-by-month.test.ts](./activity-by-month.test.ts) | The Transactions tab reads each month from the database when it is shown: a month holds exactly the entries dated from its first to its last day (New Year included), all of them when there are more than 200, never deleted entries or another pot's; the slider reaches back to the oldest entry, also when some row has a blank or malformed date or a month 00 or 13; with several thousand entries each one is in exactly one month; a late reply for a month the user has left is dropped; switching pots goes back to this month. Time zones are in `lib/utils/__tests__/months.test.ts`, which works out months in a Node process set to Tokyo, Honolulu and Auckland. |
 | [member-balances.test.ts](./member-balances.test.ts) | The Members tab's numbers from the rows the screens write: paid in, equal share and balance for each member, with every balance together equal to the cash in the pot, and the cash less what members paid themselves and is not marked as paid back equal to the balance the triggers keep. Yen shares that do not divide evenly are whole yen, the leftover yen go to the members added first and stay with them after a rename; members with no entries owe their share; removed members without entries are left out and those with entries stay in, marked removed, also after they are paid back; a pot with only pot-paid expenses is in the red by what the members owe; paying a member back lowers their paid in and the cash; member-paid rows marked completed count as their own pocket, with their total kept apart, and setting Paid by to the pot corrects them; deleted entries and other pots' entries are left out; switching pots never shows the other pot's numbers or an error; a pot that cannot be read gives an error and no numbers; an oldest entry whose date also has a time gives its day. What the tab says on screen is in `app/(tabs)/members/__tests__/members-page.test.tsx`. |
-| [backup-restore.test.ts](./backup-restore.test.ts) | Empty, random, truncated, unrelated and incomplete files, and a raw `.db` file, are refused before the current database is closed or changed. A good backup is checked before anything is replaced, and balances are recalculated after the import. A restore on a phone that has restored before makes the plugin import again, and a database that does not hold exactly the rows in the file is never reported as restored, with its balances right all the same. After a restore that was cut off before the rows were written, the app opens and can restore again. |
+| [backup-restore.test.ts](./backup-restore.test.ts) | Files that are not a backup, and backups that are cut short, newer, incomplete or damaged, are each refused with their own sentence before the database or a file is touched. A good backup replaces the data with exactly its rows and right balances, also when its own balances are wrong, and so does a backup made after any earlier migration. The preview does not count removed records. Closed after any one of its steps, a restore or an undo leaves all of the old data or all of the new at the next start, and undo goes back to what belongs to it. A restore that fails changes nothing and keeps the earlier undo. Undo brings back exactly the data from before, also after trying several backups and after an app update, and only one safety copy is kept. |
 
 ## How the database is made real
 
@@ -23,11 +23,14 @@ build the web app uses through jeep-sqlite) in the shape of the plugin's
 foreign keys on after open, `undefined` bound as NULL, `run`/`execute`/`executeSet`
 in a transaction that rolls back on error, and one statement per `executeSet`
 entry with anything after the first `;` ignored (as on Android). `closeAppAfter(n)`
-acts as if Android closes the app after `n` statements. The emulator smoke test
-checks on the real plugin that a failed `executeSet` leaves nothing behind.
+acts as if Android closes the app after `n` statements.
+[helpers/phone-files.ts](./helpers/phone-files.ts) is the app's own file storage in
+memory; there a file that was being written is left half done. The emulator smoke
+test checks on the real plugins that a failed `executeSet` leaves nothing behind, and
+that a restore killed in the middle leaves the old data.
 
-The plugin's own JSON export/import is not reimplemented here. The full backup
-round trip through the real plugin belongs to the end-to-end tests.
+The plugin's own JSON export is not reimplemented here. The full backup and
+restore through the real plugin belongs to the end-to-end tests.
 
 ## The v2.1.1 fixture
 
@@ -38,9 +41,3 @@ they stand for data already on phones.
 When a release that adds a migration ships, add `fixtures/<version>/` the same
 way (copy the migrations from that tag, add data that uses the new columns)
 and run the upgrade test from it too.
-
-## Known gap
-
-`backup-restore.test.ts` has one `test.failing`: a backup whose tables lack
-columns the app needs is accepted, because the importer only checks table
-names. When the importer is fixed, that test will fail; change it to `test`.

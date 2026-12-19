@@ -1,5 +1,46 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] Restore replaces the data in one transaction, and keeps a safety copy for undo
+
+**Context**: A restore replaced the data without keeping a copy, in separate steps: the SQLite
+plugin's import dropped the tables and filled them again, and then the app corrected the
+balances. Android closes the app at random moments. Between those steps that left empty tables
+or wrong balances. A backup from a newer version, or one without needed columns, was accepted.
+After restoring a backup from another phone, the old pot stayed on screen.
+
+**Decision**:
+- The app no longer uses the plugin's import. It replaces every row, corrects the balances and
+  raises a restore number in one `executeSet` call, which is one transaction. Cut off anywhere,
+  SQLite undoes all of it at the next start, so there is nothing to repair. The tables
+  themselves stay as they are, so an old backup needs no migration after a restore.
+- Before that, the current data is saved in the app's own storage, in
+  `safety-copy/before-restore-<number>.json`, and read back. No copy, no restore. The copy that
+  counts is the one with the database's own number, so the two can never disagree. Undo restores
+  that copy, and can itself be undone. Other copies are deleted.
+- Someone who tries one backup after another keeps the copy of their own data, as long as they
+  changed nothing in between. Otherwise the second restore would replace it with data that is
+  also in the first backup file.
+- A backup is checked completely before anything is touched, and refused with one plain
+  sentence. Every column must be there, except those a later migration added (`addedColumns` in
+  `migrate.ts`). Wrong balances are not a reason to refuse: they are corrected.
+- After a restore every screen starts again, as after a restart.
+- The copy is left out of Android's cloud backup.
+
+**Alternatives considered**:
+- *Keep the plugin's import and repair at the next start*: rejected. It needs a record of how far
+  the restore came, and a repair that can itself be cut off.
+- *Restore into a second database file and swap the files*: rejected. The swap is several steps,
+  and the plugin has the database open.
+- *Save the copy as a table in the database*: rejected. It needs a migration, and the copy would
+  be in every backup.
+
+**Consequences**:
+- The restore number is SQLite's `PRAGMA user_version`. Nothing else in the app may use it. This
+  replaces the reset to 0 in the entry below. A restore by an older version left it at 1, without
+  a copy, so there is then nothing to undo.
+- A migration that adds a column must list it in `addedColumns`. A test fails if it does not.
+- The safety copy takes about as much space as a backup file, or twice that after restoring one.
+
 ## [2026-12-19] Restore resets the database version number and checks the result
 
 **Context**: The SQLite plugin (7.0.2) skips an import, without an error, when the database
