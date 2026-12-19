@@ -134,7 +134,7 @@ test('the Members tab shows paid in, share and balance for each member, and who 
 
     // Home says who is waiting to be paid back, and never that they owe it.
     const home = page.getByRole('main');
-    await home.getByText('To be paid back ¥23,600').scrollIntoViewIfNeeded();
+    await home.getByText('To be paid back ¥23,600').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
     await expect(home.getByText('To be paid back ¥8,400')).toBeVisible();
     await expect(home.getByText('To be paid back ¥4,000')).toBeVisible();
     await expect(home.getByText(/\bowes\b/i)).toHaveCount(0);
