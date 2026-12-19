@@ -41,8 +41,15 @@ export async function install(device: AndroidDevice, apkPath: string) {
     if (!output.includes('barrier passed')) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
 }
 
+/**
+ * Uninstall, and wait until Android has finished with the app that was running.
+ *
+ * One second after Android removes a running app's screen, it kills what still runs under that
+ * app's name. A new install that has just started is killed too, and starting it never returns.
+ */
 export async function uninstall(device: AndroidDevice) {
     await device.shell(`pm uninstall ${APP_ID}`);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
 }
 
 /**

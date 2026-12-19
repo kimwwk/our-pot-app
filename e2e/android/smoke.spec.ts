@@ -9,7 +9,8 @@
  * AI API mocked, and check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
  * browser. Then check that a first start that was cut off is finished by the next
- * one, and what the app says when its database cannot be opened.
+ * one, that the app opens with every record after Android put back its own backup,
+ * and what the app says when its database cannot be opened.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
 import { callSqlite, connectDevice, execute, install, uninstall, launch, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
@@ -17,6 +18,7 @@ import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading, restoreBackup } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { exportAndReimport, makeBackupFile } from './backup';
+import { backUpWithAndroid, deleteAndroidBackup, leaveOldEncryptedSettings, readAndroidBackup, ENCRYPTED_SETTINGS } from './android-backup';
 import { addHousehold } from './household';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
@@ -236,6 +238,34 @@ test('a first start that was cut off is finished by the next one', async () => {
         expect(await startingData()).toEqual(complete);
     });
 });
+
+for (const way of ['cloud backup', 'phone-to-phone transfer'] as const) {
+    test(`Android's own ${way} brings back every record on the next install`, async () => {
+        await freshInstall();
+        let page = await launch(device);
+        await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+        await addHousehold(page);
+        const original = await snapshotAll(page);
+        await leaveOldEncryptedSettings(device);
+
+        await backUpWithAndroid(device, way);
+        try {
+            const backup = await readAndroidBackup(device);
+            expect(backup.includes('ourpot_dbSQLite.db'), 'the backup holds the database').toBe(true);
+            expect(backup.includes(ENCRYPTED_SETTINGS), 'the backup holds the encrypted settings file').toBe(false);
+
+            await uninstall(device);
+            await install(device, requiredEnv('CANDIDATE_APK'));
+            page = await launch(device);
+
+            await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+            expect(await snapshotAll(page)).toEqual(original);
+            expect(await wrongBalances(page)).toEqual([]);
+        } finally {
+            await deleteAndroidBackup(device);
+        }
+    });
+}
 
 test('the app says so when its database cannot be opened', async ({}, testInfo) => {
     await freshInstall();

@@ -28,7 +28,7 @@ say-so.
 
 - 🤖 **AI proposals** — describe expenses naturally ("Coffee $4.50, groceries $82 at Woolworths") and the assistant drafts categorized entries.
 - ✅ **You stay in control** — review, edit, or reject every proposal. Rejected ones are archived, never silently deleted.
-- 🔒 **Privacy-first** — expense data lives on-device (encrypted SQLite). The backend only runs AI inference; it never stores your financial data.
+- 🔒 **Privacy-first** — expense data lives on-device (SQLite). The backend only runs AI inference; it never stores your financial data.
 - 🏦 **No bank linking** — your accounts are never connected.
 
 ## Tech stack
@@ -37,7 +37,7 @@ say-so.
 | ------------ | --------------------------------------------------------- |
 | App shell    | [Next.js 16](https://nextjs.org) (static export) + React 19 |
 | Native       | [Capacitor 8](https://capacitorjs.com) (Android)           |
-| Local data   | Capacitor SQLite (on-device, encrypted)                   |
+| Local data   | Capacitor SQLite (on-device)                              |
 | AI           | Vercel AI SDK → backend inference ([`our-pot-api`](../our-pot-api)) |
 | UI           | Tailwind CSS v4, Radix UI, Framer Motion                  |
 
