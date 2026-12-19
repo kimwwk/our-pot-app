@@ -44,6 +44,7 @@ function isTransactionControl(statement: string): boolean {
 export class NodeSQLiteConnection {
     private db: Database;
     private isOpen = false;
+    private stepsUntilAppCloses = Infinity;
     /** Every method call, in order. Lets tests prove that nothing touched the database. */
     readonly calls: string[] = [];
 
@@ -67,6 +68,15 @@ export class NodeSQLiteConnection {
     /** Raw database bytes, for copying a database. */
     exportBytes(): Uint8Array {
         return this.db.export();
+    }
+
+    /**
+     * Act as if Android closes the app once `steps` more statements have run: nothing
+     * after them runs, and a transaction that is still open is lost. To start the app
+     * again, make a new connection from exportBytes().
+     */
+    closeAppAfter(steps: number) {
+        this.stepsUntilAppCloses = steps;
     }
 
     async open(): Promise<void> {
@@ -109,6 +119,7 @@ export class NodeSQLiteConnection {
         this.calls.push('execute');
         this.assertOpen();
         return this.inTransaction(transaction, () => {
+            this.countStep();
             this.db.exec(statements);
             return { changes: this.db.getRowsModified(), lastId: this.lastId() };
         });
@@ -129,7 +140,13 @@ export class NodeSQLiteConnection {
         });
     }
 
+    private countStep() {
+        if (this.stepsUntilAppCloses === 0) throw new Error('The app was closed');
+        this.stepsUntilAppCloses -= 1;
+    }
+
     private runOne(statement: string, values: BindValue[]) {
+        this.countStep();
         // prepare() compiles only the first statement, like Android's SQLiteStatement.
         const stmt = this.db.prepare(statement);
         try {
