@@ -7,10 +7,11 @@
  * restore use) brings back every record. Then approve an AI proposal, with the
  * AI API mocked, and check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
- * browser.
+ * browser. Then check that a first start that was cut off is finished by the next
+ * one, and what the app says when its database cannot be opened.
  */
 import { test, expect, type AndroidDevice } from '@playwright/test';
-import { connectDevice, install, uninstall, launch, stop, query, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
+import { callSqlite, connectDevice, execute, install, uninstall, launch, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense, balanceHeading } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
@@ -147,4 +148,71 @@ test('the privacy policy in Settings opens in the phone\'s browser', async () =>
         .toBeGreaterThan(before);
     // The app itself stays on Settings: the page did not load inside its WebView.
     expect(new URL(page.url()).pathname).toMatch(/^\/settings/);
+});
+
+test('a first start that was cut off is finished by the next one', async () => {
+    await freshInstall();
+    let page = await launch(device);
+    const restart = async () => {
+        await stop(device);
+        page = await launch(device);
+    };
+    /** The starting data, without the ids: rows written again get new ones. */
+    const startingData = async () => ({
+        pots: await query(page, 'SELECT * FROM accounts'),
+        members: await query(page, 'SELECT name, role, is_kitty, email, created_at, updated_at, deleted_at FROM members'),
+        categories: await query(page, 'SELECT name, icon, color, created_at, updated_at, deleted_at FROM categories ORDER BY rowid'),
+    });
+    const schema = await readSchema(page);
+    const complete = await startingData();
+    expect(complete.members).toHaveLength(1);
+    expect(complete.categories).toHaveLength(6);
+
+    await test.step('the plugin undoes a whole set, table changes included, when it does not reach the end', async () => {
+        const set = [
+            'PRAGMA foreign_keys = ON;',
+            'CREATE TABLE half_done (id TEXT);',
+            'ALTER TABLE transactions ADD COLUMN half_done TEXT;',
+            'INSERT INTO schema_migrations (version) VALUES (99);',
+            'INSERT INTO no_such_table (id) VALUES (1);',
+        ].map((statement) => ({ statement, values: [] }));
+        await expect(callSqlite(page, 'executeSet', { database: 'ourpot_db', set, transaction: true, readonly: false, returnMode: 'no' }))
+            .rejects.toThrow(/no_such_table/);
+        expect(await readSchema(page)).toEqual(schema);
+        expect(await query(page, 'SELECT version FROM schema_migrations ORDER BY version')).toEqual([{ version: 1 }, { version: 2 }]);
+        expect(await query(page, 'PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }]);
+    });
+
+    await test.step('migration 2 ran but was not recorded', async () => {
+        await execute(page, 'DELETE FROM schema_migrations WHERE version = 2;');
+        await restart();
+        expect(await query(page, 'SELECT version FROM schema_migrations ORDER BY version')).toEqual([{ version: 1 }, { version: 2 }]);
+        expect(await readSchema(page)).toEqual(schema);
+        expect(await startingData()).toEqual(complete);
+    });
+
+    await test.step('only the first three categories were written', async () => {
+        await execute(page, `DELETE FROM categories WHERE name IN ('Entertainment', 'Utilities', 'Dining Out');`);
+        await restart();
+        expect(await startingData()).toEqual(complete);
+    });
+
+    await test.step('only the pot was written', async () => {
+        await execute(page, 'DELETE FROM categories;\nDELETE FROM members;');
+        await restart();
+        expect(await startingData()).toEqual(complete);
+    });
+});
+
+test('the app says so when its database cannot be opened', async ({}, testInfo) => {
+    await freshInstall();
+    let page = await launch(device);
+    // Starting fails without this table. Its rows stay in the database.
+    await execute(page, 'ALTER TABLE accounts RENAME TO accounts_renamed;');
+    await stop(device);
+
+    page = await launch(device, (candidate) => candidate.getByText("Our Pot couldn't open your data. Close the app and open it again. Don't uninstall the app: that deletes your records."));
+
+    await expect(balanceHeading(page)).toBeHidden();
+    await testInfo.attach('database-cannot-open.png', { body: await device.screenshot(), contentType: 'image/png' });
 });
