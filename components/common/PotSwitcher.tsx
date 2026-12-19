@@ -7,8 +7,9 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { formatCurrency } from "@/lib/utils/format";
 import { useMembers } from "@/lib/data/hooks/useMembers";
 import { PotIcon } from "@/components/common/IconTile";
-import { PotSheet } from "@/components/sheets/PotSheet";
+import { PotSheet, type PotInput } from "@/components/sheets/PotSheet";
 import { createPot } from "@/lib/data/actions/createPot";
+import { DEFAULT_POT_ICON } from "@/lib/constants/icon-sets";
 import { toast } from "sonner";
 
 export function PotSwitcher() {
@@ -26,12 +27,12 @@ export function PotSwitcher() {
         setIsOpen(false);
     };
 
-    const handleCreatePot = async (data: { name: string; emoji: string; currency: string }) => {
+    const handleCreatePot = async (data: PotInput) => {
         if (!db) return;
 
         setIsCreating(true);
         try {
-            const result = await createPot(db, data);
+            const result = await createPot(db, { ...data, emoji: data.emoji ?? DEFAULT_POT_ICON });
 
             // Switch to the new pot
             await switchAccount(result.accountId);

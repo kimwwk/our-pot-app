@@ -12,14 +12,21 @@ import { cn } from "@/lib/utils"
 import { Account } from "@/lib/data/types"
 import { PotIcon } from "@/components/common/IconTile"
 import { IconPicker } from "@/components/common/IconPicker"
-import { POT_ICONS, DEFAULT_POT_ICON, potIcon } from "@/lib/constants/icon-sets"
+import { POT_ICONS, potIcon } from "@/lib/constants/icon-sets"
 import { CURRENCIES } from "@/lib/constants/pot"
 import { currencySymbol } from "@/lib/utils/format"
+
+export interface PotInput {
+    name: string
+    emoji?: string
+    currency: string
+}
 
 interface PotSheetProps {
     isOpen: boolean
     onClose: () => void
-    onSubmit: (pot: { name: string; emoji: string; currency: string }) => void
+    /** The icon is there only when the user picked one, so that other changes leave it alone. */
+    onSubmit: (pot: PotInput) => void
     /** Pass account to edit, or undefined for create mode */
     pot?: Account | null
     /** Loading state for submit button */
@@ -28,7 +35,7 @@ interface PotSheetProps {
 
 export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false }: PotSheetProps) {
     const [name, setName] = useState("")
-    const [emoji, setEmoji] = useState(DEFAULT_POT_ICON)
+    const [pickedIcon, setPickedIcon] = useState<string>()
     const [currency, setCurrency] = useState("GBP")
 
     const isEditMode = !!pot
@@ -36,13 +43,12 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
     // Initialize/reset form when sheet opens
     useEffect(() => {
         if (isOpen) {
+            setPickedIcon(undefined)
             if (pot) {
                 setName(pot.name)
-                setEmoji(pot.emoji || DEFAULT_POT_ICON)
                 setCurrency(pot.currency)
             } else {
                 setName("")
-                setEmoji(DEFAULT_POT_ICON)
                 setCurrency("GBP")
             }
         }
@@ -50,10 +56,11 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
 
     const handleSubmit = () => {
         if (!name.trim()) return
-        onSubmit({ name: name.trim(), emoji, currency })
+        onSubmit({ name: name.trim(), currency, ...(pickedIcon && { emoji: pickedIcon }) })
     }
 
     const canSubmit = name.trim().length > 0 && !isSubmitting
+    const icon = pickedIcon ?? pot?.emoji
     const selectedCurrency = CURRENCIES.find(c => c.code === currency)
     const currencyChanged = !!pot && pot.currency !== currency
 
@@ -61,7 +68,7 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Hero Preview - shows icon and pot name */}
             <div className="py-8 flex flex-col items-center gap-2">
-                <PotIcon icon={emoji} size={64} />
+                <PotIcon icon={icon} size={64} />
                 <span className={cn(
                     "text-lg font-medium transition-colors",
                     name ? "text-foreground" : "text-muted-foreground/40"
@@ -89,8 +96,8 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
                         </label>
                         <IconPicker
                             icons={POT_ICONS}
-                            selected={potIcon(emoji)}
-                            onSelect={(choice) => setEmoji(choice.value)}
+                            selected={potIcon(icon)}
+                            onSelect={(choice) => setPickedIcon(choice.value)}
                         />
                     </div>
 

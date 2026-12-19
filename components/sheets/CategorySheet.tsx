@@ -10,14 +10,21 @@ import {
 } from "@/components/common/sheet"
 import { CategoryIcon } from "@/components/common/IconTile"
 import { IconPicker } from "@/components/common/IconPicker"
-import { CATEGORY_ICONS, DEFAULT_CATEGORY_ICON, categoryIcon } from "@/lib/constants/icon-sets"
+import { CATEGORY_ICONS, categoryIcon } from "@/lib/constants/icon-sets"
 import { cn } from "@/lib/utils"
 import { Category } from "@/lib/data/types"
+
+export interface CategoryInput {
+    name: string
+    icon?: string
+    color?: string
+}
 
 interface CategorySheetProps {
     isOpen: boolean
     onClose: () => void
-    onSubmit: (category: { name: string; icon: string; color: string }) => void
+    /** Icon and colour are there only when the user picked one, so that a new name changes nothing else. */
+    onSubmit: (category: CategoryInput) => void
     /** Pass category to edit, or undefined for add mode */
     category?: Category | null
 }
@@ -34,37 +41,29 @@ const CATEGORY_COLORS = [
     { name: "Pink", value: "#ec4899" },
 ]
 
-const DEFAULT_COLOR = categoryIcon(DEFAULT_CATEGORY_ICON)!.family.color
-
 export function CategorySheet({ isOpen, onClose, onSubmit, category }: CategorySheetProps) {
     const [name, setName] = useState("")
-    const [icon, setIcon] = useState(DEFAULT_CATEGORY_ICON)
-    const [color, setColor] = useState(DEFAULT_COLOR)
+    const [picked, setPicked] = useState<Pick<CategoryInput, "icon" | "color">>({})
 
     const isEditMode = !!category
 
     // Initialize form when category changes or sheet opens
     useEffect(() => {
         if (isOpen) {
-            if (category) {
-                setName(category.name)
-                setIcon(category.icon || DEFAULT_CATEGORY_ICON)
-                setColor(category.color || DEFAULT_COLOR)
-            } else {
-                setName("")
-                setIcon(DEFAULT_CATEGORY_ICON)
-                setColor(DEFAULT_COLOR)
-            }
+            setName(category?.name ?? "")
+            setPicked({})
         }
     }, [isOpen, category])
 
     const handleSubmit = () => {
         if (!name.trim()) return
-        onSubmit({ name: name.trim(), icon, color })
+        onSubmit({ name: name.trim(), ...picked })
         onClose()
     }
 
     const canSubmit = name.trim().length > 0
+    const icon = picked.icon ?? category?.icon
+    const color = picked.color ?? category?.color
     const shownIcon = categoryIcon(icon)
 
     return (
@@ -99,10 +98,7 @@ export function CategorySheet({ isOpen, onClose, onSubmit, category }: CategoryS
                         <IconPicker
                             icons={CATEGORY_ICONS}
                             selected={shownIcon}
-                            onSelect={(choice) => {
-                                setIcon(choice.value)
-                                setColor(choice.family.color)
-                            }}
+                            onSelect={(choice) => setPicked({ icon: choice.value, color: choice.family.color })}
                         />
                     </div>
 
@@ -119,7 +115,7 @@ export function CategorySheet({ isOpen, onClose, onSubmit, category }: CategoryS
                                         <button
                                             key={value}
                                             type="button"
-                                            onClick={() => setColor(value)}
+                                            onClick={() => setPicked({ ...picked, color: value })}
                                             aria-label={colorName}
                                             aria-pressed={color === value}
                                             className={cn(

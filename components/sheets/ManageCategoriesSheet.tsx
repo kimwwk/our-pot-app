@@ -10,9 +10,12 @@ import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository"
 import { generateId } from "@/lib/utils/ulid"
 import { toast } from "sonner"
 import { Category } from "@/lib/data/types"
-import { CategorySheet } from "./CategorySheet"
+import { CategorySheet, type CategoryInput } from "./CategorySheet"
 import { CategoryIcon } from "@/components/common/IconTile"
 import { EmptyState } from "@/components/common/EmptyState"
+import { DEFAULT_CATEGORY_ICON, categoryIcon } from "@/lib/constants/icon-sets"
+
+const DEFAULT_COLOR = categoryIcon(DEFAULT_CATEGORY_ICON)!.family.color
 
 interface ManageCategoriesSheetProps {
     isOpen: boolean
@@ -43,7 +46,7 @@ export function ManageCategoriesSheet({
 
     const showSearch = categories.length > 5
 
-    const handleCreate = async (data: { name: string; icon: string; color: string }) => {
+    const handleCreate = async (data: CategoryInput) => {
         if (!db || !account) return
 
         try {
@@ -52,8 +55,8 @@ export function ManageCategoriesSheet({
                 id: generateId(),
                 account_id: account.id,
                 name: data.name,
-                color: data.color,
-                icon: data.icon,
+                color: data.color ?? DEFAULT_COLOR,
+                icon: data.icon ?? DEFAULT_CATEGORY_ICON,
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
             })
@@ -66,15 +69,13 @@ export function ManageCategoriesSheet({
         }
     }
 
-    const handleUpdate = async (data: { name: string; icon: string; color: string }) => {
+    const handleUpdate = async (data: CategoryInput) => {
         if (!db || !editingCategory) return
 
         try {
             const repo = new CategoryRepository(db)
             await repo.update(editingCategory.id, {
-                name: data.name,
-                color: data.color,
-                icon: data.icon,
+                ...data,
                 updated_at: new Date().toISOString(),
             })
 
