@@ -145,6 +145,30 @@ test('a change the AI makes after asking for approval, in the same step, is not 
     expect(JSON.stringify(requests[1])).toContain("waiting for the user's decision");
 });
 
+test('a reset the AI asks for after asking for approval, in the same step, is refused: the card stays for the user to decide', async ({ page }) => {
+    await openApp(page);
+    const categoryId = await groceriesId(page);
+    const requests = await mockAiApi(page, [
+        toolCalls(
+            { toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount: 45.5, merchant: 'Loblaws', description: 'Loblaws', categoryId } },
+            { toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } },
+            { toolName: 'resetChangeSet', input: {} },
+        ),
+        text('Added the groceries.'),
+    ]);
+
+    await askTheAgent(page, 'Groceries 45.50 at Loblaws, beer 12');
+    await expect.poll(() => query(page, `SELECT status FROM changesets`)).toEqual([{ status: 'pending_approval' }]);
+    await expect(page.getByText('1 change', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'check Approve' }).click();
+
+    await expect.poll(() => query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Loblaws', amount: 4550 }]);
+    // The request for approval gets its result, and the AI is told why the reset was refused.
+    await expect.poll(() => requests.length).toBe(2);
+    expect(JSON.stringify(requests[1])).toContain("waiting for the user's decision");
+});
+
 /** A screenshot once the screen's animations have finished. */
 async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));

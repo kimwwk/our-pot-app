@@ -17,6 +17,7 @@ import type { ChangeRequest } from "../types";
 import type { Member } from "@/lib/data/types";
 import { getTodayDateString } from "@/lib/utils";
 import { statusForNewExpense } from "@/lib/data/expense-status";
+import { ProposalClosedError } from "../proposal-closed";
 
 // ============================================================================
 // READ TOOL EXECUTORS
@@ -381,7 +382,7 @@ export interface ChangeSetConfirmationActions {
     description?: string;
     toolCallId?: string;
   }, db: SQLiteDBConnection) => Promise<string>;
-  clearBuffer: () => void;
+  resetChangeSet: () => void;
   getBufferAsArray: () => ChangeRequest[];
 }
 
@@ -430,6 +431,10 @@ export async function executeConfirmChangeSet(
       status: "pending_approval",
     };
   } catch (error) {
+    // Refused because the user is deciding, or has just decided: the reason as it is.
+    if (error instanceof ProposalClosedError) {
+      return { success: false, error: error.message };
+    }
     console.error("Failed to persist changeset:", error);
     return {
       success: false,
@@ -439,7 +444,8 @@ export async function executeConfirmChangeSet(
 }
 
 export async function executeResetChangeSet(changeSetActions: ChangeSetConfirmationActions) {
-  changeSetActions.clearBuffer();
+  // Throws while the user is deciding on a proposal; the caller tells the AI why.
+  changeSetActions.resetChangeSet();
 
   return {
     success: true,
