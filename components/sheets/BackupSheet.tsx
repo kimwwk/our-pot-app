@@ -7,7 +7,7 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { toast } from "sonner";
 import { Loader2, Download, Share2, AlertCircle } from "lucide-react";
 import { exportDatabase, getDatabaseStats, createBackupFilename } from "@/lib/data/export/db-backup-exporter";
-import { saveBackupFile, shareFile } from "@/lib/platform/file-operations";
+import { saveBackupFile, shareFile, userChoosesBackupPlace } from "@/lib/platform/file-operations";
 import { isNativePlatform } from "@/lib/platform/platform-detect";
 
 interface BackupSheetProps {
@@ -29,11 +29,13 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
     } | null>(null);
 
     const isNative = isNativePlatform();
+    const [choosesPlace, setChoosesPlace] = useState(false);
 
     useEffect(() => {
         if (isOpen && db) {
             // Load database stats when sheet opens
             getDatabaseStats(db).then(setStats);
+            userChoosesBackupPlace().then(setChoosesPlace);
 
             // Reset backup state
             setBackupComplete(false);
@@ -56,17 +58,21 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
 
             // Create filename
             const filename = createBackupFilename();
-            setBackupFilename(filename);
 
             // Save the file
-            const fileUri = await saveBackupFile(dbData, filename);
-            setBackupFileUri(fileUri);
+            const saved = await saveBackupFile(dbData, filename);
+            if (!saved) {
+                toast.error('No backup was made, because you did not save the file.');
+                return;
+            }
+            setBackupFilename(saved.name);
+            setBackupFileUri(saved.uri ?? null);
 
             // Store last backup timestamp in localStorage
             localStorage.setItem('lastBackupDate', new Date().toISOString());
 
             setBackupComplete(true);
-            toast.success(`Backup created: ${filename}`);
+            toast.success(`Backup created: ${saved.name}`);
 
             // On web, file is already downloaded
             // On native, we can show share button
@@ -161,7 +167,9 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                 {/* Platform-specific info */}
                 {!backupComplete && (
                     <div className="text-sm text-muted-foreground">
-                        {isNative ? (
+                        {choosesPlace ? (
+                            <p>💡 You choose where to save the file. A place outside this phone, such as Google Drive, also helps if you lose the phone.</p>
+                        ) : isNative ? (
                             <p>💡 After creating the backup, you can share it to Google Drive, Dropbox, or email.</p>
                         ) : (
                             <p>💡 The file will download to your browser&apos;s Downloads folder.</p>
@@ -181,10 +189,15 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                                 <p className="text-xs text-green-800 dark:text-green-200 font-mono">
                                     {backupFilename}
                                 </p>
+                                {choosesPlace && (
+                                    <p className="text-xs text-green-800 dark:text-green-200">
+                                        It is in the place you chose.
+                                    </p>
+                                )}
                             </div>
                         </div>
 
-                        {isNative && (
+                        {backupFileUri && (
                             <Button
                                 onClick={handleShare}
                                 className="w-full h-12 text-base"

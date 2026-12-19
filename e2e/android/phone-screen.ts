@@ -31,16 +31,27 @@ async function readScreen(device: AndroidDevice): Promise<ScreenItem[]> {
     });
 }
 
-/** Wait for an item with this text, description or id on the phone's screen, and tap it. */
-export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) {
+/** Wait until something with this text or description is on the phone's screen and can be tapped. */
+export async function waitOnPhone(device: AndroidDevice, label: string | RegExp, isRight: (item: ScreenItem) => boolean = () => true): Promise<ScreenItem> {
     const matches = (value: string) => (typeof label === 'string' ? value === label : label.test(value));
-    let item: ScreenItem | undefined;
+    let found: ScreenItem | undefined;
     await expect(async () => {
         const items = await readScreen(device);
-        item = items.find(({ text, description, id }) => matches(text) || matches(description) || matches(id));
+        found = items.find((item) => (matches(item.text) || matches(item.description)) && isRight(item));
         const seen = items.flatMap(({ text, description }) => text || description || []).join(' | ');
-        expect(item, `${label} is not on the phone's screen, which shows: ${seen}`).toBeDefined();
-        expect(item!.enabled, `${label} can be tapped`).toBe(true);
+        expect(found, `${label} is not on the phone's screen, which shows: ${seen}`).toBeDefined();
+        expect(found!.enabled, `${label} can be tapped`).toBe(true);
     }).toPass({ timeout: 30_000 });
-    await device.shell(`input tap ${item!.x} ${item!.y}`);
+    return found!;
+}
+
+export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) {
+    const { x, y } = await waitOnPhone(device, label);
+    await device.shell(`input tap ${x} ${y}`);
+}
+
+/** Tap a place or a file in a list of Android's file screens. The title above the list can have the same text. */
+export async function tapInFileList(device: AndroidDevice, name: string | RegExp) {
+    const { x, y } = await waitOnPhone(device, name, ({ id }) => id === 'android:id/title');
+    await device.shell(`input tap ${x} ${y}`);
 }

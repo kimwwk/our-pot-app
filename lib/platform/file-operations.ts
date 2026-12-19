@@ -1,7 +1,16 @@
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { registerPlugin } from '@capacitor/core';
 import { isNativePlatform } from './platform-detect';
 import { toast } from 'sonner';
+
+/** Android's own "save" screen (android/app/src/main/java/com/ourpot/app/SaveFilePlugin.java). */
+const SaveFile = registerPlugin<{
+    save(options: { path: string; name: string }): Promise<{ name?: string } | undefined>;
+}>('SaveFile');
+
+/** The copy that SaveFile reads. Always the same name, so one that was left behind is replaced. */
+const TEMPORARY_BACKUP = 'backup-to-save.db';
 
 /**
  * Convert ArrayBuffer to base64 string
@@ -47,25 +56,44 @@ export function downloadBlobInBrowser(blob: Blob, filename: string): void {
 }
 
 /**
+ * Whether the user has to choose where a backup goes. On Android 10 and older the app may not
+ * write to the phone's Documents folder without a storage permission, and it does not ask for one.
+ */
+export async function userChoosesBackupPlace(): Promise<boolean> {
+    if (!isNativePlatform()) return false;
+    const { publicStorage } = await Filesystem.checkPermissions();
+    return publicStorage !== 'granted';
+}
+
+export interface SavedBackup {
+    /** The name the file was saved under. */
+    name: string;
+    /** The file's address for shareFile(). Missing when the user chose the place. */
+    uri?: string;
+}
+
+/**
  * Save a backup file to device storage or download in browser
  * @param fileData - The file data as Uint8Array
  * @param filename - The filename to save
- * @returns The file URI (native) or blob URL (web)
+ * @returns The saved file, or null if the user closed the save screen: then there is no backup
  */
 export async function saveBackupFile(
     fileData: Uint8Array,
     filename: string
-): Promise<string> {
+): Promise<SavedBackup | null> {
     if (isNativePlatform()) {
+        const base64Data = arrayBufferToBase64(fileData.buffer as ArrayBuffer);
+        if (await userChoosesBackupPlace()) return saveWhereUserChooses(base64Data, filename);
+
         // Native: Use Capacitor Filesystem
         try {
-            const base64Data = arrayBufferToBase64(fileData.buffer as ArrayBuffer);
             const result = await Filesystem.writeFile({
                 path: filename,
                 data: base64Data,
                 directory: Directory.Documents,
             });
-            return result.uri;
+            return { name: filename, uri: result.uri };
         } catch (error) {
             console.error('Failed to save backup file:', error);
             throw new Error('Failed to save backup file. Please check storage permissions.');
@@ -75,12 +103,25 @@ export async function saveBackupFile(
         try {
             const blob = new Blob([fileData.buffer as ArrayBuffer], { type: 'application/x-sqlite3' });
             downloadBlobInBrowser(blob, filename);
-            const url = URL.createObjectURL(blob);
-            return url; // Return temp URL
+            return { name: filename };
         } catch (error) {
             console.error('Failed to download backup file:', error);
             throw new Error('Failed to download backup file.');
         }
+    }
+}
+
+async function saveWhereUserChooses(base64Data: string, filename: string): Promise<SavedBackup | null> {
+    const temporary = { path: TEMPORARY_BACKUP, directory: Directory.Cache };
+    try {
+        const { uri } = await Filesystem.writeFile({ ...temporary, data: base64Data });
+        const saved = await SaveFile.save({ path: uri, name: filename });
+        return saved?.name === undefined ? null : { name: saved.name };
+    } catch (error) {
+        console.error('Failed to save backup file:', error);
+        throw new Error('The backup was not saved. If you see the file, it is not complete: delete it and try again.');
+    } finally {
+        await Filesystem.deleteFile(temporary).catch(() => undefined);
     }
 }
 

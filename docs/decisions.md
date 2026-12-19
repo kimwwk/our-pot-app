@@ -32,6 +32,37 @@ using it has to be declared to Google on a separate page.
   live version has the advertising ID any more.
 - Showing or measuring ads later means undoing this and declaring it on Google Play first.
 
+## [2026-12-19] On Android 10 and older, the user chooses where a backup goes
+
+**Context**: Making a backup failed on Android 10 and older, in every release so far. The app saves the
+file in the phone's Documents folder. Until Android 10 that needs a storage permission, and the app
+does not have one. The app can be installed from Android 7.
+
+**Decision**:
+- There, "Create Backup" opens Android's own save screen
+  ([`ACTION_CREATE_DOCUMENT`](https://developer.android.com/training/data-storage/shared/documents-files#create-file)).
+  The user picks a folder on the phone or an app such as Google Drive. This needs no permission.
+- The screen says "Backup created" only after the whole file is written, with the name the user gave it.
+  Closing the save screen says that no backup was made, and "Last backup" does not change.
+- Capacitor has no plugin for the save screen, so the app has a small one of its own
+  (`SaveFilePlugin.java`). It copies the file from the app's cache, and the app then deletes that copy.
+- Nothing changes on Android 11 and newer. The file plugin itself tells the app whether it may write to
+  Documents (`userChoosesBackupPlace`).
+
+**Alternatives considered**:
+- *Ask for the storage permission*: rejected. It gives access to all files of the user, for one file.
+- *Write to the cache and open the share screen*: rejected. Android only tells the app which app was
+  picked, not whether that app kept the file. Someone who then cancels in Google Drive would have no
+  backup, and the screen could not say so. A phone may also have no app that saves a shared file.
+- *The app's own folder on the shared storage*: rejected. Android deletes it with the app.
+- *The save screen on every Android version*: not done now. It would be one way instead of two, but it
+  changes what people on Android 11 and newer are used to.
+
+**Consequences**:
+- A pull request also runs the backup test on Android 10. It does not block merging.
+- The emulator of Android 10 has a WebView from 2019, which cannot run the app. The test first installs
+  the one of Android 14 (`e2e/android/update-webview.sh`). Real phones get a new one from the Play Store.
+
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
 
 **Context**: The owner used the Members tab and could not understand it. It used

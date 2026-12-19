@@ -1,14 +1,14 @@
 /**
- * The backup file itself: Settings makes it, it holds every record, and Restore in Settings
- * brings every record back after the app was uninstalled, picked in Android's own file picker.
+ * The backup file, made and opened the way a person does it, with Android's own screens. Runs on
+ * Android 14 and on Android 10, where the app saves the file in another way.
  */
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
-import { connectDevice, install, uninstall, launch, snapshotAll, wrongBalances, requiredEnv, type Row } from './app';
+import { androidVersion, connectDevice, install, uninstall, launch, listAppFiles, snapshotAll, wrongBalances, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense } from '../ui';
 import { makeBackupFile } from './backup';
 import { addHousehold } from './household';
-import { tapOnPhone } from './phone-screen';
+import { tapInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
 
 let device: AndroidDevice;
 
@@ -32,6 +32,7 @@ async function freshInstall(): Promise<Page> {
 }
 
 async function photograph(name: string) {
+    await new Promise((resolve) => setTimeout(resolve, 500)); // the screen is still moving
     await test.info().attach(name, { body: await device.screenshot(), contentType: 'image/png' });
 }
 
@@ -40,48 +41,74 @@ function withoutRewrittenFields(rows: Record<string, Row[]>) {
     return { ...rows, accounts: rows.accounts.map((account) => ({ ...account, balance: undefined, updated_at: undefined })) };
 }
 
-test('Create Backup in Settings saves a file that holds every record', async () => {
-    const page = await freshInstall();
-    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
-    await addHousehold(page);
-    const { buffer: everything } = await makeBackupFile(page);
+/** Android 10 and older: the app may not write to Documents, so the user picks a place on Android's save screen. */
+const hasSaveScreen = async () => await androidVersion(device) < 30;
 
+async function tapCreateBackup(page: Page) {
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /Backup Database/ }).click();
     await page.getByRole('button', { name: 'Create Backup' }).click();
-    const result = page.getByText(/Backup created successfully|Failed/).first();
-    await expect(result).toBeVisible();
-    await photograph('backup-result.png');
-    await expect(result).toHaveText('Backup created successfully');
+}
 
-    const name = await page.getByText(/^ourpot-backup-[\d-]+\.db$/).innerText();
-    const file = await device.shell(`cat /sdcard/Documents/${name}`);
-    expect(JSON.parse(file.toString())).toEqual(JSON.parse(everything.toString()));
-});
+/** In the file picker, go to one of the places in its side menu. */
+async function openPlace(place: string | RegExp) {
+    await tapOnPhone(device, 'Show roots');
+    await tapInFileList(device, place);
+}
 
-test('Restore in Settings opens a backup picked in the phone\'s own file picker', async () => {
+test('a backup made in Settings holds every record, and Restore opens it after a reinstall', async () => {
     let page = await freshInstall();
     await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
     await addHousehold(page);
     const original = await snapshotAll(page);
-    const { buffer } = await makeBackupFile(page);
-    await device.push(buffer, '/sdcard/Download/ourpot-backup-test.db');
+    const { buffer: everything } = await makeBackupFile(page);
+
+    const folder = await test.step('make the backup', async () => {
+        await tapCreateBackup(page);
+        if (!await hasSaveScreen()) return 'Documents';
+        await waitOnPhone(device, /^save$/i); // the screen opens on Downloads
+        await photograph('save-screen.png');
+        await tapOnPhone(device, /^save$/i);
+        return 'Download';
+    });
+    await expect(page.getByText(/Backup created successfully|Failed|not saved/).first()).toHaveText('Backup created successfully');
+    await photograph('backup-made.png');
+    const name = await page.getByText(/^ourpot-backup-[\d-]+\.db$/).innerText();
+    const file = await device.shell(`cat /sdcard/${folder}/${name}`);
+    expect(JSON.parse(file.toString())).toEqual(JSON.parse(everything.toString()));
 
     page = await freshInstall();
-    await page.getByRole('link', { name: /Settings/ }).click();
-    await page.getByRole('button', { name: /Restore from Backup/ }).click();
-    await page.getByRole('button', { name: /Select Backup File/ }).click();
-    await photograph('file-picker.png');
-    await tapOnPhone(device, 'Show roots');
-    await photograph('file-picker-places.png');
-    await tapOnPhone(device, 'Downloads');
-    await photograph('file-picker-downloads.png');
-    await tapOnPhone(device, 'ourpot-backup-test.db');
-
+    await test.step('pick the file in the phone\'s file picker', async () => {
+        await page.getByRole('link', { name: /Settings/ }).click();
+        await page.getByRole('button', { name: /Restore from Backup/ }).click();
+        await page.getByRole('button', { name: /Select Backup File/ }).click();
+        if (folder === 'Download') {
+            await openPlace('Downloads');
+        } else {
+            await openPlace(/^Android SDK built for/);
+            await tapInFileList(device, folder);
+        }
+        await photograph('file-picker.png');
+        await tapInFileList(device, name);
+    });
     await page.getByText('I understand this will replace my current data').click();
     await photograph('restore-confirm.png');
     await page.getByRole('button', { name: 'Restore Backup' }).click();
     await expect(page.getByText('Database restored successfully!')).toBeVisible();
     expect(withoutRewrittenFields(await snapshotAll(page))).toEqual(withoutRewrittenFields(original));
     expect(await wrongBalances(page)).toEqual([]);
+});
+
+test('closing the save screen makes no backup, and the app says so', async () => {
+    test.skip(!await hasSaveScreen(), 'Android 11 and newer have no save screen here');
+    const page = await freshInstall();
+    await tapCreateBackup(page);
+    await waitOnPhone(device, /^save$/i);
+    await device.shell('input keyevent KEYCODE_BACK');
+
+    await expect(page.getByText('No backup was made, because you did not save the file.')).toBeVisible();
+    await photograph('save-screen-closed.png');
+    await expect(page.getByText('Last backup:').locator('..')).toContainText('Never');
+    await expect(page.getByText(/Backup created/)).toBeHidden();
+    expect((await listAppFiles(device)).filter((file) => file.endsWith('backup-to-save.db')), 'copies left in the app').toEqual([]);
 });
