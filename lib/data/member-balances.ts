@@ -9,11 +9,11 @@ import { currencyDecimals } from "@/lib/utils/format";
  * difference, worked out from the ledger as it is (the brief of 2026-12-19,
  * section 4). The mapping from today's rows is in docs/decisions.md.
  *
- * - Paid in: a member's top-ups, plus expenses they paid themselves that the
- *   pot has not paid back.
+ * - Paid in: a member's top-ups, plus expenses they paid themselves that are
+ *   not marked as paid back.
  * - Share: everything spent, split equally between the pot's members.
- * - Balance: paid in minus share. A plus is held for them by the pot; a
- *   minus is what they owe it.
+ * - Balance: paid in minus share. A plus is what the pot owes them; a minus
+ *   is what they owe it.
  *
  * All balances together equal the cash in the pot (`cash`), less any deposit
  * recorded as paid in by the pot itself (`notFromMembers`).
@@ -42,8 +42,13 @@ export interface PotBalances {
     cash: number;
     /** Deposits recorded as paid in by the pot rather than a member. */
     notFromMembers: number;
-    /** Expenses members paid themselves that the pot has not paid back. Home's balance is `cash` minus this. */
+    /** Expenses members paid themselves that are not marked as paid back. Home's balance is `cash` minus this. */
     notPaidBack: number;
+    /**
+     * The part of `notPaidBack` marked completed: nothing says whether the pot
+     * paid it back, so it counts as the members' own money.
+     */
+    markedCompleted: number;
 }
 
 const isPot = (member: Member | undefined) => !!member && Number(member.is_kitty) === 1;
@@ -99,6 +104,7 @@ export function computePotBalances(members: Member[], totals: PayerTotal[], curr
     let cash = 0;
     let notFromMembers = 0;
     let notPaidBack = 0;
+    let markedCompleted = 0;
 
     for (const row of totals) {
         const total = Number(row.total);
@@ -113,16 +119,19 @@ export function computePotBalances(members: Member[], totals: PayerTotal[], curr
             spent += total;
             if (isPot(payer)) {
                 cash -= total;
-            } else if (row.status === "reimbursed") {
+                continue;
+            }
+            // Whoever paid is in the split, also a removed member who was paid back.
+            const entry = person(payer);
+            if (row.status === "reimbursed") {
                 // Paid from their pocket, then paid back by the pot: the cash left the pot.
                 cash -= total;
             } else {
-                // Waiting to be reimbursed, or a member-paid row marked completed:
-                // their money paid for it and the pot has not paid it back.
-                const entry = person(payer);
+                // Waiting to be reimbursed, or marked completed: counts as their own money.
                 entry.paidIn += total;
                 entry.ownPocket += total;
                 notPaidBack += total;
+                if (row.status === "completed") markedCompleted += total;
             }
         }
     }
@@ -144,7 +153,7 @@ export function computePotBalances(members: Member[], totals: PayerTotal[], curr
         Number(a.removed) - Number(b.removed) || a.member.name.localeCompare(b.member.name)
     );
 
-    return { members: balances, spent, share: smallest, cash, notFromMembers, notPaidBack };
+    return { members: balances, spent, share: smallest, cash, notFromMembers, notPaidBack, markedCompleted };
 }
 
 function unknownMember(id: string): Member {

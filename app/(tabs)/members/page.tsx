@@ -12,12 +12,20 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { FitText } from "@/components/common/FitText";
-import { formatCurrency, formatDate } from "@/lib/utils/format";
+import { formatCurrency, formatDate, toStoredAmount } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
-/** A balance with its sign: +¥44,400, -¥20,000, ¥0. */
-function formatSigned(amount: number, currency: string): string {
-    return amount > 0 ? `+${formatCurrency(amount, currency)}` : formatCurrency(amount, currency);
+/**
+ * An amount rounded to what the screen can show. A yen pot can hold fractions
+ * of a yen from before it switched to yen: less than half a yen counts as 0,
+ * so it never reads "-¥0" or "owes the pot ¥0".
+ */
+function shown(amount: number, currency: string): number {
+    return toStoredAmount(amount / 100, currency);
+}
+
+function money(amount: number, currency: string): string {
+    return formatCurrency(shown(amount, currency), currency);
 }
 
 function initials(name: string): string {
@@ -26,12 +34,12 @@ function initials(name: string): string {
 
 export default function MembersPage() {
     const { account } = useAccount();
-    const { balances, since, isLoading } = useMemberBalances();
+    const { balances, since, error } = useMemberBalances();
     const [selectedMember, setSelectedMember] = useState<Member | null>(null);
     const router = useRouter();
     const currency = account?.currency || "GBP";
 
-    if (isLoading && !balances) {
+    if (!balances && !error) {
         return (
             <div className="flex items-center justify-center min-h-[50vh]">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -76,12 +84,12 @@ export default function MembersPage() {
                     <div className="grid grid-cols-3 divide-x divide-border rounded-2xl bg-card ring-1 ring-border">
                         <Stat
                             label="In the pot"
-                            value={formatCurrency(balances.cash, currency)}
+                            value={money(balances.cash, currency)}
                             note="cash"
-                            valueClassName={balances.cash < 0 ? "text-warning" : "text-primary"}
+                            valueClassName={shown(balances.cash, currency) < 0 ? "text-warning" : "text-primary"}
                         />
-                        <Stat label="Spent" value={formatCurrency(balances.spent, currency)} note="all entries" />
-                        <Stat label="Fair share" value={formatCurrency(balances.share, currency)} note="each · equal" />
+                        <Stat label="Spent" value={money(balances.spent, currency)} note="all entries" />
+                        <Stat label="Fair share" value={money(balances.share, currency)} note="each · equal" />
                     </div>
 
                     <div className="space-y-2">
@@ -127,7 +135,9 @@ function MemberCard({ entry, count, currency, onClick }: {
     currency: string;
     onClick: () => void;
 }) {
-    const { member, balance } = entry;
+    const { member } = entry;
+    const balance = shown(entry.balance, currency);
+    const rounding = shown(entry.rounding, currency);
     const status = balance > 0 ? "Ahead" : balance < 0 ? "Owes" : "Even";
 
     return (
@@ -162,44 +172,44 @@ function MemberCard({ entry, count, currency, onClick }: {
             <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-border">
                 <Figure
                     label="Paid in"
-                    value={formatCurrency(entry.paidIn, currency)}
-                    note={entry.ownPocket > 0 ? "incl. own pocket" : "top-ups"}
+                    value={money(entry.paidIn, currency)}
+                    note={entry.ownPocket > 0 ? undefined : "top-ups"}
                 />
                 <Figure
                     label="Share"
-                    value={formatCurrency(entry.share, currency)}
-                    note={entry.rounding > 0 ? `+${formatCurrency(entry.rounding, currency)} rounding` : "of spending"}
+                    value={money(entry.share, currency)}
+                    note={rounding > 0 ? `+${money(rounding, currency)} rounding` : "of spending"}
                 />
                 <Figure
                     label="Balance"
-                    value={formatSigned(balance, currency)}
-                    note={balance > 0 ? "held by the pot" : balance < 0 ? "owes the pot" : "even"}
+                    value={`${balance > 0 ? "+" : ""}${money(balance, currency)}`}
+                    note={balance > 0 ? "pot owes them" : balance < 0 ? "owes the pot" : "even"}
                     valueClassName={balance > 0 ? "text-primary" : balance < 0 ? "text-warning" : undefined}
                 />
             </div>
 
             {entry.ownPocket > 0 && (
                 <p className="mt-1.5 text-[11px] text-muted-foreground">
-                    Paid in includes <span className="whitespace-nowrap">{formatCurrency(entry.ownPocket, currency)}</span> from their own pocket.
+                    Paid in includes <span className="whitespace-nowrap">{money(entry.ownPocket, currency)}</span> from their own pocket.
                 </p>
             )}
         </button>
     );
 }
 
-function Figure({ label, value, note, valueClassName }: { label: string; value: string; note: string; valueClassName?: string }) {
+function Figure({ label, value, note, valueClassName }: { label: string; value: string; note?: string; valueClassName?: string }) {
     return (
         <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
             <FitText text={value} maxPx={14} className={cn("font-extrabold text-foreground", valueClassName)} />
-            <p className="text-[10px] text-muted-foreground truncate">{note}</p>
+            {note && <p className="text-[10px] text-muted-foreground truncate">{note}</p>}
         </div>
     );
 }
 
 function WhoOwesWhom({ balances, currency }: { balances: PotBalances; currency: string }) {
-    const owing = balances.members.filter((m) => m.balance < 0).sort((a, b) => a.balance - b.balance);
-    const held = balances.members.filter((m) => m.balance > 0).sort((a, b) => b.balance - a.balance);
+    const owing = balances.members.filter((m) => shown(m.balance, currency) < 0).sort((a, b) => a.balance - b.balance);
+    const owed = balances.members.filter((m) => shown(m.balance, currency) > 0).sort((a, b) => b.balance - a.balance);
     const together = balances.members.reduce((sum, m) => sum + m.balance, 0);
     const homeBalance = balances.cash - balances.notPaidBack;
 
@@ -216,26 +226,26 @@ function WhoOwesWhom({ balances, currency }: { balances: PotBalances; currency: 
                             </Avatar>
                         }
                         text={`${entry.member.name} owes the pot`}
-                        amount={formatCurrency(-entry.balance, currency)}
+                        amount={money(-entry.balance, currency)}
                         amountClassName="text-warning"
                     />
                 ))}
-                {held.map((entry) => (
+                {owed.map((entry) => (
                     <Line
                         key={entry.member.id}
                         icon={<PiggyBank className="h-[18px] w-[18px] mx-0.5 shrink-0 text-primary" />}
-                        text={`The pot holds for ${entry.member.name}`}
-                        amount={formatCurrency(entry.balance, currency)}
+                        text={`The pot owes ${entry.member.name}`}
+                        amount={money(entry.balance, currency)}
                     />
                 ))}
                 {balances.notFromMembers !== 0 && (
                     <Line
                         icon={<PiggyBank className="h-[18px] w-[18px] mx-0.5 shrink-0 text-muted-foreground" />}
                         text="Deposits not from a member"
-                        amount={formatCurrency(balances.notFromMembers, currency)}
+                        amount={money(balances.notFromMembers, currency)}
                     />
                 )}
-                {owing.length === 0 && held.length === 0 && (
+                {owing.length === 0 && owed.length === 0 && (
                     <p className="text-sm text-foreground py-0.5">Everyone is even.</p>
                 )}
 
@@ -245,15 +255,23 @@ function WhoOwesWhom({ balances, currency }: { balances: PotBalances; currency: 
                         <p>
                             Balance = paid in − share. All balances together
                             {balances.notFromMembers !== 0 && (
-                                <>, plus <span className="whitespace-nowrap">{formatCurrency(balances.notFromMembers, currency)}</span> not from a member,</>
+                                <>, plus <Amount>{money(balances.notFromMembers, currency)}</Amount> not from a member,</>
                             )}
-                            {" "}= <span className="whitespace-nowrap">{formatCurrency(together + balances.notFromMembers, currency)}</span>, the cash in the pot.
+                            {" "}= <Amount>{money(together + balances.notFromMembers, currency)}</Amount>, the cash in the pot.
                         </p>
+                        <p>Everyone shares all spending equally, including from before they joined.</p>
+                        {balances.markedCompleted !== 0 && (
+                            <p>
+                                <Amount>{money(balances.markedCompleted, currency)}</Amount> that members paid is marked
+                                completed, so it counts as their own money. If the pot already paid it back, edit the
+                                expense and set Paid by to The Pot.
+                            </p>
+                        )}
                         {balances.notPaidBack !== 0 && (
                             <p>
-                                Home shows <span className="whitespace-nowrap">{formatCurrency(homeBalance, currency)}</span>: the cash
-                                less <span className="whitespace-nowrap">{formatCurrency(balances.notPaidBack, currency)}</span> members
-                                paid themselves that the pot has not paid back.
+                                Home shows <Amount>{money(homeBalance, currency)}</Amount>: the cash
+                                less <Amount>{money(balances.notPaidBack, currency)}</Amount> members
+                                paid themselves that is not marked as paid back.
                             </p>
                         )}
                     </div>
@@ -263,11 +281,16 @@ function WhoOwesWhom({ balances, currency }: { balances: PotBalances; currency: 
     );
 }
 
+/** An amount inside a sentence, kept on one line. */
+function Amount({ children }: { children: string }) {
+    return <span className="whitespace-nowrap">{children}</span>;
+}
+
 function Line({ icon, text, amount, amountClassName }: { icon: React.ReactNode; text: string; amount: string; amountClassName?: string }) {
     return (
         <div className="flex items-center gap-2 py-0.5">
             {icon}
-            <span className="flex-1 min-w-0 truncate text-[13px] text-foreground">{text}</span>
+            <span className="flex-1 min-w-0 break-words text-[13px] text-foreground">{text}</span>
             <span className={cn("shrink-0 whitespace-nowrap text-[13px] font-bold text-foreground", amountClassName)}>{amount}</span>
         </div>
     );

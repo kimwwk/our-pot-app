@@ -31,17 +31,22 @@ fixed at 0 and no way to reach it.
   exactly. A member who carries one more coin sees "+¥1 rounding". A yen amount
   saved with decimals before its pot switched to yen keeps its fraction in the
   first member's share.
-- Balance = paid in − share. A plus is held for them by the pot; a minus is
-  what they owe it. Who owes whom lists each member against the pot, as in the
-  brief's screen 01.
-- All balances together equal the cash in the pot (top-ups, less what the pot
-  paid and paid back), plus any deposit not from a member. The tab shows that
+- Balance = paid in − share. A plus is what the pot owes them; a minus is what
+  they owe it. Who owes whom lists each member against the pot, as in the
+  brief's screen 01. It says "The pot owes Ken", not "holds for Ken", because
+  the cash can be 0. Less than half a coin shows as even.
+- All balances together, plus any deposit not from a member, equal the cash in
+  the pot (top-ups, less what the pot paid and paid back). The tab shows that
   sum next to the formula.
 - Home's Total Balance is the cash less the expenses members paid themselves
-  that the pot has not paid back, because the triggers subtract every expense.
-  When the two differ, the tab says so in one line with both numbers.
-- There are no periods yet, so every live entry counts; the tab says "All
-  entries since" the oldest entry's date.
+  that are not marked as paid back, because the triggers subtract every
+  expense. When the two differ, the tab says so in one line with both numbers.
+- There are no periods yet, so every live entry counts. The tab says "All
+  entries since" the oldest entry's date, and that everyone shares all
+  spending equally, including from before they joined.
+- The app cannot know whether the pot paid back a member-paid `completed` row.
+  When there are any, the tab shows their total, says it counts as the members'
+  own money, and how to correct it: set Paid by to The Pot.
 
 **Alternatives**:
 - Count only top-ups as paid in and show what the pot owes apart: balances
@@ -65,9 +70,12 @@ fixed at 0 and no way to reach it.
   own pocket even if the pot paid them back outside the app.
 - Today a member can be removed only when they have no live entries, so
   removed members are normally left out. One who still has entries (for
-  example from an old backup) stays in the split, marked "removed".
-- The tab's summary tiles share one card in three columns: at 360px, a
-  2-decimal amount of 14 characters (€50,000,000.00) left a separate tile.
+  example from an old backup) stays in the split, marked "removed", also once
+  the pot has paid them back.
+- The tab's three totals share one card: in separate tiles at 360px, an
+  amount as long as €50,000,000.00 did not fit.
+- The bottom bar has five equal tabs. Below 360px (a 360px phone with a larger
+  display size) their names are 10px instead of 11px, so they do not touch.
 
 ## [2026-12-19] The AI cannot reset a proposal the user is deciding on
 

@@ -95,16 +95,6 @@ test('the Members tab shows paid in, share and balance for each member, and who 
     await openApp(page);
     await fillPot(page);
 
-    // Five tabs fit side by side at 360px.
-    const tabs = page.getByRole('navigation').getByRole('link');
-    await expect(tabs).toHaveText(['Home', 'Transactions', 'Members', 'Agent', 'Settings'].map((name) => new RegExp(name)));
-    let right = 0;
-    for (const box of await Promise.all((await tabs.all()).map((tab) => tab.boundingBox()))) {
-        expect(box!.x).toBeGreaterThanOrEqual(right);
-        right = box!.x + box!.width;
-    }
-    expect(right).toBeLessThanOrEqual(360);
-
     await page.getByRole('link', { name: /Members/ }).click();
     await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
     await expect(page.getByText('All entries since 1 Oct 2026')).toBeVisible();
@@ -120,6 +110,7 @@ test('the Members tab shows paid in, share and balance for each member, and who 
         await expect(card).toContainText(`Share${expected.share}`);
         await expect(card).toContainText(`Balance${expected.balance}`);
         await expect(card).toContainText(`Paid in includes ${expected.ownPocket} from their own pocket.`);
+        await expect(card).not.toContainText('incl. own pocket');
         await expect(card).toContainText('Share 1/3');
     }
     await expect(main.getByRole('button').filter({ hasText: 'Mina' })).toContainText('+¥1 rounding');
@@ -129,16 +120,42 @@ test('the Members tab shows paid in, share and balance for each member, and who 
     const summary = main.getByRole('heading', { name: 'Who owes whom' }).locator('..');
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(summary).toContainText('Jo owes the pot¥13,760');
-    await expect(summary).toContainText('The pot holds for Mina¥50,639');
-    await expect(summary).toContainText('The pot holds for Ken¥35,839');
+    await expect(summary).toContainText('The pot owes Mina¥50,639');
+    await expect(summary).toContainText('The pot owes Ken¥35,839');
     await expect(summary).toContainText(`All balances together = ${EXPECTED.cash}, the cash in the pot.`);
-    await expect(summary).toContainText(`Home shows ¥${EXPECTED.homeBalance}: the cash less ¥36,000`);
+    await expect(summary).toContainText('Everyone shares all spending equally, including from before they joined.');
+    await expect(summary).toContainText(`Home shows ¥${EXPECTED.homeBalance}: the cash less ¥36,000 members paid themselves that is not marked as paid back.`);
+    await expect(summary).not.toContainText('marked completed');
     await attachScreenshot(page, testInfo, 'members-360-who-owes-whom');
 
     // What the note says Home shows is what Home shows.
     await page.getByRole('link', { name: /Home/ }).click();
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toContainText(EXPECTED.homeBalance);
 });
+
+// 320px: a 360px phone with Android's larger display size.
+for (const width of [320, 360]) {
+    test(`the five tabs fit side by side at ${width}px, whichever is open`, async ({ page }, testInfo) => {
+        await page.setViewportSize({ width, height: 780 });
+        await openApp(page);
+        const names = ['Home', 'Transactions', 'Members', 'Agent', 'Settings'];
+        // Each tab's name, not its link: a long name can run out of its link.
+        const labels = page.getByRole('navigation').getByRole('link').locator(':scope > span');
+        await expect(labels).toHaveText(names);
+
+        for (const [i, name] of names.entries()) {
+            await labels.nth(i).click();
+            await expect(labels.nth(i)).toHaveCSS('font-weight', '700'); // the open tab's name is bold, so wider
+            let right = 0;
+            for (const box of await labels.evaluateAll((all) => all.map((label) => label.getBoundingClientRect().toJSON()))) {
+                expect(box.left, `gap before a name with ${name} open`).toBeGreaterThan(right);
+                right = box.right;
+            }
+            expect(right, `end of the last name with ${name} open`).toBeLessThan(width);
+            if (name === 'Members') await attachScreenshot(page, testInfo, `tabs-${width}`);
+        }
+    });
+}
 
 test('a member opens their own sheet from the Members tab, and paying them back updates the tab', async ({ page }) => {
     await openApp(page);

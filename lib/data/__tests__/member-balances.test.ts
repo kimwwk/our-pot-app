@@ -10,7 +10,7 @@
  * the rows are the ones the screens write and the pot balance comes from the
  * real triggers. Every test also checks the brief's rule: all balances
  * together equal the cash in the pot, and the cash less what members paid
- * themselves and were not paid back is the balance Home shows.
+ * themselves and is not marked as paid back is the balance Home shows.
  */
 import { renderHook, waitFor } from '@testing-library/react';
 import { NodeSQLiteConnection } from './helpers/node-sqlite';
@@ -21,6 +21,7 @@ import { MemberRepository } from '@/lib/data/repositories/MemberRepository';
 import { createPot } from '@/lib/data/actions/createPot';
 import { loadPotBalances, splitEqually, type PotBalances } from '@/lib/data/member-balances';
 import { useMemberBalances } from '@/lib/data/hooks/useMemberBalances';
+import { formatDate } from '@/lib/utils/format';
 import type { Account, Transaction } from '@/lib/data/types';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
@@ -127,6 +128,7 @@ describe('a yen pot kept by three people', () => {
         expect(balances.members.map((m) => m.member.name)).toEqual(['Jo', 'Ken', 'Mina']);
         // Home takes off the ¥36,000 the three paid themselves: the pot still owes it to them.
         expect(balances.notPaidBack).toBe(yen(36_000));
+        expect(balances.markedCompleted).toBe(0);
         await expectBalancesAddUp(balances);
     });
 
@@ -151,17 +153,28 @@ describe('a yen pot kept by three people', () => {
         await expectBalancesAddUp(after);
     });
 
-    it('counts a member-paid expense marked completed (an AI entry from before #23) as their own pocket', async () => {
+    it('counts a member-paid expense marked completed as their own pocket, and keeps its total apart', async () => {
         const mina = await addMember('Mina', '2026-01-01');
         const ken = await addMember('Ken', '2026-01-02');
         await topUp(mina, yen(10_000));
-        await add(ken, 'EXPENSE', yen(2_500), 'completed');
+        await paidThemselves(ken, yen(1_000));
+        const lunch = await add(ken, 'EXPENSE', yen(2_500), 'completed');
 
-        const balances = await load();
+        const before = await load();
+        // What the tab tells the user to do if the pot already paid it back: set Paid by to The Pot (EditExpenseSheet).
+        await transactions.update(lunch, { member_id: kittyId });
+        const after = await load();
 
-        expect(byName(balances).Ken).toEqual({ paidIn: yen(2_500), ownPocket: yen(2_500), share: yen(1_250), balance: yen(1_250) });
-        expect(balances.cash).toBe(yen(10_000));
-        await expectBalancesAddUp(balances);
+        expect(byName(before).Ken).toEqual({ paidIn: yen(3_500), ownPocket: yen(3_500), share: yen(1_750), balance: yen(1_750) });
+        expect(before.cash).toBe(yen(10_000));
+        expect(before.notPaidBack).toBe(yen(3_500));
+        expect(before.markedCompleted).toBe(yen(2_500));
+        await expectBalancesAddUp(before);
+
+        expect(byName(after).Ken).toEqual({ paidIn: yen(1_000), ownPocket: yen(1_000), share: yen(1_750), balance: yen(-750) });
+        expect(after.cash).toBe(yen(7_500));
+        expect(after.markedCompleted).toBe(0);
+        await expectBalancesAddUp(after);
     });
 
     it('treats an expense whose payer was changed to the pot as paid by the pot, whatever its status', async () => {
@@ -282,6 +295,33 @@ describe('deleted members', () => {
     });
 });
 
+describe('a removed member whose only entry is paid back', () => {
+    it('stays in the split, so nobody else\'s share changes', async () => {
+        const mina = await addMember('Mina', '2026-01-01');
+        const ken = await addMember('Ken', '2026-01-02');
+        await topUp(mina, yen(50_000));
+        await potPaid(yen(20_000));
+        const bill = await paidThemselves(ken, yen(4_000));
+        await members.softDelete(ken);
+        const before = await load();
+
+        await transactions.updateStatus(bill, 'reimbursed');
+        const after = await load();
+
+        expect(byName(before)).toEqual({
+            Mina: { paidIn: yen(50_000), ownPocket: 0, share: yen(12_000), balance: yen(38_000) },
+            Ken: { paidIn: yen(4_000), ownPocket: yen(4_000), share: yen(12_000), balance: yen(-8_000) },
+        });
+        expect(byName(after)).toEqual({
+            Mina: { paidIn: yen(50_000), ownPocket: 0, share: yen(12_000), balance: yen(38_000) },
+            Ken: { paidIn: 0, ownPocket: 0, share: yen(12_000), balance: yen(-12_000) },
+        });
+        expect(after.members.map((m) => [m.member.name, m.removed])).toEqual([['Mina', false], ['Ken', true]]);
+        await expectBalancesAddUp(before);
+        await expectBalancesAddUp(after);
+    });
+});
+
 describe('a pot with only pot-paid expenses', () => {
     it('has members owing their shares and the pot in the red by the same total', async () => {
         await addMember('Mina', '2026-01-01');
@@ -363,8 +403,46 @@ describe('the Members tab (useMemberBalances)', () => {
         mockAppContext.account = (await accounts.getById(other.accountId))!;
         rerender();
         expect(result.current.balances).toBeNull();
+        expect(result.current.error).toBe(false); // loading, not failed
         await waitFor(() => expect(result.current.balances).not.toBeNull());
         expect(result.current.balances!.members).toEqual([]);
         expect(result.current.since).toBeNull();
+    });
+
+    it('gives the day of the oldest entry when its date also has a time', async () => {
+        const mina = await addMember('Mina', '2026-01-01');
+        await topUp(mina, yen(10_000));
+        await add(kittyId, 'EXPENSE', yen(500), 'completed', { date: '2026-10-01T12:00:00.000Z' });
+        mockAppContext.db = db.asPlugin;
+        mockAppContext.account = (await accounts.getById(potId))!;
+
+        const { result } = renderHook(() => useMemberBalances());
+
+        await waitFor(() => expect(result.current.since).toBe('2026-10-01'));
+        expect(formatDate(result.current.since!)).toBe('1 Oct 2026');
+    });
+
+    it('says so when the pot cannot be read, also when older numbers were up, and recovers on the next read', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const mina = await addMember('Mina', '2026-01-01');
+        await topUp(mina, yen(10_000));
+        const account = (await accounts.getById(potId))!;
+        mockAppContext.db = db.asPlugin;
+        mockAppContext.account = account;
+        const { result, rerender } = renderHook(() => useMemberBalances());
+        await waitFor(() => expect(result.current.balances).not.toBeNull());
+        expect(result.current.error).toBe(false);
+
+        const query = jest.spyOn(db.asPlugin, 'query').mockRejectedValue(new Error('disk I/O error'));
+        mockAppContext.account = { ...account }; // reloadAccount gives a new object, which reads again
+        rerender();
+        await waitFor(() => expect(result.current.error).toBe(true));
+        expect(result.current.balances).toBeNull();
+
+        query.mockRestore();
+        mockAppContext.account = { ...account };
+        rerender();
+        await waitFor(() => expect(result.current.error).toBe(false));
+        expect(byName(result.current.balances!).Mina.paidIn).toBe(yen(10_000));
     });
 });
