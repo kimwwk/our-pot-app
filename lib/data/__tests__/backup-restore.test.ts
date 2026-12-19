@@ -116,4 +116,32 @@ describe('restoring a backup', () => {
         const balances = await restored.query('SELECT balance FROM accounts WHERE id = ?', [V2_1_1.homePot]);
         expect(balances.values[0].balance).toBe(V2_1_1.homePotBalance);
     });
+
+    it('makes the plugin import on a phone that has restored before', async () => {
+        // The plugin skips the import if the database already has the backup's version
+        // number, and an earlier restore sets it. The emulator test covers the real plugin.
+        await current.run('PRAGMA user_version = 1');
+        const restored = await NodeSQLiteConnection.create(current.exportBytes());
+        const { plugin, asConnection } = fakePlugin(restored);
+
+        await importDatabase(asConnection, current.asPlugin, toBytes(await validBackup()));
+
+        expect(plugin.importFromJson).toHaveBeenCalled();
+        await current.open();
+        expect((await current.query('PRAGMA user_version')).values).toEqual([{ user_version: 0 }]);
+    });
+
+    it.each([
+        ['nothing was imported', `INSERT INTO accounts (id, name) VALUES ('pot-made-after-the-backup', 'New Pot')`],
+        ['a record is missing', `DELETE FROM transactions WHERE id = '${V2_1_1.penny}'`],
+        ['a record is different', `UPDATE transactions SET amount = 2 WHERE id = '${V2_1_1.penny}'`],
+        ['a record lost its note', `UPDATE transactions SET note = NULL WHERE note IS NOT NULL`],
+    ])('does not say the backup is restored when %s', async (_, differenceFromBackup) => {
+        const backup = await validBackup();
+        const opened = await NodeSQLiteConnection.create(current.exportBytes());
+        await opened.run(differenceFromBackup);
+        const { asConnection } = fakePlugin(opened);
+
+        await expect(importDatabase(asConnection, current.asPlugin, toBytes(backup))).rejects.toThrow('Failed to restore database');
+    });
 });

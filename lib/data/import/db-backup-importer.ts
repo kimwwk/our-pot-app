@@ -50,6 +50,37 @@ async function recalculateBalances(db: SQLiteDBConnection): Promise<void> {
     }
 }
 
+/** A table in a backup file. Each row lists its values in the order of the columns in `schema`. */
+interface BackupTable {
+    name: string;
+    schema?: { column?: string }[];
+    values?: unknown[][];
+}
+
+/**
+ * Throw unless every table holds exactly the rows in the backup file.
+ * A pot's balance and updated_at are left out: importing its transactions fires
+ * the balance triggers, and recalculateBalances sets the balance afterwards.
+ */
+async function checkRestoredRows(db: SQLiteDBConnection, tables: BackupTable[]): Promise<void> {
+    const changedByImport = ['balance', 'updated_at'];
+
+    for (const { name, schema = [], values = [] } of tables) {
+        const columns = schema.flatMap((entry) => entry.column ?? []);
+        const toText = (valueOf: (column: string, index: number) => unknown) => JSON.stringify(
+            columns.map((column, index) => name === 'accounts' && changedByImport.includes(column) ? null : valueOf(column, index) ?? null)
+        );
+
+        const rowsInFile = values.map((row) => toText((_, index) => row[index])).sort();
+        const result = await db.query(`SELECT * FROM ${name}`);
+        const rowsInDatabase = (result.values ?? []).map((row) => toText((column) => row[column])).sort();
+
+        if (rowsInFile.length !== rowsInDatabase.length || rowsInFile.some((row, i) => row !== rowsInDatabase[i])) {
+            throw new Error(`${name} differs from the backup: ${rowsInFile.length} rows in the file, ${rowsInDatabase.length} in the database`);
+        }
+    }
+}
+
 export interface BackupMetadata {
     transactionCount: number;
     accountCount: number;
@@ -198,6 +229,11 @@ export async function importDatabase(
         console.log('[DEBUG IMPORT] Preparing to import. Export data keys:', Object.keys(exportData));
         console.log('[DEBUG IMPORT] Import JSON preview:', importJsonString.substring(0, 200));
 
+        // The plugin imports nothing, without an error, into a database that already has the
+        // backup's version number. Backups are version 1, and so is a database after its first
+        // restore. 0 is the number of a database that was never restored.
+        await currentDb.execute('PRAGMA user_version = 0;');
+
         // Close current database
         await currentDb.close();
 
@@ -217,6 +253,8 @@ export async function importDatabase(
         );
 
         await newDb.open();
+
+        await checkRestoredRows(newDb, exportData.tables);
 
         // Run migrations to ensure schema is up to date
         // Note: We use triggers instead of partial indexes for constraints
