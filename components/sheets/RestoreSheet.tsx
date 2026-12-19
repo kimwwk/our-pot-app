@@ -97,6 +97,8 @@ export function RestoreSheet({ isOpen, onClose }: RestoreSheetProps) {
             console.error('Restore failed:', error);
             toast.error(error instanceof Error ? error.message : 'Failed to restore database');
             setIsRestoring(false);
+            // The import may have replaced the data before the restore failed.
+            await reloadAccount();
         }
     };
 

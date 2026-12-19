@@ -50,6 +50,37 @@ async function recalculateBalances(db: SQLiteDBConnection): Promise<void> {
     }
 }
 
+/** A table in a backup file. Each row lists its values in the order of the columns in `schema`. */
+interface BackupTable {
+    name: string;
+    schema?: { column?: string }[];
+    values?: unknown[][];
+}
+
+/**
+ * Throw unless every table holds exactly the rows in the backup file.
+ * A pot's balance and updated_at are left out: importing its transactions fires
+ * the balance triggers, and recalculateBalances then sets the balance.
+ */
+async function checkRestoredRows(db: SQLiteDBConnection, tables: BackupTable[]): Promise<void> {
+    const changedByImport = ['balance', 'updated_at'];
+
+    for (const { name, schema = [], values = [] } of tables) {
+        const columns = schema.flatMap((entry) => entry.column ?? []);
+        const toText = (valueOf: (column: string, index: number) => unknown) => JSON.stringify(
+            columns.map((column, index) => name === 'accounts' && changedByImport.includes(column) ? null : valueOf(column, index) ?? null)
+        );
+
+        const rowsInFile = values.map((row) => toText((_, index) => row[index])).sort();
+        const result = await db.query(`SELECT * FROM ${name}`);
+        const rowsInDatabase = (result.values ?? []).map((row) => toText((column) => row[column])).sort();
+
+        if (rowsInFile.length !== rowsInDatabase.length || rowsInFile.some((row, i) => row !== rowsInDatabase[i])) {
+            throw new Error(`${name} differs from the backup: ${rowsInFile.length} rows in the file, ${rowsInDatabase.length} in the database`);
+        }
+    }
+}
+
 export interface BackupMetadata {
     transactionCount: number;
     accountCount: number;
@@ -198,6 +229,11 @@ export async function importDatabase(
         console.log('[DEBUG IMPORT] Preparing to import. Export data keys:', Object.keys(exportData));
         console.log('[DEBUG IMPORT] Import JSON preview:', importJsonString.substring(0, 200));
 
+        // The plugin imports nothing, without an error, into a database that already has the
+        // backup's version number. Backups are version 1, and so is a database after its first
+        // restore. 0 is the number of a database that was never restored.
+        await currentDb.execute('PRAGMA user_version = 0;');
+
         // Close current database
         await currentDb.close();
 
@@ -217,6 +253,16 @@ export async function importDatabase(
         );
 
         await newDb.open();
+
+        // Fix balance corruption caused by triggers firing during import
+        // The importFromJson inserts transactions which trigger balance updates,
+        // but the accounts table already has the correct balance from the backup.
+        // This causes double-counting, so we need to recalculate from scratch.
+        // Nothing corrects balances later, so do it before anything else can fail.
+        console.log('Recalculating account balances...');
+        await recalculateBalances(newDb);
+
+        await checkRestoredRows(newDb, exportData.tables);
 
         // Run migrations to ensure schema is up to date
         // Note: We use triggers instead of partial indexes for constraints
@@ -246,17 +292,7 @@ export async function importDatabase(
         console.log('[DEBUG RESTORE] Total transactions:', transactionsCheck.values?.length || 0);
 
         const accountsCheck = await newDb.query('SELECT id, name, balance FROM accounts WHERE deleted_at IS NULL');
-        console.log('[DEBUG RESTORE] Accounts before balance fix:', accountsCheck.values);
-
-        // Fix balance corruption caused by triggers firing during import
-        // The importFromJson inserts transactions which trigger balance updates,
-        // but the accounts table already has the correct balance from the backup.
-        // This causes double-counting, so we need to recalculate from scratch.
-        console.log('Recalculating account balances...');
-        await recalculateBalances(newDb);
-
-        const accountsCheckAfter = await newDb.query('SELECT id, name, balance FROM accounts WHERE deleted_at IS NULL');
-        console.log('[DEBUG RESTORE] Accounts after balance fix:', accountsCheckAfter.values);
+        console.log('[DEBUG RESTORE] Accounts after balance fix:', accountsCheck.values);
 
         // Final member check
         const finalMembersCheck = await newDb.query('SELECT id, name, is_kitty, deleted_at FROM members');

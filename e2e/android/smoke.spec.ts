@@ -4,7 +4,8 @@
  * Fresh install, add an expense through the UI, kill and relaunch the app,
  * and check the expense and the balance are still there. Then check that the
  * native backup format (the plugin's JSON export, which the app's backup and
- * restore use) brings back every record. Then approve an AI proposal, with the
+ * restore use) brings back every record, and that Restore in Settings does so
+ * a second time on the same phone too. Then approve an AI proposal, with the
  * AI API mocked, and check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
  * browser. Then check that a first start that was cut off is finished by the next
@@ -13,9 +14,10 @@
 import { test, expect, type AndroidDevice } from '@playwright/test';
 import { callSqlite, connectDevice, execute, install, uninstall, launch, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
-import { addExpense, balanceHeading } from '../ui';
+import { addExpense, balanceHeading, restoreBackup } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
-import { exportAndReimport } from './backup';
+import { exportAndReimport, makeBackupFile } from './backup';
+import { addHousehold } from './household';
 import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
 import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
 
@@ -38,6 +40,11 @@ test.afterAll(async () => {
 async function freshInstall() {
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
+}
+
+/** Restore rewrites each pot's balance and updated_at; compare those separately. */
+function withoutRewrittenFields(rows: Record<string, Row[]>) {
+    return { ...rows, accounts: rows.accounts.map((account) => ({ ...account, balance: undefined, updated_at: undefined })) };
 }
 
 /**
@@ -85,16 +92,42 @@ test('the native backup format brings back every record', async () => {
 
     const { rows: restored, recalculatedBalances } = await exportAndReimport(page);
 
-    // Restore rewrites each pot's balance and updated_at; compare those separately.
-    const withoutRewrittenFields = (rows: Record<string, Row[]>) => ({
-        ...rows,
-        accounts: rows.accounts.map((account) => ({ ...account, balance: undefined, updated_at: undefined })),
-    });
     expect(findLostData(withoutRewrittenFields(original), withoutRewrittenFields(restored))).toEqual([]);
     for (const table of Object.keys(original)) {
         expect(restored[table], table).toHaveLength(original[table].length);
     }
     expect(recalculatedBalances).toEqual(original.accounts.map(({ id, balance }) => ({ id, balance })));
+});
+
+test('restoring twice on the same phone brings back what each backup holds', async () => {
+    await freshInstall();
+    let page = await launch(device);
+    const backUp = async () => ({ file: await makeBackupFile(page), rows: await snapshotAll(page) });
+
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    const firstBackup = await backUp();
+    await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Groceries' });
+    await addHousehold(page);
+    const secondBackup = await backUp();
+    await addExpense(page, { amount: '7', merchant: 'In no backup', category: 'Groceries' });
+
+    for (const [name, backup] of Object.entries({ firstBackup, secondBackup })) {
+        await test.step(`restore ${name}`, async () => {
+            await stop(device);
+            page = await launch(device);
+            await restoreBackup(page, backup.file);
+
+            const restored = await snapshotAll(page);
+            expect(restored.transactions.map((row) => row.description)).toEqual(backup.rows.transactions.map((row) => row.description));
+            expect(withoutRewrittenFields(restored)).toEqual(withoutRewrittenFields(backup.rows));
+            expect(await wrongBalances(page)).toEqual([]);
+        });
+    }
+
+    await stop(device);
+    page = await launch(device);
+    await expect(balanceHeading(page)).toHaveText(/-.*17\.34/);
+    await expect(page.getByText('Bakery')).toBeVisible();
 });
 
 test('an AI proposal is saved once when Approve is tapped twice, and Home shows the new balance', async () => {
