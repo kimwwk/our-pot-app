@@ -25,6 +25,7 @@ test('picked icons are stored by name and shown only as icons', async ({ page })
     await page.getByRole('textbox', { name: 'e.g. Groceries' }).fill('Cat food');
     await page.getByRole('button', { name: 'Pets', exact: true }).click();
     await page.getByRole('button', { name: 'Add Category', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeHidden(); // its preview shows the name too
     await expect(page.getByText('Cat food')).toBeVisible();
     await expectNoStoredNames(page);
     await page.getByRole('button', { name: 'Back', exact: true }).click();
