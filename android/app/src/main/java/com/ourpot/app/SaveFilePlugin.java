@@ -1,7 +1,6 @@
 package com.ourpot.app;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
@@ -49,11 +48,13 @@ public class SaveFilePlugin extends Plugin {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/octet-stream")
             .putExtra(Intent.EXTRA_TITLE, call.getString("name"));
-        try {
-            startActivityForResult(call, intent, "copyToChosenPlace");
-        } catch (ActivityNotFoundException e) {
-            call.reject("This phone has no app to save files with", "NO_APP", e);
+        // Ask first. Without such an app, Android answers the launch with an error and also with
+        // "cancelled", and the page would show whichever comes first.
+        if (intent.resolveActivity(getContext().getPackageManager()) == null) {
+            call.reject("This phone has no app to save files with", "NO_APP");
+            return;
         }
+        startActivityForResult(call, intent, "copyToChosenPlace");
     }
 
     @ActivityCallback
