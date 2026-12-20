@@ -50,8 +50,15 @@ export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) 
     await device.shell(`input tap ${x} ${y}`);
 }
 
-/** Tap a place or a file in a list of Android's file screens. The title above the list can have the same text. */
-export async function tapInFileList(device: AndroidDevice, name: string | RegExp) {
-    const { x, y } = await waitOnPhone(device, name, ({ id }) => id === 'android:id/title');
-    await device.shell(`input tap ${x} ${y}`);
+/**
+ * Tap a place or a file in a list of Android's file screens, which opens it. The title above the
+ * list can have the same text. A tap while the screen still moves can be lost: then tap again.
+ */
+export async function openInFileList(device: AndroidDevice, name: string | RegExp) {
+    const isInList = ({ id }: ScreenItem) => id === 'android:id/title';
+    await expect(async () => {
+        const { x, y, text } = await waitOnPhone(device, name, isInList);
+        await device.shell(`input tap ${x} ${y}`);
+        await expect.poll(async () => (await readScreen(device)).some((item) => item.text === text && isInList(item)), { timeout: 5_000 }).toBe(false);
+    }).toPass({ timeout: 60_000 });
 }

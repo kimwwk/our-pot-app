@@ -8,7 +8,7 @@ import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense } from '../ui';
 import { makeBackupFile } from './backup';
 import { addHousehold } from './household';
-import { tapInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
+import { openInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
 
 let device: AndroidDevice;
 
@@ -53,7 +53,7 @@ async function tapCreateBackup(page: Page) {
 /** In the file picker, go to one of the places in its side menu. */
 async function openPlace(place: string | RegExp) {
     await tapOnPhone(device, 'Show roots');
-    await tapInFileList(device, place);
+    await openInFileList(device, place);
 }
 
 test('a backup made in Settings holds every record, and Restore opens it after a reinstall', async () => {
@@ -86,10 +86,10 @@ test('a backup made in Settings holds every record, and Restore opens it after a
             await openPlace('Downloads');
         } else {
             await openPlace(/^Android SDK built for/);
-            await tapInFileList(device, folder);
+            await openInFileList(device, folder);
         }
         await photograph('file-picker.png');
-        await tapInFileList(device, name);
+        await openInFileList(device, name);
     });
     await page.getByText('I understand this will replace my current data').click();
     await photograph('restore-confirm.png');
