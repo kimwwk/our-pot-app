@@ -32,6 +32,46 @@ using it has to be declared to Google on a separate page.
   live version has the advertising ID any more.
 - Showing or measuring ads later means undoing this and declaring it on Google Play first.
 
+## [2026-12-19] On Android 10 and older, the user chooses where a backup goes
+
+**Context**: Making a backup failed on Android 10 and older, in every release so far. The app saves the
+file in the phone's Documents folder. Until Android 10 that needs a storage permission, and the app
+does not have one. The app can be installed from Android 7.
+
+**Decision**:
+- There, "Create Backup" opens Android's own save screen
+  ([`ACTION_CREATE_DOCUMENT`](https://developer.android.com/training/data-storage/shared/documents-files#create-file)).
+  The user picks a folder on the phone or an app such as Google Drive. This needs no permission.
+- The screen says "Backup created" only after the app wrote the whole file, read it back and found the
+  same content. A cloud app may not allow that, or may give the new content only later. Then the screen
+  says that the file was saved but not checked. On the phone itself, other content means a bad file.
+- Without a file the screen says that no backup was made, and why. It only calls a file incomplete, by its
+  name, when the app had started to write to it: another file the user sees may be a good backup.
+- Android can close the app while its save screen is open. Android then still hands the file to the app when
+  it starts again, and the app opens the Backup screen with the result (`BackupAfterRestart.tsx`).
+- Capacitor has no plugin for the save screen, so the app has a small one of its own
+  (`SaveFilePlugin.java`). It copies the file from the app's cache, and the app then deletes that copy.
+- Nothing changes on Android 11 and newer. The file plugin itself tells the app whether it may write to
+  Documents (`userChoosesBackupPlace`).
+
+**Alternatives considered**:
+- *Ask for the storage permission*: rejected. It gives access to all files of the user, for one file.
+- *Write to the cache and open the share screen*: rejected. Android only tells the app which app was
+  picked, not whether that app kept the file. Someone who then cancels in Google Drive would have no
+  backup, and the screen could not say so. A phone may also have no app that saves a shared file.
+  For a file on the phone, the save screen has no such doubt. For a cloud app it has a smaller one, see below.
+- *The app's own folder on the shared storage*: rejected. Android deletes it with the app.
+- *The save screen on every Android version*: not done now. It would be one way instead of two, but it
+  changes what people on Android 11 and newer are used to.
+
+**Consequences**:
+- A cloud app such as Google Drive uploads the file after the app has handed it over
+  ([Android's guide for such apps](https://developer.android.com/guide/topics/providers/create-document-provider)).
+  Our Pot cannot see whether that upload works, so the screen asks the user to check it in that app.
+- A pull request also runs the backup test on Android 10. It does not block merging.
+- The emulator of Android 10 has a WebView from 2019, which cannot run the app. The test first installs
+  the one of Android 14 (`e2e/android/update-webview.sh`). Real phones get a new one from the Play Store.
+
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
 
 **Context**: The owner used the Members tab and could not understand it. It used
