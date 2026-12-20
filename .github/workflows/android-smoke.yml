@@ -11,6 +11,10 @@ name: Android smoke test
 # it in another way. It is not a required check, so it does not block a pull request.
 # To try that job on another Android version, such as Android 9 (API level 28):
 #   gh workflow run android-smoke.yml --ref develop -f older_api_level=28 -R kimwwk/our-pot-app
+#
+# To run other tests of e2e/android on Android 14, such as the ones that take the
+# screenshots for Google Play:
+#   gh workflow run android-smoke.yml --ref develop -f tests=play-pictures -R kimwwk/our-pot-app
 
 on:
   pull_request:
@@ -20,9 +24,12 @@ on:
       older_api_level:
         description: 'Android version for the backup test, as its API level (29 is Android 10)'
         default: '29'
+      tests:
+        description: 'Which tests of e2e/android to run on Android 14'
+        default: 'smoke backup-file'
 
 concurrency:
-  group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.older_api_level) }}
+  group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, inputs.older_api_level, inputs.tests) }}
   cancel-in-progress: true
 
 permissions:
@@ -44,12 +51,13 @@ jobs:
         include:
           - name: Emulator smoke test # a required check: keep the name
             api_level: '34'
-            tests: smoke backup-file
+            tests: ${{ inputs.tests || 'smoke backup-file' }}
           - name: Backup on an older Android
             api_level: ${{ inputs.older_api_level || '29' }}
             tests: backup-file
     env:
       API_LEVEL: ${{ matrix.api_level }}
+      TESTS: ${{ matrix.tests }}
 
     steps:
       - name: Checkout code
@@ -124,7 +132,7 @@ jobs:
           disable-animations: true
           script: |
             bash e2e/android/update-webview.sh
-            npx playwright test -c e2e/android ${{ matrix.tests }}
+            npx playwright test -c e2e/android $TESTS
 
       - name: Upload test report
         if: ${{ !cancelled() }}
