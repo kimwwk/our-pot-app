@@ -2,6 +2,7 @@ import {
     currencyDecimals,
     currencySymbol,
     formatCurrency,
+    formatDayInWords,
     parseCurrency,
     toAmountInput,
     toStoredAmount,
@@ -150,6 +151,30 @@ describe('toAmountInput', () => {
     it('stores back what it shows', () => {
         expect(parseCurrency(toAmountInput(150000, 'JPY'), 'JPY')).toBe(150000);
         expect(parseCurrency(toAmountInput(1999, 'GBP'), 'GBP')).toBe(1999);
+    });
+});
+
+describe('formatDayInWords', () => {
+    const now = new Date(2026, 11, 19, 23, 59);
+
+    it.each([
+        ['2026-12-19', 'Today, 19 Dec'],
+        ['2026-12-18', 'Yesterday, 18 Dec'],
+        ['2026-12-14', 'Mon, 14 Dec'],
+        ['2026-12-20', 'Sun, 20 Dec'],
+        ['2025-12-18', 'Thu, 18 Dec 2025'],
+        ['2026-12-18T10:00:00.000Z', 'Yesterday, 18 Dec'],
+    ])('%s is "%s"', (stored, shown) => {
+        expect(formatDayInWords(stored, now)).toBe(shown);
+    });
+
+    it('yesterday stays yesterday over New Year', () => {
+        expect(formatDayInWords('2025-12-31', new Date(2026, 0, 1, 0, 1))).toBe('Yesterday, 31 Dec 2025');
+    });
+
+    it('shows a date an older version saved wrongly as it is stored', () => {
+        expect(formatDayInWords('2026-3-2', now)).toBe('2026-3-2');
+        expect(formatDayInWords('', now)).toBe('No date');
     });
 });
 

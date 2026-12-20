@@ -1,6 +1,8 @@
 import { ulid } from "ulid";
 import { BaseRepository } from "./BaseRepository";
+import { TransactionRepository } from "./TransactionRepository";
 import { ledgerIdOfProposal } from "../proposal-ids";
+import { isGone, sameEntry, type EntryNow } from "../same-entry";
 import { ChangeSet, ChangeRequest } from "../types";
 import { classifyError } from "@/lib/ai/errorClassification";
 import type { ExecutionError } from "@/lib/ai/types";
@@ -102,7 +104,15 @@ export class ChangeSetRepository extends BaseRepository {
     // BUG-011 FIX: Ensures atomicity by setting intermediate 'executing' state
     // before batch execution, preventing orphaned changesets in 'pending_approval'
     // BUG-012 FIX: Returns classified ExecutionError for AI recovery strategies
-    async applyChangeSet(id: string): Promise<{ success: true } | { success: false; error: ExecutionError }> {
+    //
+    // `shown` holds the entries to change or delete as the user saw them on the card, by id.
+    // If one is different by now, nothing is written. An entry not in it counts as seen the
+    // way it was when the AI proposed the change. An entry that was already deleted is left
+    // alone and counted in `skipped`.
+    async applyChangeSet(
+        id: string,
+        shown?: ReadonlyMap<string, EntryNow>
+    ): Promise<{ success: true; skipped?: number } | { success: false; error: ExecutionError }> {
         // Step 1: Validate changeset exists and is in correct state
         const changeset = await this.getById(id);
         if (!changeset) {
@@ -170,7 +180,31 @@ export class ChangeSetRepository extends BaseRepository {
                     ? ledgerIds.get(value) ?? ledgerIdOfProposal(value) ?? value
                     : value;
 
+            const ledger = new TransactionRepository(this.db);
+            let skipped = 0;
+
             for (const req of ordered) {
+                if (req.entity_type === 'transaction' && req.operation_type !== 'create') {
+                    const entryId = req.entity_id ?? '';
+                    const now = await ledger.getById(entryId);
+                    const proposedOn: EntryNow = req.current_data ? JSON.parse(req.current_data) : null;
+                    const seen = shown?.has(entryId) ? shown.get(entryId)! : proposedOn ?? now;
+                    if (!sameEntry(seen, now)) {
+                        throw new Error('A transaction was modified after the user saw it, so nothing was written');
+                    }
+                    // Keep with the proposal what the user decided on, not an older version of it.
+                    if (now && !sameEntry(proposedOn, now)) {
+                        statements.push({
+                            statement: `UPDATE change_requests SET current_data = ? WHERE id = ?`,
+                            values: [JSON.stringify(now), req.id]
+                        });
+                    }
+                    if (isGone(now)) {
+                        skipped++;
+                        continue;
+                    }
+                }
+
                 const data = req.proposed_data ? JSON.parse(req.proposed_data) : {};
                 for (const key of Object.keys(data)) {
                     if (key === 'id' || key.endsWith('_id')) data[key] = toLedgerId(data[key]);
@@ -223,6 +257,10 @@ export class ChangeSetRepository extends BaseRepository {
                 }
             }
 
+            if (skipped === ordered.length) {
+                throw new Error('The transactions to change were not found: they are already deleted');
+            }
+
             // Step 4: Update changeset status to approved (included in batch for atomicity)
             statements.push({
                 statement: `UPDATE changesets SET status = 'approved', reviewed_at = ? WHERE id = ?`,
@@ -233,7 +271,7 @@ export class ChangeSetRepository extends BaseRepository {
             // Capacitor SQLite handles transaction management internally
             await this.db.executeSet(statements);
 
-            return { success: true };
+            return skipped ? { success: true, skipped } : { success: true };
 
         } catch (error) {
             console.error(`Failed to apply changeset ${id}`, error);

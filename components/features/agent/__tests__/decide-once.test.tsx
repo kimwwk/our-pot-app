@@ -114,7 +114,7 @@ async function openWithProposal() {
 /** Each way to decide. Returns the last tap, with everything before it already done. */
 const DECISIONS = {
     Approve: () => button(/Approve/),
-    Discard: () => button('delete'),
+    Discard: () => button('Reject this suggestion'),
     'Request Changes': () => {
         fireEvent.click(screen.getByRole('button', { name: /Request Changes/ }));
         fireEvent.change(screen.getByPlaceholderText('Tell the AI what to change...'), { target: { value: 'It was 35' } });
@@ -181,7 +181,9 @@ describe.each(Object.keys(DECISIONS) as Decision[])('Approve, then %s before the
             tap: () => {
                 goTo('Home');
                 goTo('Agent');
-                DECISIONS[second]()();
+                // Approve comes back only once the card has read the records: after this save.
+                if (second === 'Approve') expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
+                else DECISIONS[second]()();
             },
         };
 

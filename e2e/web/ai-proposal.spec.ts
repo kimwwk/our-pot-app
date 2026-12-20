@@ -61,7 +61,7 @@ test('nothing is written while the proposal waits for review, and approving appl
     await page.getByRole('link', { name: /Home/ }).click();
     await expect(balanceHeading(page)).toHaveText('-$57.50');
     await page.getByRole('button', { name: /Current Pot/ }).click();
-    await expect(page.getByRole('button', { name: /-\$57\.50 · \d+ members/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Our Pot -\$57\.50/ })).toBeVisible();
 });
 
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal', async ({ page }) => {
@@ -72,7 +72,7 @@ test('discarding the proposal leaves the ledger unchanged and keeps the proposal
     const proposal = await snapshot(page, ['changesets', 'change_requests']);
     const requestsBefore = requests.length;
 
-    await page.getByRole('button', { name: 'delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Reject this suggestion' }).click();
 
     await expect(page.getByText('Groceries and beer')).toBeHidden();
     // The app tells the AI about the decision; check after that, so a late write would show.
