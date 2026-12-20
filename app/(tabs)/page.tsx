@@ -19,7 +19,9 @@ import { toStoredAmount } from "@/lib/utils/format";
 import { toast } from "sonner";
 import { TransactionList } from "@/components/features/transactions/TransactionList";
 import { useTransactions } from "@/lib/data/hooks/useTransactions";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 
 export default function HomePage() {
     const [showAddExpense, setShowAddExpense] = useState(false);
@@ -93,11 +95,15 @@ export default function HomePage() {
 
             {/* Members */}
             <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
+                <Link href="/members" className="group flex items-center justify-between px-1">
                     <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-[0.2em]">
                         Members
                     </h3>
-                </div>
+                    <span className="flex items-center text-xs font-bold text-primary group-hover:text-primary/80 transition-colors">
+                        View Details
+                        <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                    </span>
+                </Link>
                 <MemberContributionsCard />
             </div>
 

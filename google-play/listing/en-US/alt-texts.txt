@@ -1,0 +1,17 @@
+1-card.png
+A typed note about groceries, and the expense the AI made from it: amount, date, category and who paid, with a button to approve it.
+
+2-home.png
+Home screen of a shared pot showing how much is left in the pot and how much was spent.
+
+3-members.png
+Members page with a card for each person: what they put in, what they used, and how much they have left or need to put in.
+
+4-transactions.png
+List of the pot's expenses for one month, each with its category icon, and a search bar.
+
+5-pots.png
+Switching between four pots in dollars, euros and pounds, each with its own icon, name and amount.
+
+6-backup.png
+The backup screen after the whole ledger was saved to a file, with a button to share it.

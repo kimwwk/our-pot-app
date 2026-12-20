@@ -1,11 +1,11 @@
 /**
- * The Members tab, reached from the bottom bar, on a yen pot kept by three
- * people over three months, at the narrowest common phone width. Home says the
- * same about each person.
+ * The Members page, opened from Home and from Settings, on a yen pot kept by
+ * three people over three months, at the narrowest common phone width. Home says
+ * the same about each person.
  *
  * The numbers on screen are the ones worked out by hand below; the data code
  * behind them is tested case by case in lib/data/__tests__/member-balances.test.ts.
- * Screenshots of the tab are attached to the report.
+ * Screenshots of the page are attached to the report.
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { execute, openApp, query } from './app';
@@ -92,12 +92,84 @@ async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
 
 test.use({ viewport: { width: 360, height: 780 } });
 
-test('the Members tab shows what each person has left or needs to put in, and Home says the same', async ({ page }, testInfo) => {
+const membersTitle = (page: Page) => page.getByRole('heading', { name: 'Members', level: 1, exact: true });
+
+/** With the link above the people on Home. */
+async function openMembersFromHome(page: Page) {
+    await page.getByRole('link', { name: 'Members View Details' }).click();
+    await expect(membersTitle(page)).toBeVisible();
+}
+
+test('Members opens from Home and from Settings, and both ways back return there', async ({ page }, testInfo) => {
     await openApp(page);
     await fillPot(page);
 
-    await page.getByRole('link', { name: /Members/ }).click();
-    await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible();
+    const places = [
+        { open: page.getByRole('link', { name: 'Members View Details' }), path: '/', name: 'home' },
+        { open: page.getByRole('link', { name: /^Jo.*Needs to put in/ }), path: '/', name: 'home-person' },
+        { open: page.getByRole('button', { name: /Members.*3 members/ }), path: '/settings', name: 'settings' },
+    ];
+    // Android's back button and back gesture go one step back in the history, like goBack().
+    const waysBack = [() => page.getByRole('button', { name: 'Back' }).click(), () => page.goBack()];
+    for (const { open, path, name } of places) {
+        if (path === '/settings') await page.getByRole('link', { name: /Settings/ }).click();
+        for (const goBack of waysBack) {
+            await open.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
+            await attachScreenshot(page, testInfo, `members-from-${name}`);
+            await open.click();
+            await expect(membersTitle(page)).toBeVisible();
+            await goBack();
+            await expect(open).toBeVisible();
+            await expect(page).toHaveURL(path);
+        }
+    }
+});
+
+test('people are added, renamed and removed on the Members page', async ({ page }) => {
+    await openApp(page);
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Add Members' }).click(); // Home of a new pot
+    await expect(membersTitle(page)).toBeVisible();
+    await main.getByRole('button', { name: 'Add Members' }).click();
+
+    const name = page.getByRole('dialog').getByRole('textbox');
+    const save = page.getByRole('dialog').getByRole('button', { name: /^(Add|Save)/ });
+    const sheetTitle = page.getByRole('heading', { name: 'Add or Edit Members' });
+    const closeSheet = async () => {
+        await page.getByRole('button', { name: 'Back' }).last().click();
+        await expect(sheetTitle).toBeHidden();
+    };
+
+    for (const person of ['Mina', 'Ken']) {
+        await page.getByRole('button', { name: 'Add member', exact: true }).click();
+        await name.fill(person);
+        await save.click();
+        await expect(page.getByRole('button', { name: `Edit ${person}` })).toBeVisible();
+    }
+    await closeSheet();
+    await expect(main.getByText('2 people, spending split equally')).toBeVisible();
+
+    await main.getByRole('button', { name: 'Add or Edit' }).click();
+    await page.getByRole('button', { name: 'Edit Ken' }).click();
+    await name.fill('Kenji');
+    await save.click();
+    await page.getByRole('button', { name: 'Remove Mina' }).click();
+    await expect(page.getByRole('button', { name: 'Remove Mina' })).toBeHidden();
+    await closeSheet();
+    await expect(main.getByText('1 person', { exact: true })).toBeVisible();
+    await expect(main.getByText('Kenji', { exact: true })).toBeVisible();
+
+    // Back goes to Home, not to the sheet.
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(main.getByRole('link', { name: /Kenji/ })).toBeVisible();
+    await expect(main.getByText('Mina')).toHaveCount(0);
+});
+
+test('the Members page shows what each person has left or needs to put in, and Home says the same', async ({ page }, testInfo) => {
+    await openApp(page);
+    await fillPot(page);
+
+    await openMembersFromHome(page);
     await expect(page.getByText('3 people, spending split equally')).toBeVisible();
 
     const main = page.getByRole('main');
@@ -138,10 +210,10 @@ test('the Members tab shows what each person has left or needs to put in, and Ho
 
 // 320px: a 360px phone with Android's larger display size.
 for (const width of [320, 360]) {
-    test(`the five tabs fit side by side at ${width}px, whichever is open`, async ({ page }, testInfo) => {
+    test(`the four tabs fit side by side at ${width}px, whichever is open`, async ({ page }, testInfo) => {
         await page.setViewportSize({ width, height: 780 });
         await openApp(page);
-        const names = ['Home', 'Transactions', 'Members', 'Agent', 'Settings'];
+        const names = ['Home', 'Transactions', 'Agent', 'Settings'];
         // Each tab's name, not its link: a long name can run out of its link.
         const labels = page.getByRole('navigation').getByRole('link').locator(':scope > span');
         await expect(labels).toHaveText(names);
@@ -155,12 +227,12 @@ for (const width of [320, 360]) {
                 right = box.right;
             }
             expect(right, `end of the last name with ${name} open`).toBeLessThan(width);
-            if (name === 'Members') await attachScreenshot(page, testInfo, `tabs-${width}`);
+            if (name === 'Home') await attachScreenshot(page, testInfo, `tabs-${width}`);
         }
     });
 }
 
-test('the Members tab fits at 320px with text at 130%', async ({ page }, testInfo) => {
+test('the Members page fits at 320px with text at 130%', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 780 });
     await openApp(page);
     await fillPot(page);
@@ -168,7 +240,7 @@ test('the Members tab fits at 320px with text at 130%', async ({ page }, testInf
         UPDATE transactions SET amount = amount * 1000 WHERE member_id = 'member-ken';`);
     await page.reload();
     await openApp(page);
-    await page.getByRole('link', { name: /Members/ }).click();
+    await openMembersFromHome(page);
     const main = page.getByRole('main');
     await main.getByRole('button', { name: 'How this is worked out' }).click();
 
@@ -187,15 +259,15 @@ test('the Members tab fits at 320px with text at 130%', async ({ page }, testInf
     });
     expect(tooWide).toEqual([]);
     const title = (await main.getByRole('heading', { name: 'Members' }).boundingBox())!;
-    const add = (await main.getByRole('button', { name: 'Add Member' }).boundingBox())!;
-    expect(title.x + title.width <= add.x || title.y + title.height <= add.y, 'the title and Add Member do not touch').toBe(true);
+    const edit = (await main.getByRole('button', { name: 'Add or Edit' }).boundingBox())!;
+    expect(title.x + title.width <= edit.x || title.y + title.height <= edit.y, 'the title and Add or Edit do not touch').toBe(true);
     await attachScreenshot(page, testInfo, 'members-320-large-text');
 });
 
-test('tapping a person shows their entries, and paying them back updates the tab', async ({ page }) => {
+test('tapping a person shows their entries, and paying them back updates the page', async ({ page }) => {
     await openApp(page);
     await fillPot(page);
-    await page.getByRole('link', { name: /Members/ }).click();
+    await openMembersFromHome(page);
 
     await page.getByRole('main').getByRole('button').filter({ hasText: 'Ken' }).click();
     const sheet = page.getByRole('dialog');

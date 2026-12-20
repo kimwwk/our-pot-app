@@ -1,6 +1,6 @@
 /**
  * After the user approves an AI proposal, the numbers on screen are the saved
- * ones: Home's "Left in the pot", the pot list in the header and the Members tab.
+ * ones: Home's "Left in the pot", the pot list in the header and the Members page.
  * Updating them never changes which pot is open.
  *
  * Only the AI's side of the chat is replaced. The Agent tab with its Approve
@@ -93,22 +93,22 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-/** The Agent or Members tab, with Home's balance and the header's pot list beside it, all on the app's contexts. */
-const App = ({ tab }: { tab: 'Agent' | 'Members' }) => (
+/** The Agent tab or the Members page, with Home's balance and the header's pot list beside it, all on the app's contexts. */
+const App = ({ screen }: { screen: 'Agent' | 'Members' }) => (
     <AccountProvider>
         <ChangeSetProvider>
             <PotSwitcher />
             <KittyBalanceCard />
-            {tab === 'Agent' ? <AgentTab /> : <MembersPage />}
+            {screen === 'Agent' ? <AgentTab /> : <MembersPage />}
         </ChangeSetProvider>
     </AccountProvider>
 );
 
 /** Opens the app on the Agent tab. */
 async function openApp() {
-    const { rerender } = render(<App tab="Agent" />);
+    const { rerender } = render(<App screen="Agent" />);
     await waitFor(() => expect(homeBalance()).toBe('$55.50'));
-    return { goToMembers: () => rerender(<App tab="Members" />) };
+    return { goToMembers: () => rerender(<App screen="Members" />) };
 }
 
 const homeBalance = () => screen.getByText('Left in the pot', { selector: 'p' }).parentElement!.querySelector('h1')!.textContent;
@@ -238,7 +238,7 @@ function holdPots(...ids: string[]) {
     return ids.map((id) => holds.get(id)!.release);
 }
 
-describe('the Members tab', () => {
+describe('the Members page', () => {
     beforeEach(async () => {
         await new MemberRepository(db.asPlugin).create({
             id: 'mina', account_id: potId, name: 'Mina', role: 'member', is_kitty: 0, created_at: STAMP, updated_at: STAMP,

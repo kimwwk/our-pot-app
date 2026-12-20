@@ -1,5 +1,5 @@
 /**
- * The sheet that opens when a person is tapped on the Members tab: every entry
+ * The sheet that opens when a person is tapped on the Members page: every entry
  * recorded under them, on a real SQLite database.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';

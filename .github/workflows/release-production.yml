@@ -1,6 +1,8 @@
 # Releases an approved beta to the Play production track.
 # Rebuilds the exact commit of the given beta tag; only the API address and the
 # version (vX.Y.Z-beta.N -> X.Y.Z, versionCode ...N -> ...99) change.
+# The What's new text is google-play/whats-new/X.Y.Z.txt of the develop commit
+# that started the run, because the beta's commit may not have that file.
 # Run by hand only, after the owner approved that beta. There is deliberately
 # no push, tag, schedule or workflow_run trigger. See docs/RELEASING.md.
 name: Release Production (Play production track)
@@ -99,6 +101,35 @@ jobs:
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
+      - name: Check What's new
+        env:
+          LC_ALL: C.UTF-8 # count characters, not bytes
+          VERSION: ${{ steps.input.outputs.version }}
+        run: |
+          file="google-play/whats-new/$VERSION.txt"
+          again="Fix it on develop, then start a new run (a re-run would use the old commit again)."
+          if ! notes=$(git show "$GITHUB_SHA:$file"); then
+            echo "::error::$file does not exist in $GITHUB_SHA, the develop commit that started this run. $again"
+            exit 1
+          fi
+          if [ -z "${notes//[[:space:]]/}" ]; then
+            echo "::error::$file is empty. $again"
+            exit 1
+          fi
+          if [ "${#notes}" -gt 500 ]; then
+            echo "::error::$file has ${#notes} characters, Google allows 500. $again"
+            exit 1
+          fi
+          {
+            echo "## What's new in $VERSION"
+            echo ""
+            echo "Google Play will show this text (${#notes} of 500 characters). Read it before you approve."
+            echo ""
+            echo '```text'
+            echo "$notes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   production:
     needs: checks
     runs-on: ubuntu-latest
@@ -135,6 +166,14 @@ jobs:
             echo "::error::v$VERSION-beta.$newest was cut after this run started, so $BETA_TAG is no longer the newest beta. Get the owner's go on the newest beta."
             exit 1
           fi
+
+      - name: Prepare What's new
+        env:
+          VERSION: ${{ needs.checks.outputs.version }}
+        run: |
+          notes=$(git show "$GITHUB_SHA:google-play/whats-new/$VERSION.txt") # the text shown by the checks
+          mkdir -p "$RUNNER_TEMP/whats-new"
+          printf '%s' "$notes" > "$RUNNER_TEMP/whats-new/whatsnew-en-US"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -222,6 +261,7 @@ jobs:
           tracks: production
           status: completed # full rollout after Google's review; see RELEASING.md for staged rollout
           releaseName: ${{ steps.version.outputs.versionName }} (${{ steps.version.outputs.versionCode }})
+          whatsNewDirectory: ${{ runner.temp }}/whats-new
 
       # The token is used only here (checkout does not keep it).
       - name: Tag and create GitHub release
