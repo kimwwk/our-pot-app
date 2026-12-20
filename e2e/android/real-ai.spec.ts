@@ -15,7 +15,7 @@ import { addEntries, fillPot, phoneDay, type Who } from './play-pictures/pot';
 import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 
 /** For this run of the workflow. The count is in a file: Playwright starts again after a failure. */
-const MAX_REQUESTS = 23;
+const MAX_REQUESTS = 25;
 const MAX_REQUESTS_PER_TEST = 10;
 const COUNT_FILE = '/tmp/ai-requests';
 /** Hours behind UTC, so that for part of the day "yesterday" on the phone is another day than on the server. */

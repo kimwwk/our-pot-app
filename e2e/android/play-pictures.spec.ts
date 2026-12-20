@@ -13,7 +13,9 @@ import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addOtherPots, fillPot, phoneDay } from './play-pictures/pot';
 import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 
+/** Both notes went to the real AI, and it made the right card from them each time. */
 const NOTE = 'Groceries 82.40 yesterday';
+const LONGER_NOTE = 'Takeaway 36.50 and bus tickets 12.80 from the pot, Sam paid 45.90 for cat litter';
 
 let device: AndroidDevice;
 
@@ -43,13 +45,18 @@ const openTab = (page: Page, name: RegExp) => page.getByRole('link', { name }).c
 async function restart(width: number) {
     await stop(device);
     await setUpScreen(device, width);
-    return launch(device);
+    const page = await launch(device);
+    // The emulator's old WebView leaves out the app's blur, and shows its soft glow as a hard disc.
+    await page.addStyleTag({ content: [40, 80].map((size) => `.blur-\\[${size}px\\] { filter: blur(${size}px) }`).join('\n') });
+    return page;
 }
 
 /** Scroll until this is just under the status bar, so that the row of modes above it is out of the picture. */
-async function scrollToTop(item: Locator) {
-    await item.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 44));
+async function scrollToTop(item: Locator, top = 44) {
+    await item.evaluate((element, top) => window.scrollBy(0, element.getBoundingClientRect().top - top), top);
 }
+
+const scrollToStart = (page: Page) => page.evaluate(() => window.scrollTo(0, 0));
 
 test('the screenshots for Google Play', async () => {
     await uninstall(device);
@@ -60,18 +67,21 @@ test('the screenshots for Google Play', async () => {
 
     page = await restart(320);
     await openTab(page, /Agent/);
-    await page.getByPlaceholder(/Paste notes/).fill(NOTE);
+    await page.getByPlaceholder(/Paste notes/).fill(LONGER_NOTE);
     await page.getByPlaceholder(/Paste notes/).blur();
     await scrollToTop(page.locator('div.bg-card', { has: page.getByPlaceholder(/Paste notes/) }));
     await screenshot(page, '4-note');
 
-    page = await restart(400);
+    page = await restart(412);
     const [groceries] = await query(page, `SELECT c.id FROM categories c JOIN accounts a ON a.id = c.account_id WHERE a.name = 'Home' AND c.name = 'Groceries'`);
     await openTab(page, /Agent/);
     await page.getByPlaceholder(/Paste notes/).fill(NOTE);
+    // What the real AI (gpt-5.4-mini) answered to this note on 19 December 2026.
+    const yesterday = await phoneDay(page, 1);
     await mockAiApi(page, [
-        toolCalls({ toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount: 82.4, description: 'Groceries', categoryId: groceries.id, date: await phoneDay(page, 1) } }),
-        toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Add grocery expense' } }),
+        toolCalls({ toolName: 'getCategories', input: {} }),
+        toolCalls({ toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount: 82.4, description: 'Groceries', categoryId: groceries.id, date: yesterday } }),
+        toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Add groceries expense', description: `Proposed a groceries expense for CAD 82.40 dated ${yesterday} (yesterday), paid from the pot.` } }),
         text('Done.'),
     ]);
     await page.getByRole('button', { name: /Parse/ }).click();
@@ -81,17 +91,17 @@ test('the screenshots for Google Play', async () => {
 
     await page.getByRole('button', { name: 'check Approve' }).click();
     await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
-    await openTab(page, /Home/);
-    await expect(balanceHeading(page)).toHaveText('$212.70');
-    console.log(await page.evaluate(() => [...document.querySelectorAll('[class*=blur]')].map((e) => [e.className.slice(0, 60), getComputedStyle(e).filter, getComputedStyle(e).backdropFilter])), await page.evaluate(() => navigator.userAgent));
-    await screenshot(page, '2-home');
-
     await openTab(page, /Transactions/);
     await expect(page.getByText('Coffee beans')).toBeVisible();
-    await scrollToTop(page.getByRole('button', { name: 'Previous month' }).locator('..'));
+    await scrollToTop(page.getByRole('button', { name: 'Previous month' }).locator('..'), 34);
     await screenshot(page, '5-transactions');
 
-    await openTab(page, /Home/);
+    page = await restart(400);
+    await expect(balanceHeading(page)).toHaveText('$212.70');
+    console.log(await page.evaluate(() => [navigator.userAgent, ...[...document.styleSheets].flatMap((s) => [...s.cssRules]).flatMap((r) => [r, ...((r as CSSGroupingRule).cssRules ?? [])]).map((r) => r.cssText).filter((t) => /^\.blur-/.test(t)), getComputedStyle(document.querySelector('[class*="blur-[80px"]')!).filter]));
+    await scrollToStart(page);
+    await screenshot(page, '2-home');
+
     await page.getByRole('button', { name: /Current Pot/i }).click();
     await expect(page.getByText('€328.40')).toBeVisible();
     await screenshot(page, '6-pots');
@@ -100,6 +110,7 @@ test('the screenshots for Google Play', async () => {
     await openTab(page, /Members/);
     await expect(page.getByRole('button', { name: 'Alex has $256.35 left: put in $900.00, used $643.65.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sam needs to put in $43.65: put in $600.00, used $643.65.' })).toBeVisible();
+    await scrollToStart(page);
     await screenshot(page, '3-members');
 
     await openTab(page, /Settings/);
