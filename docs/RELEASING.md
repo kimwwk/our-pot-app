@@ -209,6 +209,7 @@ google-play/
     short-description.txt   at most 80 characters
     full-description.txt    at most 4,000 characters
     phone-screenshots/      2 to 8 PNG or JPEG files, shown in the order of their names
+    alt-texts.txt           for copying by hand, see step 7 of Send; the workflow ignores it
   whats-new/2.1.2.txt       one file per production version, at most 500 characters
 ```
 
@@ -233,6 +234,7 @@ while a second beta is queued.
    another change, such as a release.
 2. In Play Console → **Publishing overview**, check that no changes are waiting that
    must not go out. Google may send them for review together with the listing.
+   A change that is not live yet may not show in the check, and a send may replace it.
 3. Run the same workflow with mode **send**
    (`gh workflow run play-listing.yml --ref develop -f mode=send -R kimwwk/our-pot-app`).
    It starts with the check above. If nothing differs, it ends there.
@@ -245,13 +247,17 @@ while a second beta is queued.
    Any error before the commit leaves the listing as it was. The icon, feature
    graphic, video, contact details, other languages and releases are never touched.
 6. People see the new listing after Google's review (hours, sometimes days).
-7. Type the **alternative texts** of new pictures in Play Console, on the store
-   listing page. Google's API has no way to set them.
+7. Copy the **alternative texts** of new pictures from `alt-texts.txt` into Play
+   Console, on the store listing page. Google's API has no way to set them.
 
 From the approval until the run ends, do not edit the app in Play Console and do not
 cut a beta: Google keeps only one of two changes made at the same time.
 A send and a production release never run together; the second waits. If it waits for
-a run nobody will approve, reject that run.
+a run nobody will approve, reject that run. GitHub keeps only one waiting run: while a
+release waits behind a send, starting another send or release cancels the waiting one.
+
+After a send, always start a new run instead of using **Re-run all jobs**: a re-run
+saves the new listing under the same name, `live-listing`, as the old one.
 
 A production release started while Google still reviews a new listing cancels that
 review and sends both for review together (Google's default), so the listing then takes
@@ -260,7 +266,11 @@ longer.
 ### Undo
 
 - **Google has not finished the review:** take the change back in Play Console →
-  **Publishing overview**.
+  **Publishing overview**. It is not gone then: it waits under "Changes not yet sent for
+  review", and the next send or production release may send it after all. So before
+  anything else goes out, remove it there if Play Console offers that, or put the old
+  texts and pictures (from the artifact `live-listing`, see below) back on the store
+  listing page.
 - **The new listing is live:** download the artifact `live-listing` from the run that
   sent it (`gh run download <run id> -n live-listing -R kimwwk/our-pot-app`). In a PR,
   replace the three texts and the whole `phone-screenshots` folder in
