@@ -11,7 +11,7 @@ import { balanceHeading } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addOtherPots, fillPot, phoneDay } from './play-pictures/pot';
-import { cleanStatusBar, putPhoneBack, setWidth } from './play-pictures/phone';
+import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 
 const NOTE = 'Groceries 82.40 yesterday';
 
@@ -20,7 +20,6 @@ let device: AndroidDevice;
 test.beforeAll(async () => {
     device = await connectDevice();
     await keepWholeLog();
-    await cleanStatusBar(device);
 });
 
 test.afterEach(async ({}, testInfo) => {
@@ -43,7 +42,7 @@ const openTab = (page: Page, name: RegExp) => page.getByRole('link', { name }).c
 /** Start the app again, on a screen this many dp wide. */
 async function restart(width: number) {
     await stop(device);
-    await setWidth(device, width);
+    await setUpScreen(device, width);
     return launch(device);
 }
 
@@ -84,25 +83,24 @@ test('the screenshots for Google Play', async () => {
     await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
     await openTab(page, /Home/);
     await expect(balanceHeading(page)).toHaveText('$212.70');
-
-    page = await restart(360);
-    await expect(balanceHeading(page)).toHaveText('$212.70');
+    console.log(await page.evaluate(() => [...document.querySelectorAll('[class*=blur]')].map((e) => [e.className.slice(0, 60), getComputedStyle(e).filter, getComputedStyle(e).backdropFilter])), await page.evaluate(() => navigator.userAgent));
     await screenshot(page, '2-home');
-
-    await openTab(page, /Members/);
-    await expect(page.getByRole('button', { name: 'Alex has $256.35 left: put in $900.00, used $643.65.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sam needs to put in $43.65: put in $600.00, used $643.65.' })).toBeVisible();
-    await screenshot(page, '3-members');
 
     await openTab(page, /Transactions/);
     await expect(page.getByText('Coffee beans')).toBeVisible();
+    await scrollToTop(page.getByRole('button', { name: 'Previous month' }).locator('..'));
     await screenshot(page, '5-transactions');
 
     await openTab(page, /Home/);
     await page.getByRole('button', { name: /Current Pot/i }).click();
     await expect(page.getByText('€328.40')).toBeVisible();
     await screenshot(page, '6-pots');
-    await page.getByRole('button', { name: /Current Pot/i }).click({ force: true });
+
+    page = await restart(360);
+    await openTab(page, /Members/);
+    await expect(page.getByRole('button', { name: 'Alex has $256.35 left: put in $900.00, used $643.65.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sam needs to put in $43.65: put in $600.00, used $643.65.' })).toBeVisible();
+    await screenshot(page, '3-members');
 
     await openTab(page, /Settings/);
     await page.getByRole('button', { name: /Backup Database/ }).click();

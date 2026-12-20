@@ -1,6 +1,6 @@
 /**
- * The made-up pot in the Google Play pictures: two people who each put 300 a month into one pot
- * for food and bills, from two months ago until today. Sam has not put in this month's money yet.
+ * The made-up pot in the Google Play pictures: two people who put money into one pot every
+ * month for food and bills, Alex 300 and Sam 200, from two months ago until today.
  *
  * Worked out by hand, with the groceries of 82.40 that the AI adds while the pictures are taken:
  * put in 1,500.00 (Alex 900, Sam 600), spent 1,287.30, so 643.65 each. Alex has 256.35 left, Sam
@@ -27,13 +27,14 @@ export interface Entry {
 
 const ENTRIES: Entry[] = [
     { when: 0, name: 'Coffee beans', amount: 16.80, category: 'Café' },
+    { when: 0, name: 'Train tickets', amount: 24.60, category: 'Transport' },
     { when: 1, name: 'Cat food', amount: 27.95, category: 'Pets' },
+    { when: 1, name: 'Cinema', amount: 28.50, category: 'Entertainment' },
     { when: 3, name: 'Pizza night', amount: 38.50, category: 'Dining Out' },
-    { when: 3, name: 'Train tickets', amount: 24.60, category: 'Transport' },
     { when: 5, name: 'Electricity bill', amount: 71.35, category: 'Utilities' },
-    { when: 7, name: 'Cinema', amount: 28.50, category: 'Entertainment' },
     { when: 9, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
-    { when: 12, name: 'Groceries', amount: 63.27, category: 'Groceries' },
+    { when: 11, name: 'Groceries', amount: 63.27, category: 'Groceries' },
+    { when: 12, name: 'Monthly top-up', amount: 200, who: 'Sam' },
     { when: 13, name: 'Monthly top-up', amount: 300, who: 'Alex' },
 
     { when: { monthsAgo: 1, day: 21 }, name: 'Vet check-up', amount: 64.20, category: 'Pets' },
@@ -42,7 +43,7 @@ const ENTRIES: Entry[] = [
     { when: { monthsAgo: 1, day: 11 }, name: 'Groceries', amount: 78.46, category: 'Groceries' },
     { when: { monthsAgo: 1, day: 10 }, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: { monthsAgo: 1, day: 4 }, name: 'Groceries', amount: 91.12, category: 'Groceries' },
-    { when: { monthsAgo: 1, day: 3 }, name: 'Monthly top-up', amount: 300, who: 'Sam' },
+    { when: { monthsAgo: 1, day: 3 }, name: 'Monthly top-up', amount: 200, who: 'Sam' },
     { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 300, who: 'Alex' },
     { when: { monthsAgo: 1, day: 2 }, name: 'Bus passes', amount: 44.50, category: 'Transport' },
 
@@ -53,7 +54,7 @@ const ENTRIES: Entry[] = [
     { when: { monthsAgo: 2, day: 10 }, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: { monthsAgo: 2, day: 9 }, name: 'Takeaway', amount: 31.20, category: 'Dining Out' },
     { when: { monthsAgo: 2, day: 5 }, name: 'Groceries', amount: 102.35, category: 'Groceries' },
-    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 300, who: 'Sam' },
+    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 200, who: 'Sam' },
     { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 300, who: 'Alex' },
 ];
 

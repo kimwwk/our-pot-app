@@ -8,14 +8,12 @@ const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 
 /**
  * Make the screen this many dp wide: the fewer, the larger everything on it. Phones have 360 to 430.
- * Call before the app starts: Android makes the app's screen again when this changes.
+ * Call while the app is closed: Android makes every app's screen again when this changes.
  */
-export async function setWidth(device: AndroidDevice, dp: number) {
+export async function setUpScreen(device: AndroidDevice, dp: number) {
     await device.shell(`wm size ${SIZE}`);
     await device.shell(`wm density ${Math.round(1080 / dp * 160)}`);
-}
-
-export async function cleanStatusBar(device: AndroidDevice) {
+    await new Promise((resolve) => setTimeout(resolve, 3_000)); // the status bar starts again, without the demo mode
     // Android's demo mode: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/docs/demo_mode.md
     await device.shell('settings put global sysui_demo_allowed 1');
     for (const command of [

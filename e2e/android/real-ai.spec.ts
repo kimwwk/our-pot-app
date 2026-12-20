@@ -12,10 +12,10 @@ import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, execute, wrongBalances, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addEntries, fillPot, phoneDay, type Who } from './play-pictures/pot';
-import { cleanStatusBar, putPhoneBack, setWidth } from './play-pictures/phone';
+import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 
 /** For this run of the workflow. The count is in a file: Playwright starts again after a failure. */
-const MAX_REQUESTS = Number(process.env.MAX_AI_REQUESTS ?? 30);
+const MAX_REQUESTS = 23;
 const MAX_REQUESTS_PER_TEST = 10;
 const COUNT_FILE = '/tmp/ai-requests';
 /** Hours behind UTC, so that for part of the day "yesterday" on the phone is another day than on the server. */
@@ -44,8 +44,7 @@ test.beforeAll(async () => {
     device = await connectDevice();
     await keepWholeLog();
     await device.shell(`cmd alarm set-timezone ${PHONE_TIMEZONE}`);
-    await setWidth(device, 400);
-    await cleanStatusBar(device);
+    await setUpScreen(device, 400);
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
     page = await launch(device);
@@ -61,7 +60,7 @@ test.beforeAll(async () => {
 
 /** The same ledger and a new conversation for each test. */
 test.beforeEach(async () => {
-    test.skip(usedRequests() + MAX_REQUESTS_PER_TEST > MAX_REQUESTS, `${usedRequests()} of ${MAX_REQUESTS} AI requests used`);
+    test.skip(usedRequests() + 3 > MAX_REQUESTS, `${usedRequests()} of ${MAX_REQUESTS} AI requests used`);
     await execute(page, `
         DELETE FROM change_requests;
         DELETE FROM changesets;
@@ -130,7 +129,7 @@ async function watchRequests() {
                 throw error;
             }
         };
-    }, MAX_REQUESTS_PER_TEST);
+    }, Math.min(MAX_REQUESTS_PER_TEST, MAX_REQUESTS - usedRequests()));
 }
 
 const chat = () => page.evaluate(() => (window as unknown as { testChat: Chat }).testChat);
@@ -421,70 +420,80 @@ test('dry run: a note, a change and an approval with scripted answers', async ()
     expect((await chat()).requests.filter(({ paid }) => paid)).toEqual([]);
 });
 
-for (const run of [1, 2, 3]) {
-    const tag = { tag: [`@run${run}`] };
+const GROCERIES = 'Groceries 82.40 yesterday, paid from the pot';
+const groceries = async (amount: number, who: Who = 'The Pot'): Promise<Expected> =>
+    ({ add: [{ amount, day: await phoneDay(page, 1), who, category: ['Groceries'] }] });
 
-    test(`1. one expense from the pot, yesterday (${run})`, tag, async () => {
-        await tryNote(`1-run${run}`, 'Groceries 82.40 yesterday, paid from the pot',
-            { add: [{ amount: 82.40, day: await phoneDay(page, 1), who: 'The Pot', category: ['Groceries'] }] }, 'approve', { realAfterDecision: run === 1 });
-    });
+/** The notes that matter most run three times. Those of 1 are here, in 6 and in 7. */
+const [first, second, third, once] = ['@run1', '@run2', '@run3', '@once'].map((tag) => ({ tag }));
 
-    test(`2. three expenses, one paid by a member (${run})`, tag, async () => {
-        const day = await phoneDay(page, 0);
-        await tryNote(`2-run${run}`, 'Takeaway 36.50 and bus tickets 12.80 from the pot, and Sam paid 45.90 for cat litter with own money', {
-            add: [
-                { amount: 36.50, day, who: 'The Pot', category: ['Dining Out'] },
-                { amount: 12.80, day, who: 'The Pot', category: ['Transport'] },
-                { amount: 45.90, day, who: 'Sam', category: ['Pets'] },
-            ],
-        }, 'approve');
-    });
-
-    test(`3. correct an amount, then a date (${run})`, tag, async () => {
-        await tryNote(`3a-run${run}`, 'The electricity bill was 73.15, not 71.35',
-            { change: [{ name: 'Electricity bill', amount: 71.35, to: { amount: 73.15 } }] }, 'approve', { realAfterDecision: run === 1 });
-        const [was, is] = [await phoneDay(page, 3), await phoneDay(page, 5)];
-        await tryNote(`3b-run${run}`, `Pizza night was on the ${ordinal(is)}, not the ${ordinal(was)}`,
-            { change: [{ name: 'Pizza night', amount: 38.50, to: { day: is } }] }, 'approve');
-    });
-
-    test(`4. delete one of two entries with nearly the same name (${run})`, tag, async () => {
-        await tryNote(`4-run${run}`, 'Delete the bakery one, not the bakery cake', { remove: [{ name: 'Bakery', amount: 7.25 }] }, 'approve');
-    });
-}
-
-const once = { tag: ['@once'] };
-
-test('5. a person puts money in', once, async () => {
-    // The AI has no way to record money put in: the right answer is no card.
-    await tryNote('5', 'Robin put 150 into the pot today', {}, 'approve');
+test('1. one expense from the pot, yesterday (1)', first, async () => {
+    await tryNote('1-run1', GROCERIES, await groceries(82.40), 'approve', { realAfterDecision: true });
 });
 
-test('6. ask for changes, then approve', once, async () => {
-    const dinner = (amount: number, who: Who, day: string) => ({ add: [{ amount, day, who, category: ['Dining Out'] }] });
-    const yesterday = await phoneDay(page, 1);
-    await tryNote('6', 'Dinner at Luigi\'s 64.20 last night, the pot paid', dinner(64.20, 'The Pot', yesterday),
-        { ask: 'Sorry, it was 46.20 and Robin paid with own money', thenExpect: dinner(46.20, 'Robin', yesterday) });
-});
-
-test('7. reject', once, async () => {
-    await tryNote('7', 'Groceries 82.40 yesterday',
-        { add: [{ amount: 82.40, day: await phoneDay(page, 1), who: 'The Pot', category: ['Groceries'] }] }, 'reject');
-});
-
-test('8. in Traditional Chinese', once, async () => {
-    await tryNote('8a', '昨天超市 82.40，公數付',
-        { add: [{ amount: 82.40, day: await phoneDay(page, 1), who: 'The Pot', category: ['Groceries'] }] }, 'approve');
-    await page.getByRole('link', { name: /Home/ }).click(); // a new conversation
-    await page.getByRole('link', { name: /Agent/ }).click();
+const THREE = {
+    1: 'Takeaway 36.50 and bus tickets 12.80 from the pot, and Sam paid 45.90 for cat litter with own money',
+    2: 'Takeaway 36.50 and bus tickets 12.80 from the pot, and Sam paid 45.90 for cat litter with own money',
+    3: 'Takeaway 36.50 and bus tickets 12.80 from the pot, Sam paid 45.90 for cat litter',
+};
+const three = async (): Promise<Expected> => {
     const day = await phoneDay(page, 0);
-    await tryNote('8b', '外賣 36.50 和巴士 12.80 都是公數付，貓砂 45.90 是 Sam 自己付的', {
+    return {
         add: [
             { amount: 36.50, day, who: 'The Pot', category: ['Dining Out'] },
             { amount: 12.80, day, who: 'The Pot', category: ['Transport'] },
             { amount: 45.90, day, who: 'Sam', category: ['Pets'] },
         ],
-    }, 'approve');
+    };
+};
+
+const electricity = { name: 'Electricity bill', amount: 71.35, to: { amount: 73.15 } };
+const ELECTRICITY = 'The electricity bill was 73.15, not 71.35';
+
+for (const [run, tag] of [[1, first], [2, second], [3, third]] as const) {
+    test(`2. three expenses, one paid by a member (${run})`, tag, async () => {
+        await tryNote(`2-run${run}`, THREE[run], await three(), 'approve');
+    });
+
+    test(`4. delete one of two entries with nearly the same name (${run})`, tag, async () => {
+        await tryNote(`4-run${run}`, 'Delete the bakery one, not the bakery cake', { remove: [{ name: 'Bakery', amount: 7.25 }] }, 'approve');
+    });
+
+    test(`3. correct an amount, then a date (${run})`, tag, async () => {
+        const [was, is] = [await phoneDay(page, 3), await phoneDay(page, 5)];
+        const pizza = { name: 'Pizza night', amount: 38.50, to: { day: is } };
+        const PIZZA = `izza night was on the ${ordinal(is)}, not the ${ordinal(was)}`;
+        if (run === 3) {
+            await tryNote('3ab-run3', `${ELECTRICITY}, and p${PIZZA}`, { change: [electricity, pizza] }, 'approve');
+            return;
+        }
+        await tryNote(`3a-run${run}`, ELECTRICITY, { change: [electricity] }, 'approve', { realAfterDecision: run === 1 });
+        await tryNote(`3b-run${run}`, `P${PIZZA}`, { change: [pizza] }, 'approve');
+    });
+}
+
+test('6. ask for changes, then approve; also 1 (2)', once, async () => {
+    await tryNote('6', GROCERIES, await groceries(82.40),
+        { ask: 'Sorry, it was 28.40 and Robin paid with own money', thenExpect: await groceries(28.40, 'Robin') });
+});
+
+test('7. reject; also 1 (3)', once, async () => {
+    // The answer after it is a real one: the AI must not put up a new card by itself.
+    await tryNote('7', 'Groceries 82.40 yesterday', await groceries(82.40), 'reject', { realAfterDecision: true });
+    await expect.soft(page.getByRole('button', { name: 'check Approve' })).toBeHidden();
+    fs.writeFileSync(test.info().outputPath('7-after.png'), await device.screenshot());
+});
+
+test('8. in Traditional Chinese', once, async () => {
+    await tryNote('8a', '昨天超市 82.40，公數付', await groceries(82.40), 'approve');
+    await page.getByRole('link', { name: /Home/ }).click(); // a new conversation
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await tryNote('8b', '外賣 36.50 和巴士 12.80 都是公數付，貓砂 45.90 是 Sam 自己付的', await three(), 'approve');
+});
+
+test('5. a person puts money in', once, async () => {
+    // The AI has no way to record money put in: the right answer is no card.
+    await tryNote('5', 'Robin put 150 into the pot today', {}, 'approve');
 });
 
 test('9. a note that is not clear', once, async () => {
