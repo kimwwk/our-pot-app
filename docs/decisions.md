@@ -433,6 +433,47 @@ fixed at 0 and no way to reach it.
 - The bottom bar has five equal tabs. Below 360px (a 360px phone with a larger
   display size) their names are 10px instead of 11px, so they do not touch.
 
+## [2026-12-19] The proposal card shows the entry itself, and approval writes only what it shows
+
+**Context**: Approval is the app's main promise, but the card showed only the new values of the
+fields that change. An edit read "Transaction, Uncategorized, 5.50", a deletion "Transaction,
+Uncategorized, 0.00", and a new entry had no date. Approval did not look at the entry either. While
+a card waits, the user can change the entry in another tab. In tests with the old code:
+- *Entry changed, then an edit approved*: the AI's value replaced the user's, and nothing said so.
+- *Entry changed, then a deletion approved*: whatever the entry had become was deleted.
+- *Entry deleted, then an edit or a deletion approved*: the deleted row was written, nothing the
+  user can see changed, and the app said "Changes applied successfully".
+
+**Decision**:
+- The card reads each entry from the records when it opens (`lib/data/proposal-review.ts`). An edit
+  shows the entry as it is now and each field that will be different, old and new. A deletion shows
+  the whole entry. Each says in words what will happen: "Will be added", "Will be changed", "Will be
+  deleted". A screen reader gets one sentence for each.
+- If the entry is not what it was when the AI proposed the change, the card says so and starts from
+  the entry as it is now.
+- If the entry is already deleted, or already as the AI wants it, the card says "Nothing will
+  change". With nothing else on the card there is no Approve button, only Close.
+- Approve appears once the entries are on screen, and hands `applyChangeSet` the entries as shown.
+  It reads them again just before it writes. If one is different, it writes nothing and the AI is
+  told the entry was modified. A deleted entry is left alone.
+- Approval saves the entry as it was shown in the proposal's `current_data`, if that had changed. So
+  a kept proposal can be read later without looking at what its entries have become.
+- The AI can add, change and delete entries, and add categories. The app refuses anything else, so
+  the card covers no changes to categories, members or pots.
+
+**Alternatives**:
+- *Show the copy saved with the proposal*: rejected. It is out of date as soon as the user edits.
+- *Refuse every entry that changed since*: rejected. The user would have to ask the AI again, which
+  costs another AI call, although the card can simply show the entry as it is.
+- *Refuse the whole proposal when one entry is deleted*: rejected. The AI has no way to take one
+  change to a saved entry out of a proposal.
+
+**Consequences**:
+- No database change. What the AI is told is the same, except when an entry on the card was already
+  deleted: then it hears that this change did nothing.
+- No screen lists past proposals yet. Everything one would need to show is kept, except that a
+  proposal the user threw away is still stored as `pending_approval`, as before.
+
 ## [2026-12-19] The AI cannot reset a proposal the user is deciding on
 
 **Context**: The review of #29 found one way around its rule that a proposal

@@ -181,7 +181,9 @@ describe.each(Object.keys(DECISIONS) as Decision[])('Approve, then %s before the
             tap: () => {
                 goTo('Home');
                 goTo('Agent');
-                DECISIONS[second]()();
+                // Approve comes back only once the card has read the records: after this save.
+                if (second === 'Approve') expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
+                else DECISIONS[second]()();
             },
         };
 

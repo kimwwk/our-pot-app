@@ -143,6 +143,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
           operation_type: 'update',
           entity_type: 'transaction',
           entity_id: 'tx-1',
+          current_data: JSON.stringify({ id: 'tx-1', amount: 2000, deleted_at: null }),
           proposed_data: JSON.stringify({ id: 'tx-1', category_id: 'cat-1', amount: 3000 }),
           execution_order: 2,
           created_at: '2026-01-31T10:00:00Z',
@@ -160,7 +161,8 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       mockDb.query
         .mockResolvedValueOnce({ values: [mockChangeset] })
-        .mockResolvedValueOnce({ values: mockRequests });
+        .mockResolvedValueOnce({ values: mockRequests })
+        .mockResolvedValueOnce({ values: [{ id: 'tx-1', amount: 2000, deleted_at: null }] }); // the entry it changes
       mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
       mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 4 } });
 
@@ -684,6 +686,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
           operation_type: 'update',
           entity_type: 'transaction',
           entity_id: 'tx-existing',
+          current_data: JSON.stringify({ id: 'tx-existing', amount: 5000, deleted_at: null }),
           proposed_data: JSON.stringify({
             id: 'tx-existing',
             amount: 7500,
@@ -696,7 +699,8 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       mockDb.query
         .mockResolvedValueOnce({ values: [mockChangeset] })
-        .mockResolvedValueOnce({ values: mockRequests });
+        .mockResolvedValueOnce({ values: mockRequests })
+        .mockResolvedValueOnce({ values: [{ id: 'tx-existing', amount: 5000, deleted_at: null }] }); // the entry it changes
 
       mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
       mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
