@@ -8,8 +8,7 @@
  * a second time on the same phone too. Then approve an AI proposal, with the
  * AI API mocked, and check it is saved once by the native database plugin. Then
  * check that the privacy policy link in Settings leaves the app for the phone's
- * browser, and that Android's back button leaves the Members page for the screen it was
- * opened from. Then check that a first start that was cut off is finished by the next
+ * browser. Then check that a first start that was cut off is finished by the next
  * one. Then check that a first start does not make the encrypted settings file that
  * kept the app from opening after a reinstall, and that the app opens with every
  * record after Android put back its own backup. Then check what the app says when its
@@ -226,24 +225,6 @@ test('the privacy policy in Settings opens in the phone\'s browser', async () =>
         .toBeGreaterThan(before);
     // The app itself stays on Settings: the page did not load inside its WebView.
     expect(new URL(page.url()).pathname).toMatch(/^\/settings/);
-});
-
-test('Android\'s back button leaves the Members page for the screen it was opened from', async () => {
-    await freshInstall();
-    const page = await launch(device);
-    const title = page.getByRole('main').getByRole('heading', { level: 1 });
-    const pressBack = () => device.shell('input keyevent KEYCODE_BACK');
-
-    await page.getByRole('link', { name: 'Members View Details' }).click();
-    await expect(title).toHaveText('Members');
-    await pressBack();
-    await expect(title).toHaveText(/0\.00/); // Home
-
-    await page.getByRole('link', { name: /Settings/ }).click();
-    await page.getByRole('button', { name: /Members/ }).click();
-    await expect(title).toHaveText('Members');
-    await pressBack();
-    await expect(page.getByRole('button', { name: /Backup Database/ })).toBeVisible();
 });
 
 test('a first start that was cut off is finished by the next one', async () => {

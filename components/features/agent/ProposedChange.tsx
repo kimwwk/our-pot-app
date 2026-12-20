@@ -1,9 +1,12 @@
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { CategoryIcon } from "@/components/common/IconTile";
-import { AMBER, GREEN } from "@/components/features/members/MemberLeft";
 import type { ReviewedChange, ReviewedEntry } from "@/lib/data/proposal-review";
 import { cn } from "@/lib/utils";
+
+/** Readable on a white card too, where the app's own green and amber are too light. */
+const GREEN = "text-green-700 dark:text-primary";
+const AMBER = "text-amber-700 dark:text-warning";
 
 /** What approving does, in words and an icon as well as a colour. */
 const OUTCOMES: Record<ReviewedChange["outcome"], { icon: string; words: string; className: string }> = {

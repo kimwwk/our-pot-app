@@ -53,41 +53,47 @@ describe('the month on the phone follows its time zone, not UTC', () => {
             .toEqual({ start: '2026-03-01', end: '2026-04-01' });
     });
 
-    it('the slider reaches the new month as soon as it starts on the phone', () => {
-        const shown = inTimeZone('Asia/Tokyo', `monthsToShow('2026-01-05', '2026-03-31', new Date('2026-03-31T15:30:00Z')).map(monthKey)`);
-        expect(shown).toEqual(['2026-01', '2026-02', '2026-03', '2026-04']);
+    it('the month bar moves on as soon as the new month starts on the phone', () => {
+        const shown = inTimeZone('Asia/Tokyo', `monthsToShow('2026-01-05', '2026-03-31', new Date('2026-03-31T15:30:00Z')).map(monthKey)`) as string[];
+        expect([shown[0], shown[6], shown[shown.length - 1]]).toEqual(['2025-10', '2026-04', '2026-09']);
     });
 
-    it('on New Year in Auckland, the slider ends in January of the new year', () => {
+    it('on New Year in Auckland, the middle of the month bar is January of the new year', () => {
         // 2026-12-31 11:15 UTC is 1 January 2027 00:15 in Auckland (UTC+13 in summer).
-        const shown = inTimeZone('Pacific/Auckland', `monthsToShow('2026-11-20', '2026-12-31', new Date('2026-12-31T11:15:00Z')).map(monthKey)`);
-        expect(shown).toEqual(['2026-11', '2026-12', '2027-01']);
+        const shown = inTimeZone('Pacific/Auckland', `monthsToShow('2026-11-20', '2026-12-31', new Date('2026-12-31T11:15:00Z')).map(monthKey)`) as string[];
+        expect([shown[0], shown[6], shown[shown.length - 1]]).toEqual(['2026-07', '2027-01', '2027-06']);
     });
 });
 
 describe('monthsToShow', () => {
     const today = new Date(2026, 11, 18);
 
-    it('is every month from the oldest entry to this month, even ones with no entries', () => {
+    /** Six months before December 2026 to five after it, as in v2.1.1. */
+    const usual = [
+        '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11',
+        '2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05',
+    ];
+
+    it('is the six months before this one and the five after it', () => {
+        expect(keys(monthsToShow(null, null, today))).toEqual(usual);
+        expect(keys(monthsToShow('2026-11-30', '2026-12-18', today))).toEqual(usual);
+    });
+
+    it('starts at the oldest entry when that is further back, with every month in between', () => {
         expect(keys(monthsToShow('2025-10-02', '2026-12-01', today))).toEqual([
-            '2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04',
-            '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12',
+            '2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', ...usual,
         ]);
     });
 
     it('reaches back years to the oldest entry', () => {
         const months = monthsToShow('2019-06-30', '2026-12-18', today);
-        expect(months).toHaveLength(7 * 12 + 7);
+        expect(months).toHaveLength(7 * 12 + 12);
         expect(monthKey(months[0])).toBe('2019-06');
-        expect(monthKey(months[months.length - 1])).toBe('2026-12');
+        expect(monthKey(months[months.length - 1])).toBe('2027-05');
     });
 
-    it('goes on to the newest entry when it is dated after this month', () => {
-        expect(keys(monthsToShow('2026-11-30', '2027-02-01', today))).toEqual(['2026-11', '2026-12', '2027-01', '2027-02']);
-    });
-
-    it('is just this month for a pot with no entries', () => {
-        expect(keys(monthsToShow(null, null, today))).toEqual(['2026-12']);
+    it('goes on to the newest entry when that is later still', () => {
+        expect(keys(monthsToShow('2026-11-30', '2027-07-01', today))).toEqual([...usual, '2027-06', '2027-07']);
     });
 
     it('starts each month on its first day', () => {
@@ -97,6 +103,6 @@ describe('monthsToShow', () => {
     });
 
     it('ignores a date it cannot read', () => {
-        expect(keys(monthsToShow('not a date', '2026-13-01', today))).toEqual(['2026-12']);
+        expect(keys(monthsToShow('not a date', '2026-13-01', today))).toEqual(usual);
     });
 });

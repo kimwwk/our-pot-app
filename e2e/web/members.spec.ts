@@ -1,11 +1,10 @@
 /**
- * The Members page, opened from Home and from Settings, on a yen pot kept by
- * three people over three months, at the narrowest common phone width. Home says
- * the same about each person.
+ * The members on Home, and Manage Members in Settings, on a yen pot kept by
+ * three people over three months, at the narrowest common phone width.
  *
  * The numbers on screen are the ones worked out by hand below; the data code
  * behind them is tested case by case in lib/data/__tests__/member-balances.test.ts.
- * Screenshots of the page are attached to the report.
+ * Screenshots are attached to the report.
  */
 import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import { execute, openApp, query } from './app';
@@ -50,14 +49,16 @@ const ENTRIES: [string, Who, 'DEPOSIT' | 'EXPENSE', number, string, string?, Sta
  * Worked out by hand. Spent ¥233,282: split into ¥77,761, ¥77,761, ¥77,760 (the
  * 2 leftover yen go to Mina and Ken, who joined first). In the pot now ¥72,718:
  * top-ups ¥270,000, less ¥191,782 the pot paid and ¥5,500 it paid back to Ken.
- * Left in the pot ¥36,718: that, less the ¥36,000 the three paid themselves.
+ * The total on Home is ¥36,718: that, less the ¥36,000 the three paid themselves.
+ * Jo topped up ¥60,000 and paid ¥4,000, so is ¥13,760 short of ¥77,760. Mina and
+ * Ken put in more than their part. What Home shows for each, from top to bottom:
  */
-const EXPECTED = {
-    left: '¥36,718',
-    Mina: 'Mina has ¥50,639 left: put in ¥128,400, used ¥77,761.',
-    Ken: 'Ken has ¥35,839 left: put in ¥113,600, used ¥77,761.',
-    Jo: 'Jo needs to put in ¥13,760: put in ¥64,000, used ¥77,760.',
-};
+const TOTAL = '¥36,718';
+const ON_HOME = [
+    'JoJoLow¥60,000Needs to top up ¥13,760After taking off ¥4,000 they paid',
+    'MiMina¥120,000To be paid back ¥8,400',
+    'KeKen¥90,000To be paid back ¥23,600',
+];
 
 async function fillPot(page: Page) {
     const [account] = await query(page, 'SELECT id FROM accounts');
@@ -92,120 +93,71 @@ async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
 
 test.use({ viewport: { width: 360, height: 780 } });
 
+/** Each person's row or card in the Members block on Home, from top to bottom. */
+const peopleOnHome = (page: Page) => page.getByRole('main').locator('.gap-3').filter({ has: page.getByText(/^(Mina|Ken|Jo|Kenji)$/) });
+
 const membersTitle = (page: Page) => page.getByRole('heading', { name: 'Members', level: 1, exact: true });
 
-/** With the link above the people on Home. */
-async function openMembersFromHome(page: Page) {
-    await page.getByRole('link', { name: 'Members View Details' }).click();
+/** From the tab bar: Settings, then "Manage Members". */
+async function openManageMembers(page: Page) {
+    await page.getByRole('navigation').getByRole('link', { name: /Settings/ }).click();
+    await page.getByRole('button', { name: /Manage Members/ }).click();
     await expect(membersTitle(page)).toBeVisible();
 }
 
-test('Members opens from Home and from Settings, and both ways back return there', async ({ page }, testInfo) => {
-    await openApp(page);
-    await fillPot(page);
+async function closeManageMembers(page: Page) {
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(membersTitle(page)).toBeHidden();
+}
 
-    const places = [
-        { open: page.getByRole('link', { name: 'Members View Details' }), path: '/', name: 'home' },
-        { open: page.getByRole('link', { name: /^Jo.*Needs to put in/ }), path: '/', name: 'home-person' },
-        { open: page.getByRole('button', { name: /Members.*3 members/ }), path: '/settings', name: 'settings' },
-    ];
-    // Android's back button and back gesture go one step back in the history, like goBack().
-    const waysBack = [() => page.getByRole('button', { name: 'Back' }).click(), () => page.goBack()];
-    for (const { open, path, name } of places) {
-        if (path === '/settings') await page.getByRole('link', { name: /Settings/ }).click();
-        for (const goBack of waysBack) {
-            await open.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-            await attachScreenshot(page, testInfo, `members-from-${name}`);
-            await open.click();
-            await expect(membersTitle(page)).toBeVisible();
-            await goBack();
-            await expect(open).toBeVisible();
-            await expect(page).toHaveURL(path);
-        }
-    }
-});
+const openHome = (page: Page) => page.getByRole('navigation').getByRole('link', { name: /Home/ }).click();
 
-test('people are added, renamed and removed on the Members page', async ({ page }) => {
+test('people are added, renamed and removed in Manage Members, and Home follows', async ({ page }) => {
     await openApp(page);
-    const main = page.getByRole('main');
-    await main.getByRole('button', { name: 'Add Members' }).click(); // Home of a new pot
-    await expect(membersTitle(page)).toBeVisible();
-    await main.getByRole('button', { name: 'Add Members' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Add Members' }).click(); // Home of a new pot
+    await expect(page).toHaveURL('/settings');
+    await openManageMembers(page);
 
     const name = page.getByRole('dialog').getByRole('textbox');
     const save = page.getByRole('dialog').getByRole('button', { name: /^(Add|Save)/ });
-    const sheetTitle = page.getByRole('heading', { name: 'Add or Edit Members' });
-    const closeSheet = async () => {
-        await page.getByRole('button', { name: 'Back' }).last().click();
-        await expect(sheetTitle).toBeHidden();
-    };
-
     for (const person of ['Mina', 'Ken']) {
         await page.getByRole('button', { name: 'Add member', exact: true }).click();
         await name.fill(person);
         await save.click();
         await expect(page.getByRole('button', { name: `Edit ${person}` })).toBeVisible();
     }
-    await closeSheet();
-    await expect(main.getByText('2 people, spending split equally')).toBeVisible();
+    await closeManageMembers(page);
+    await expect(page.getByRole('button', { name: /Manage Members/ })).toContainText('2 members');
 
-    await main.getByRole('button', { name: 'Add or Edit' }).click();
+    await openManageMembers(page);
     await page.getByRole('button', { name: 'Edit Ken' }).click();
     await name.fill('Kenji');
     await save.click();
     await page.getByRole('button', { name: 'Remove Mina' }).click();
     await expect(page.getByRole('button', { name: 'Remove Mina' })).toBeHidden();
-    await closeSheet();
-    await expect(main.getByText('1 person', { exact: true })).toBeVisible();
-    await expect(main.getByText('Kenji', { exact: true })).toBeVisible();
+    await closeManageMembers(page);
+    await expect(page.getByRole('button', { name: /Manage Members/ })).toContainText('1 member');
 
-    // Back goes to Home, not to the sheet.
-    await page.getByRole('button', { name: 'Back' }).click();
-    await expect(main.getByRole('link', { name: /Kenji/ })).toBeVisible();
-    await expect(main.getByText('Mina')).toHaveCount(0);
+    await openHome(page);
+    await expect(peopleOnHome(page)).toHaveText(['KeKenji$0.00']);
+    await page.getByRole('button', { name: /Current Pot/ }).click();
+    await expect(page.getByText('$0.00 · 1 member', { exact: true })).toBeVisible(); // without Mina, and without The Pot itself
 });
 
-test('the Members page shows what each person has left or needs to put in, and Home says the same', async ({ page }, testInfo) => {
+test('Home shows what each person topped up, who needs to top up, and who is to be paid back', async ({ page }, testInfo) => {
     await openApp(page);
     await fillPot(page);
 
-    await openMembersFromHome(page);
-    await expect(page.getByText('3 people, spending split equally')).toBeVisible();
-
-    const main = page.getByRole('main');
-    await expect(main.getByText(EXPECTED.left, { exact: true })).toBeVisible();
-    await expect(main.getByText('¥72,718 in the pot now − ¥36,000 people paid with their own money')).toBeVisible();
-    for (const name of ['Mina', 'Ken', 'Jo'] as const) {
-        await expect(main.getByRole('button', { name: EXPECTED[name], exact: true })).toBeVisible();
-    }
-    await expect(main.getByText('¥50,639 left')).toBeVisible();
-    await expect(main.getByText('¥35,839 left')).toBeVisible();
-    await expect(main.getByText('Needs to put in ¥13,760')).toBeVisible();
-    await attachScreenshot(page, testInfo, 'members-360');
-
-    await expect(main.getByText('Joined late')).toHaveCount(0);
-    await main.getByRole('button', { name: 'How this is worked out' }).click();
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(main.getByText('Someone who joined late is still counted for the whole time, from the first entry on 1 Oct 2026.')).toBeVisible();
-    await expect(main.getByText(/Not marked as paid back: Jo\s¥4,000, Ken\s¥23,600, Mina\s¥8,400\./)).toBeVisible();
-    await expect(main.getByText(/some used a little more: Ken\s¥1, Mina\s¥1\./)).toBeVisible();
-    await expect(main.getByText(/minus what people need to put in, adds up to ¥72,718\./)).toBeVisible();
-    await attachScreenshot(page, testInfo, 'members-360-how-this-is-worked-out');
-
-    await page.getByRole('link', { name: /Home/ }).click();
-    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(EXPECTED.left);
-
-    // Home says the same about each person, and who is to be paid back.
     const home = page.getByRole('main');
-    await home.getByText('To be paid back ¥23,600, already counted').evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-    await expect(home.getByText('To be paid back ¥8,400, already counted')).toBeVisible();
-    await expect(home.getByText('To be paid back ¥4,000, already counted')).toBeVisible();
-    await expect(home.getByText('Needs to put in')).toHaveText(['Needs to put in ¥13,760']);
-    await expect(home.getByText('¥35,839 left')).toBeVisible();
-    await expect(home.getByText('¥50,639 left')).toBeVisible();
-    // The rows fade in one by one: wait for the last.
-    await expect(home.locator('div[style*="opacity"]').filter({ hasText: 'To be paid back ¥23,600' }).last()).toHaveCSS('opacity', '1');
-    await attachScreenshot(page, testInfo, 'home-360-to-be-paid-back');
+    await expect(home.getByRole('heading', { level: 1 })).toHaveText(TOTAL);
+    await expect(home.getByText('Total Balance')).toBeVisible();
+    await expect(home.getByText(`${TOTAL} remaining`)).toBeVisible();
+    await expect(peopleOnHome(page)).toHaveText(ON_HOME);
+
+    const last = peopleOnHome(page).last();
+    await last.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
+    await expect(last).toHaveCSS('opacity', '1'); // the rows fade in one by one
+    await attachScreenshot(page, testInfo, 'home-360-members');
 });
 
 // 320px: a 360px phone with Android's larger display size.
@@ -232,55 +184,57 @@ for (const width of [320, 360]) {
     });
 }
 
-test('the Members page fits at 320px with text at 130%', async ({ page }, testInfo) => {
+test('the members on Home fit at 320px with text at 130%', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 320, height: 780 });
     await openApp(page);
     await fillPot(page);
-    await execute(page, `UPDATE members SET name = 'Maximiliana-Alexandrina von Hohenberg' WHERE id = 'member-ken';
-        UPDATE transactions SET amount = amount * 1000 WHERE member_id = 'member-ken';`);
+    await execute(page, `UPDATE members SET name = 'Maximiliana-Alexandrina von Hohenberg' WHERE id = 'member-mina';
+        UPDATE transactions SET amount = amount * 1000 WHERE member_id = 'member-mina';`);
     await page.reload();
     await openApp(page);
-    await openMembersFromHome(page);
-    const main = page.getByRole('main');
-    await main.getByRole('button', { name: 'How this is worked out' }).click();
+    const people = page.getByRole('main').locator('.gap-3').filter({ hasText: /To be paid back|Needs to top up/ });
+    await expect(people).toHaveCount(3);
 
-    const tooWide = await main.evaluate((root) => {
+    const tooWide = await people.evaluateAll((rows) => rows.flatMap((row) => {
         // Android's larger text: every font grows, boxes do not.
-        const all = [...root.querySelectorAll<HTMLElement>('h1, h2, p, b, dt, dd, button, span:not(:has(span))')];
+        const all = [...row.querySelectorAll<HTMLElement>('p, span:not(:has(span))')];
         const sizes = all.map((element) => parseFloat(getComputedStyle(element).fontSize));
         all.forEach((element, i) => { element.style.fontSize = `${sizes[i] * 1.3}px`; });
+        const box = row.getBoundingClientRect();
         return all.filter((element) => {
+            if (getComputedStyle(element).textOverflow === 'ellipsis') return false; // a long name gives way
             const range = document.createRange();
             range.selectNodeContents(element);
-            const box = element.parentElement!.closest('button, section, main > div')!.getBoundingClientRect(); // the card around it
             const text = range.getBoundingClientRect();
             return text.right > box.right + 0.5 || text.left < box.left - 0.5;
         }).map((element) => element.textContent);
-    });
+    }));
     expect(tooWide).toEqual([]);
-    const title = (await main.getByRole('heading', { name: 'Members' }).boundingBox())!;
-    const edit = (await main.getByRole('button', { name: 'Add or Edit' }).boundingBox())!;
-    expect(title.x + title.width <= edit.x || title.y + title.height <= edit.y, 'the title and Add or Edit do not touch').toBe(true);
-    await attachScreenshot(page, testInfo, 'members-320-large-text');
+    await people.last().evaluate((row) => row.scrollIntoView({ block: 'center' }));
+    await attachScreenshot(page, testInfo, 'home-320-large-text');
 });
 
-test('tapping a person shows their entries, and paying them back updates the page', async ({ page }) => {
+test('tapping a person in Manage Members shows their last entries, and paying them back updates Home', async ({ page }) => {
     await openApp(page);
     await fillPot(page);
-    await openMembersFromHome(page);
+    await openManageMembers(page);
 
-    await page.getByRole('main').getByRole('button').filter({ hasText: 'Ken' }).click();
+    await page.getByText('Ken', { exact: true }).click();
     const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Contributed').locator('..')).toContainText('¥90,000');
+    await expect(sheet.getByText('To Reimburse').locator('..')).toContainText('¥23,600');
     await expect(sheet.getByText('Electricity bill')).toBeVisible();
     await expect(sheet.getByText('October top-up')).toHaveCount(1); // the oldest of Ken's five
     await expect(sheet.getByText('Supermarket')).toHaveCount(0);
-    await page.getByRole('button', { name: /^Reimburse ¥23,600/ }).click();
+    await page.getByRole('button', { name: 'Reimburse ¥23,600' }).click();
     await expect(page.getByRole('button', { name: /^Reimburse/ })).toBeHidden();
+    await expect(sheet.getByText('To Reimburse').locator('..')).toContainText('¥0');
     await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await closeManageMembers(page);
 
-    const main = page.getByRole('main');
-    await expect(main.getByRole('button', { name: 'Ken has ¥12,239 left: put in ¥90,000, used ¥77,761.', exact: true })).toBeVisible();
-    // Already taken off before, so what is left in the pot stays the same.
-    await expect(main.getByText(EXPECTED.left, { exact: true })).toBeVisible();
-    await expect(main.getByText('¥49,118 in the pot now − ¥12,400 people paid with their own money')).toBeVisible();
+    await openHome(page);
+    await expect(peopleOnHome(page)).toHaveText([ON_HOME[0], ON_HOME[1], 'KeKen¥90,000']);
+    // Already taken off before, so the total stays the same.
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(TOTAL);
 });

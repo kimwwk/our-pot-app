@@ -108,7 +108,7 @@ export default function TransactionsPage() {
                         <FitText
                             text={`-${formatCurrency(monthStats.spent, account?.currency || "GBP")}`}
                             maxPx={14}
-                            className="text-center font-bold text-destructive"
+                            className="text-center leading-5 font-bold text-destructive"
                         />
                     </div>
                     <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center bg-muted/30">
@@ -118,7 +118,7 @@ export default function TransactionsPage() {
                         <FitText
                             text={`+${formatCurrency(monthStats.funded, account?.currency || "GBP")}`}
                             maxPx={14}
-                            className="text-center font-bold text-primary"
+                            className="text-center leading-5 font-bold text-primary"
                         />
                     </div>
                     <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center">
@@ -128,7 +128,7 @@ export default function TransactionsPage() {
                         <FitText
                             text={`${formatCurrency(monthStats.balance, account?.currency || "GBP")}`}
                             maxPx={14}
-                            className="text-center font-bold text-foreground"
+                            className="text-center leading-5 font-bold text-foreground"
                         />
                     </div>
                 </div>

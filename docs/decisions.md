@@ -1,6 +1,34 @@
 # Architecture & Design Decisions
 
+## [2026-12-20] The design of 2.1.1 is back, and a change that users see needs a reason
+
+**Context**: The 2.1.2 betas changed screens that nobody had asked to change: the members on Home, their
+words, the way to add people, and one person's sheet. The owner thought those screens through for 2.1.1,
+and finds the new ones worse.
+
+**Decision**: 2.1.1 is the design. A difference that users see stays only for a concrete reason: a bug, or
+something the owner asked for.
+- Home shows the members as before: what each one topped up, a bar to compare, and a card marked "Low" with
+  "Needs to top up". The words "Total Balance" and "remaining" are back.
+- The Members page is gone. "Manage Members" in Settings opens the list of people, and a tap there opens the
+  person's sheet with "Contributed", "To Reimburse" and the last five entries.
+- Fixed bugs stay fixed. "Low" means that the balance is below zero (`lib/data/member-balances.ts`), not that
+  the top-ups are under half the average. A member the pot owes reads "To be paid back", not "Owes".
+- The month bar shows six months before this one and five after it, as before, and more when an entry is
+  further away.
+- The list of pots says how many people each pot has, as before. The number is counted in the database when the
+  list opens: 2.1.1 only knew the members of the open pot, and counted The Pot itself as one.
+
+**Alternatives considered**:
+- *Keep the Members page and put only Home back*: rejected. It says the same thing in other words and numbers.
+- *Build 2.1.1's screens again without the fixes*: rejected. Home said that people owed money the pot owed them.
+
+**Consequences**: How the numbers are worked out is no longer explained in the app. A pull request that changes
+how a screen looks says why.
+
 ## [2026-12-20] Members is a page that Home and Settings open, not a fifth tab
+
+**Replaced** by "The design of 2.1.1 is back" (2026-12-20): the page is gone. Still true: the bottom bar has four tabs.
 
 **Context**: The 2.1.2 betas had Members as a fifth tab. The owner does not want a fifth tab: some of it
 belongs on Home, and the details behind Settings. 2.1.1 has four tabs.
@@ -125,7 +153,7 @@ does not have one. The app can be installed from Android 7.
 
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
 
-**Changed** on 2026-12-20: Members is a page, not a tab. What it says is the same.
+**Replaced** by "The design of 2.1.1 is back" (2026-12-20): the page and these words are gone.
 
 **Context**: The owner used the Members tab and could not understand it. It used
 accounting words: fair share, balance, ahead, owes, own pocket, rounding.
@@ -415,9 +443,8 @@ Play services have settled only works until their next update.
 
 ## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
 
-**Replaced** by "Members tab and Home say "left" and "needs to put in"" (2026-12-19). Still
-true: Home and the Members tab share one calculation, and "To be paid back" is not "Pot
-owes".
+**In use again** since "The design of 2.1.1 is back" (2026-12-20). The Members
+tab is gone: where this says "Members tab", read the balance in `lib/data/member-balances.ts`.
 
 **Context**: Home marked a member "Low" when their top-ups were under half the
 average, or less than what they were waiting to be paid back. It ignored their
@@ -451,8 +478,7 @@ the pot owes. Home also said "Owes ¥5,000" beside a member the pot owes.
 
 ## [2026-12-19] Members tab: paid in, equal share and balance from today's rows
 
-**Changed** on 2026-12-20: Members is a page, not a tab, and the bottom bar has four tabs. The calculation is
-the same.
+**Changed** by "The design of 2.1.1 is back" (2026-12-20): the tab is gone. Home uses the same calculation.
 
 **Context**: The product brief of 2026-12-19 (section 4, roadmap Now 3) asks
 for a Members tab: for each member of the current pot, what they paid in,
@@ -824,6 +850,8 @@ pot" would need a change to the tool schema in the API.
   is still lost, as before. The AI only acts on the user's next message.
 
 ## [2026-12-18] The activity list loads one month at a time, and the slider reaches the oldest entry
+
+**Changed** by "The design of 2.1.1 is back" (2026-12-20): the slider also shows six months before this one and five after it.
 
 **Context**: The product brief of 2026-12-19 (N-2) found that big pots look
 empty. The Transactions tab loaded the newest 200 rows and filtered them by

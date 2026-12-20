@@ -160,7 +160,7 @@ export function ManageMembersSheet({
                             >
                                 <ArrowLeft className="h-5 w-5" />
                             </button>
-                            <h1 className="text-lg font-semibold flex-1">Add or Edit Members</h1>
+                            <h1 className="text-lg font-semibold flex-1">Members</h1>
                         </div>
 
                         {/* Search (if many members) */}

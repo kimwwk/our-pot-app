@@ -247,11 +247,11 @@ test.describe('an expense the AI says a member paid', () => {
         await page.getByRole('link', { name: /Home/ }).click();
         const owedOnHome = page.getByRole('main').getByText('To be paid back $25.00');
         await owedOnHome.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-        await expect(page.getByRole('main').getByText('Needs to put in')).toHaveCount(0);
+        await expect(page.getByRole('main').getByText('Needs to top up')).toHaveCount(0);
         await attachScreenshot(page, testInfo, '360-home-to-be-paid-back');
 
         await page.getByRole('link', { name: /Settings/ }).click();
-        await page.getByRole('button', { name: /Members/ }).click();
+        await page.getByRole('button', { name: /Manage Members/ }).click();
         await page.getByText('Ken', { exact: true }).click();
         const reimburse = page.getByRole('button', { name: 'Reimburse $25.00' });
         await expect(reimburse).toBeInViewport();

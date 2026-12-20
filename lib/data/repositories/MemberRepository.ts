@@ -36,6 +36,14 @@ export class MemberRepository extends BaseRepository {
         );
     }
 
+    /** How many people each pot has, by pot id: without The Pot itself and without removed people. */
+    async countPeopleByPot(): Promise<Map<string, number>> {
+        const rows = await this.executeQuery<{ account_id: string; count: number }>(
+            `SELECT account_id, COUNT(*) AS count FROM members WHERE is_kitty = 0 AND deleted_at IS NULL GROUP BY account_id`
+        );
+        return new Map(rows.map((row) => [row.account_id, row.count]));
+    }
+
     async getKittyMember(accountId: string): Promise<Member | null> {
         return this.executeSingle<Member>(
             `SELECT ${MEMBER} FROM members WHERE account_id = ? AND is_kitty = 1 AND deleted_at IS NULL`,

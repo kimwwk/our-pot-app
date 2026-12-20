@@ -126,7 +126,7 @@ describe('a pot with entries older than six months', () => {
         const months = monthsToShow(oldest, newest, new Date(2026, 11, 18));
 
         expect(monthKey(months[0])).toBe('2024-05');
-        expect(months).toHaveLength(32); // May 2024 to December 2026, empty months included
+        expect(months).toHaveLength(37); // May 2024 to May 2027, empty months included
         expect((await inMonth(2024, 5)).map((t) => t.date)).toEqual(['2024-05-20', '2024-05-02']);
     });
 

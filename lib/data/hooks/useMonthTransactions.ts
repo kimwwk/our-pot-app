@@ -10,8 +10,8 @@ import { monthBounds, monthsToShow } from "@/lib/utils/months";
 /**
  * The month on screen and the pot's transactions in it, read from the
  * database each time the month is shown, and the months there are to choose
- * from (every month from the oldest entry to the newest, and always this
- * month). Switching pots goes back to this month, which every pot has.
+ * from (see monthsToShow). Switching pots goes back to this month, which every
+ * pot has.
  */
 export function useMonthTransactions() {
     const { db } = useSQLite();

@@ -248,7 +248,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                         <SheetActions
                             onCancel={onClose}
                             onSubmit={handleUpdate}
-                            submitLabel={amount ? `Save ${formatCurrency(parseCurrency(amount, currency), currency)}` : "Save Changes"}
+                            submitLabel={amount ? `Save ${formatCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Save Changes"}
                             canSubmit={!!canSubmit}
                             isSubmitting={isSaving}
                             submittingLabel="Saving..."

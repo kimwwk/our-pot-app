@@ -85,11 +85,11 @@ test('a busy month shows all its entries and the slider reaches the oldest month
     await attachScreenshot(page, testInfo, '360-busy-month-end-of-list');
     await page.evaluate(() => window.scrollTo(0, 0));
 
-    // The slider starts at the oldest entry's month, more than a year back.
+    // The slider starts at the oldest entry's month, more than a year back, and ends five months from now.
     const sliderMonths = page.getByRole('button', { name: /^[A-Z][a-z]{2}\s*\d{4}$/ });
-    await expect(sliderMonths).toHaveCount(OLDEST_MONTHS_BACK + 1);
+    await expect(sliderMonths).toHaveCount(OLDEST_MONTHS_BACK + 1 + 5);
     await expect(sliderMonths.first()).toHaveAccessibleName(monthName(OLDEST_MONTHS_BACK));
-    await expect(sliderMonths.last()).toHaveAccessibleName(monthName(0));
+    await expect(sliderMonths.last()).toHaveAccessibleName(monthName(-5));
 
     await monthButton(page, OLDEST_MONTHS_BACK).click();
     await expect(monthButton(page, OLDEST_MONTHS_BACK)).toBeInViewport();

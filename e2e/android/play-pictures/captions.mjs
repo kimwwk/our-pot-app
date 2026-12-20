@@ -24,7 +24,7 @@ const SCREEN = { width: 1008, height: HEIGHT - BAND };
 const PICTURES = [
     { name: '1-card', caption: ['Type what you spent,', 'then approve it'], rows: [54, 1616] },
     { name: '2-home', caption: ['What’s left in', 'your shared pot'], rows: [62, 1566] },
-    { name: '3-members', caption: ['See what each', 'person has left'], rows: [55, 1591] },
+    { name: '3-members', caption: ['See what each', 'person put in'], rows: [55, 1591] },
     { name: '4-transactions', caption: ['Every expense,', 'month by month'], rows: [72, 1636] },
     { name: '5-pots', caption: ['One pot per household,', 'trip or couple'], rows: [62, 1566] },
     { name: '6-backup', caption: ['Back up to a', 'file you keep'], rows: [360, 1920] },

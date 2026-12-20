@@ -5,7 +5,7 @@ A typed note about groceries, and the expense the AI made from it: amount, date,
 Home screen of a shared pot showing how much is left in the pot and how much was spent.
 
 3-members.png
-Members page with a card for each person: what they put in, what they used, and how much they have left or need to put in.
+The members on the home screen: how much each person has put in, and who needs to top up.
 
 4-transactions.png
 List of the pot's expenses for one month, each with its category icon, and a search bar.
