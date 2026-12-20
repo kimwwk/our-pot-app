@@ -187,10 +187,10 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                 )}
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
                 <Button
                   variant="ghost"
-                  className="flex-1 min-w-0 shrink h-auto min-h-9 px-2 whitespace-normal rounded-lg text-muted-foreground text-sm"
+                  className="flex-1 min-w-0 shrink h-auto min-h-9 px-2 py-1 whitespace-normal rounded-lg text-muted-foreground text-sm"
                   onClick={() => setShowModifyInput(true)}
                 >
                   <span className="material-symbols-outlined mr-1.5 text-sm">chat_bubble</span>
