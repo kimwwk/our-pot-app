@@ -98,14 +98,16 @@ test('the screenshots for Google Play', async () => {
     await scrollToTop(page.getByRole('button', { name: 'Previous month' }).locator('..'), 34);
     await screenshot(page, '5-transactions');
 
-    page = await restart(400);
-    await expect(balanceHeading(page)).toHaveText('$212.70');
-    await scrollToStart(page);
-    await screenshot(page, '2-home');
+    for (const width of [328, 336, 344]) {
+        page = await restart(width);
+        await expect(balanceHeading(page)).toHaveText('$212.70');
+        await scrollToStart(page);
+        await screenshot(page, `2-home-${width}`);
 
-    await page.getByRole('button', { name: /Current Pot/i }).click();
-    await expect(page.getByText('€328.40')).toBeVisible();
-    await screenshot(page, '6-pots');
+        await page.getByRole('button', { name: /Current Pot/i }).click();
+        await expect(page.getByText('€328.40')).toBeVisible();
+        await screenshot(page, `6-pots-${width}`);
+    }
 
     page = await restart(360);
     await openTab(page, /Members/);
