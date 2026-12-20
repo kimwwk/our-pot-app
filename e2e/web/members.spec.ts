@@ -106,7 +106,7 @@ async function openManageMembers(page: Page) {
 }
 
 async function closeManageMembers(page: Page) {
-    await page.getByRole('button', { name: 'Back' }).click();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(membersTitle(page)).toBeHidden();
 }
 
@@ -139,7 +139,7 @@ test('people are added, renamed and removed in Manage Members, and Home follows'
     await expect(page.getByRole('button', { name: /Manage Members/ })).toContainText('1 member');
 
     await openHome(page);
-    await expect(peopleOnHome(page)).toHaveText(['KeKenji¥0']);
+    await expect(peopleOnHome(page)).toHaveText(['KeKenji$0.00']);
 });
 
 test('Home shows what each person topped up, who needs to top up, and who is to be paid back', async ({ page }, testInfo) => {
