@@ -103,9 +103,10 @@ test('closing the save screen makes no backup, and the app says so', async () =>
     test.skip(!await hasSaveScreen(), 'Android 11 and newer have no save screen here');
     const page = await freshInstall();
     await tapCreateBackup(page);
-    await goBackFrom(device, /^save$/i);
-
-    await expect(page.getByText('No backup was made, because you did not save the file.')).toBeVisible();
+    await Promise.all([ // the message is only there for a few seconds
+        expect(page.getByText('No backup was made, because you did not save the file.')).toBeVisible({ timeout: 60_000 }),
+        goBackFrom(device, /^save$/i),
+    ]);
     await photograph('save-screen-closed.png');
     await expect(page.getByText('Last backup:').locator('..')).toContainText('Never');
     await expect(page.getByText(/Backup created/)).toBeHidden();

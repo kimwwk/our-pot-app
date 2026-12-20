@@ -46,39 +46,33 @@ export async function waitOnPhone(device: AndroidDevice, label: string | RegExp,
 }
 
 export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) {
-    await touch(device, await waitOnPhone(device, label));
+    await tap(device, await waitOnPhone(device, label));
 }
 
-/** A finger that stays down for a moment: Android 11's file list ignores `input tap`, which has no length. */
-async function touch(device: AndroidDevice, { x, y }: ScreenItem) {
-    await device.shell(`input swipe ${x} ${y} ${x} ${y} 80`);
+async function tap(device: AndroidDevice, { x, y }: ScreenItem) {
+    await device.shell(`input tap ${x} ${y}`);
 }
 
-async function expectGone(device: AndroidDevice, isIt: (item: ScreenItem) => boolean) {
-    await expect.poll(async () => {
-        const items = await readScreen(device); // empty when Android could not read the screen
-        return items.length > 0 && !items.some(isIt);
-    }, { timeout: 5_000 }).toBe(true);
+/** Android can lose a tap while its screen still moves. Do it again, but only while the item is still there. */
+async function untilGone(device: AndroidDevice, isIt: (item: ScreenItem) => boolean, act: (item: ScreenItem) => Promise<unknown>) {
+    await expect(async () => {
+        const items = await readScreen(device);
+        expect(items.length, 'the phone\'s screen could be read').toBeGreaterThan(0);
+        const item = items.find(isIt);
+        if (item) await act(item);
+        expect(item?.text, 'still on the phone\'s screen').toBeUndefined();
+    }).toPass({ timeout: 60_000, intervals: [1_000] });
 }
 
 /** Press back until this is gone from the phone's screen. The first press can just leave a text field. */
 export async function goBackFrom(device: AndroidDevice, label: RegExp) {
     await waitOnPhone(device, label);
-    await expect(async () => {
-        await device.shell('input keyevent KEYCODE_BACK');
-        await expectGone(device, ({ text }) => label.test(text));
-    }).toPass({ timeout: 30_000 });
+    await untilGone(device, ({ text }) => label.test(text), () => device.shell('input keyevent KEYCODE_BACK'));
 }
 
-/**
- * Tap a place or a file in a list of Android's file screens, which opens it. The title above the
- * list can have the same text. A tap while the screen still moves can be lost: then tap again.
- */
+/** Open a place or a file in a list of Android's file screens. The title above the list can have the same text. */
 export async function openInFileList(device: AndroidDevice, name: string | RegExp) {
     const isInList = ({ id }: ScreenItem) => id === 'android:id/title';
-    await expect(async () => {
-        const item = await waitOnPhone(device, name, isInList);
-        await touch(device, item);
-        await expectGone(device, (other) => other.text === item.text && isInList(other));
-    }).toPass({ timeout: 60_000 });
+    const { text } = await waitOnPhone(device, name, isInList);
+    await untilGone(device, (item) => item.text === text && isInList(item), (item) => tap(device, item));
 }
