@@ -36,6 +36,9 @@ test.afterAll(async () => {
 
 async function screenshot(page: Page, name: string) {
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+    // The emulator's WebView (Chromium 113) skips the app's blur, and shows its soft glow as a hard
+    // disc. The ones that phones get from Google Play now draw it like this.
+    await page.addStyleTag({ content: [40, 80].map((size) => `.blur-\\[${size}px\\] { filter: blur(${size}px) }`).join('\n') });
     await page.waitForTimeout(1_000); // cards slide in
     fs.writeFileSync(test.info().outputPath(`${name}.png`), await device.screenshot());
 }
@@ -46,11 +49,7 @@ const openTab = (page: Page, name: RegExp) => page.getByRole('link', { name }).c
 async function restart(width: number) {
     await stop(device);
     await setUpScreen(device, width);
-    const page = await launch(device);
-    // The emulator's WebView (Chromium 113) skips the app's blur, and shows its soft glow as a hard
-    // disc. The ones that phones get from Google Play now draw it like this.
-    await page.addStyleTag({ content: [40, 80].map((size) => `.blur-\\[${size}px\\] { filter: blur(${size}px) }`).join('\n') });
-    return page;
+    return launch(device);
 }
 
 /** Scroll until this is just under the status bar, so that the row of modes above it is out of the picture. */
@@ -98,16 +97,14 @@ test('the screenshots for Google Play', async () => {
     await scrollToTop(page.getByRole('button', { name: 'Previous month' }).locator('..'), 34);
     await screenshot(page, '5-transactions');
 
-    for (const width of [328, 336, 344]) {
-        page = await restart(width);
-        await expect(balanceHeading(page)).toHaveText('$212.70');
-        await scrollToStart(page);
-        await screenshot(page, `2-home-${width}`);
+    page = await restart(336); // so that Home ends above its buttons: Voice does not work yet
+    await expect(balanceHeading(page)).toHaveText('$212.70');
+    await scrollToStart(page);
+    await screenshot(page, '2-home');
 
-        await page.getByRole('button', { name: /Current Pot/i }).click();
-        await expect(page.getByText('€328.40')).toBeVisible();
-        await screenshot(page, `6-pots-${width}`);
-    }
+    await page.getByRole('button', { name: /Current Pot/i }).click();
+    await expect(page.getByText('€328.40')).toBeVisible();
+    await screenshot(page, '6-pots');
 
     page = await restart(360);
     await openTab(page, /Members/);

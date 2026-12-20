@@ -61,10 +61,11 @@ const ENTRIES: Entry[] = [
 /** Next to the six that a new pot starts with. */
 const MORE_CATEGORIES = { 'Café': 'coffee', 'Pets': 'paw-print', 'Internet & phone': 'wifi', 'Household': 'spray-can', 'Gifts': 'gift' };
 
-/** What the list of pots shows next to the one above. */
+/** What the list of pots shows next to the one above. With four pots, the list covers the card behind it. */
 const OTHER_POTS = [
     { name: 'Lisbon trip', icon: 'lucide:plane', currency: 'EUR', putIn: 600, spent: 271.60 },
     { name: 'Date nights', icon: 'lucide:heart', currency: 'CAD', putIn: 200, spent: 113.75 },
+    { name: 'Beach week', icon: 'lucide:tree-palm', currency: 'GBP', putIn: 450, spent: 304.80 },
 ];
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;

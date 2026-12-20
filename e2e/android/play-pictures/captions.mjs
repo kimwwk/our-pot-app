@@ -18,16 +18,16 @@ const SCREEN = { width: 1008, height: HEIGHT - BAND };
 
 /**
  * The captions of our-pot-docs, seo/listing-draft.md, each on two lines. `rows` is the part of the
- * screenshot to show, in pixels from the top: without the row of modes that are not there yet, and
- * without half of the bar at the bottom.
+ * screenshot to show, in pixels from the top: without the buttons for what is not there yet (the row
+ * of modes of the AI, Voice on Home), and without half of the bar at the bottom.
  */
 const PICTURES = [
     { name: '1-card', caption: ['Type it. Check it.', 'Approve it.'], rows: [54, 1616] },
-    { name: '2-home', caption: ['What’s left in the pot,', 'at a glance'], rows: [52, 1628] },
+    { name: '2-home', caption: ['What’s left in', 'your shared pot'], rows: [62, 1566] },
     { name: '3-members', caption: ['See what each', 'person has left'], rows: [60, 1596] },
     { name: '4-note', caption: ['Write it the way', 'you would text it'], rows: [226, 1866] },
     { name: '5-transactions', caption: ['Every expense,', 'month by month'], rows: [72, 1636] },
-    { name: '6-pots', caption: ['One pot per household,', 'trip or couple'], rows: [52, 1628] },
+    { name: '6-pots', caption: ['One pot per household,', 'trip or couple'], rows: [62, 1566] },
     { name: '7-backup', caption: ['Back up to a', 'file you keep'], rows: [360, 1920] },
 ];
 
