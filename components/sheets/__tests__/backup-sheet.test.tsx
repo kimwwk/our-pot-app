@@ -57,7 +57,7 @@ it('a file that could not be read back is not called created', async () => {
 
     await screen.findByText('Backup saved, but not checked');
     expect(screen.getByText(`The app wrote the whole file to the place you chose, but could not read it back to check it. ${UPLOAD}`)).toBeTruthy();
-    expect(screen.queryByText(/Backup created/)).toBeNull();
+    expect(screen.queryByText(/Backup created|✓/)).toBeNull();
     expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
 });
 

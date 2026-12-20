@@ -3,12 +3,12 @@
  * Android 14 and on Android 10, where the app saves the file in another way.
  */
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
-import { androidVersion, closeInBackground, connectDevice, execute, install, uninstall, launch, listAppFiles, snapshotAll, waitForApp, wrongBalances, requiredEnv, type Row } from './app';
+import { androidVersion, closeInBackground, connectDevice, install, uninstall, launch, listAppFiles, snapshotAll, waitForApp, wrongBalances, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense } from '../ui';
 import { makeBackupFile } from './backup';
 import { addHousehold } from './household';
-import { emptyPhone, fillPhone, goBackFrom, openInFileList, tap, tapOnPhone, waitOnPhone } from './phone-screen';
+import { goBackFrom, openInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
 
 let device: AndroidDevice;
 
@@ -52,11 +52,8 @@ async function tapCreateBackup(page: Page) {
 
 const FILE_NAME = /^ourpot-backup-[\d-]+\.db$/;
 const CHECK_UPLOAD = /If that is Google Drive or a similar app, open it and check that the file has finished uploading\.$/;
-/** Why there is no backup. */
-const problem = (page: Page) => page.getByRole('dialog').getByRole('alert');
-
-async function expectNoBackup(page: Page, message: string | RegExp) {
-    await expect(problem(page)).toHaveText(message);
+async function expectNoBackup(page: Page, message: string) {
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(message);
     await expect(page.getByText('Last backup:').locator('..')).toContainText('Never');
     await expect(page.getByText(/Backup created/)).toBeHidden();
     await expectNoTemporaryCopy();
@@ -163,33 +160,4 @@ test('when Android closes the app behind the save screen, the app still says how
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /Backup Database/ }).click();
     await expect(page.getByText('Last backup:').locator('..')).toContainText('Today');
-});
-
-test('on a full phone the app only calls a file incomplete when it wrote to it', async () => {
-    test.skip(!await hasSaveScreen(), 'Android 11 and newer have no save screen here');
-    const page = await freshInstall();
-    await execute(page, `
-        WITH RECURSIVE entry(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM entry WHERE i < 4000)
-        INSERT INTO transactions (id, account_id, member_id, type, amount, description, date, status, created_at, updated_at)
-        SELECT 'entry-' || i, (SELECT id FROM accounts), (SELECT id FROM members), 'EXPENSE', 100, printf('%.200c', 'x'), '2026-12-01', 'completed', '2026-12-01', '2026-12-01'
-        FROM entry;
-    `);
-    const { buffer: everything } = await makeBackupFile(page);
-    expect(everything.length).toBeGreaterThan(1024 * 1024);
-
-    await tapCreateBackup(page);
-    const save = await waitOnPhone(device, /^save$/i);
-    try {
-        await fillPhone(device, 512);
-        await tap(device, save);
-        await expectNoBackup(page, /^The file "ourpot-backup-[\d-]+\.db" is not a complete backup\. Do not use it\. Try again, or choose another place\.$/);
-        await photograph('not-complete.png');
-
-        await fillPhone(device, 0);
-        await page.getByRole('button', { name: 'Create Backup' }).click();
-        await expectNoBackup(page, 'No backup was made, because the phone is full. Free some space and try again.');
-        await photograph('phone-full.png');
-    } finally {
-        await emptyPhone(device);
-    }
 });

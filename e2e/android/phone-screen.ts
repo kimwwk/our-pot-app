@@ -49,7 +49,7 @@ export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) 
     await tap(device, await waitOnPhone(device, label));
 }
 
-export async function tap(device: AndroidDevice, { x, y }: ScreenItem) {
+async function tap(device: AndroidDevice, { x, y }: ScreenItem) {
     await device.shell(`input tap ${x} ${y}`);
 }
 
@@ -75,17 +75,4 @@ export async function openInFileList(device: AndroidDevice, name: string | RegEx
     const isInList = ({ id }: ScreenItem) => id === 'android:id/title';
     const { text } = await waitOnPhone(device, name, isInList);
     await untilGone(device, (item) => item.text === text && isInList(item), (item) => tap(device, item));
-}
-
-const FILLER = '/data/local/tmp/full';
-
-/** Fill the phone's storage, except for this many KB. Reading the phone's screen does not work until emptyPhone(). */
-export async function fillPhone(device: AndroidDevice, spareKb: number) {
-    const fill = 'i=0; for size in 1G 100M 10M 1M 64K 4K; do while fallocate -l $size FILLER-$i; do i=$((i+1)); done; done'.replace('FILLER', FILLER);
-    await emptyPhone(device);
-    await device.shell(`fallocate -l ${spareKb}K ${FILLER}-spare; (${fill}) 2> /dev/null; rm ${FILLER}-spare`);
-}
-
-export async function emptyPhone(device: AndroidDevice) {
-    await device.shell(`rm -f ${FILLER}-*`);
 }

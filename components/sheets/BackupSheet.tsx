@@ -187,7 +187,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
                 {saved && (
                     <div className="space-y-4">
                         <div className="flex gap-3 rounded-lg bg-green-500/10 border border-green-500/20 p-4">
-                            <div className="text-green-600 dark:text-green-400 text-2xl">✓</div>
+                            {!saved.notChecked && <div className="text-green-600 dark:text-green-400 text-2xl">✓</div>}
                             <div className="min-w-0 space-y-1">
                                 <p className="text-sm font-medium text-green-900 dark:text-green-100">
                                     {saved.notChecked ? 'Backup saved, but not checked' : 'Backup created successfully'}
