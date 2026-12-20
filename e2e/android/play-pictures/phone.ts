@@ -35,7 +35,7 @@ export async function setUpScreen(device: AndroidDevice, dp: number) {
  * day they are made: the pot has two weeks of entries in the month that the list shows.
  */
 export async function setDate(device: AndroidDevice) {
-    const now = new Date('2027-02-03T12:00:00Z');
+    const now = new Date();
     const month = now.getUTCMonth() - (now.getUTCDate() < 20 ? 1 : 0);
     await device.shell('settings put global auto_time 0'); // or Android corrects the clock
     await device.shell(`cmd alarm set-time ${Date.UTC(now.getUTCFullYear(), month, 20, 9, 30)}`);
