@@ -61,7 +61,7 @@ test('nothing is written while the proposal waits for review, and approving appl
     await page.getByRole('link', { name: /Home/ }).click();
     await expect(balanceHeading(page)).toHaveText('-$57.50');
     await page.getByRole('button', { name: /Current Pot/ }).click();
-    await expect(page.getByRole('button', { name: /-\$57\.50 · \d+ members/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Our Pot -\$57\.50/ })).toBeVisible();
 });
 
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal', async ({ page }) => {
