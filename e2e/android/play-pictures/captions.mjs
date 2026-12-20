@@ -22,14 +22,16 @@ const SCREEN = { width: 1008, height: HEIGHT - BAND };
  * of modes of the AI, Voice on Home), and without half of the bar at the bottom.
  */
 const PICTURES = [
-    { name: '1-card', caption: ['Type it. Check it.', 'Approve it.'], rows: [54, 1616] },
+    { name: '1-card', caption: ['Type what you spent,', 'then approve it'], rows: [54, 1616] },
     { name: '2-home', caption: ['What’s left in', 'your shared pot'], rows: [62, 1566] },
     { name: '3-members', caption: ['See what each', 'person has left'], rows: [60, 1596] },
-    { name: '4-note', caption: ['Write it the way', 'you would text it'], rows: [226, 1866] },
-    { name: '5-transactions', caption: ['Every expense,', 'month by month'], rows: [72, 1636] },
-    { name: '6-pots', caption: ['One pot per household,', 'trip or couple'], rows: [62, 1566] },
-    { name: '7-backup', caption: ['Back up to a', 'file you keep'], rows: [360, 1920] },
+    { name: '4-transactions', caption: ['Every expense,', 'month by month'], rows: [72, 1636] },
+    { name: '5-pots', caption: ['One pot per household,', 'trip or couple'], rows: [62, 1566] },
+    { name: '6-backup', caption: ['Back up to a', 'file you keep'], rows: [360, 1920] },
 ];
+
+/** Not in the set while Dictate, next to the note, only says "coming soon". */
+const NOT_USED = { name: 'not-used/note', caption: ['Write it the way', 'you would text it'], rows: [226, 1866] };
 
 const FONT = fileURLToPath(new URL('../../../app/fonts/PlusJakartaSans.woff2', import.meta.url));
 const dataUrl = (file, type) => `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
@@ -58,7 +60,7 @@ fs.mkdirSync(to, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
 const files = [];
-for (const picture of PICTURES) {
+for (const picture of [...PICTURES, NOT_USED]) {
     await page.setContent(pictureHtml(picture, path.join(from, `${picture.name}.png`)));
     await page.evaluate(async (widest) => {
         await document.fonts.ready;
@@ -66,9 +68,10 @@ for (const picture of PICTURES) {
         const width = Math.max(...[...heading.children].map((line) => line.offsetWidth));
         if (width > widest) heading.style.fontSize = `${Math.floor(104 * widest / width)}px`;
     }, SCREEN.width);
-    files.push(path.join(to, `${picture.name}.png`));
-    await page.screenshot({ path: files.at(-1) });
+    const file = path.join(to, `${picture.name}.png`);
+    await page.screenshot({ path: file });
+    if (picture !== NOT_USED) files.push(file);
 }
 await page.setContent(sheetHtml(files, 960));
-await page.locator('body').screenshot({ path: path.join(to, 'all-7.png') });
+await page.locator('body').screenshot({ path: path.join(to, 'all-6.png') });
 await browser.close();

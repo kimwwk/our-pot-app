@@ -1,6 +1,7 @@
 /**
  * The made-up pot in the Google Play pictures: two people who put money into one pot every
- * month for food and bills, Alex 300 and Sam 200, from two months ago until today.
+ * month for food and bills, Alex 300 and Sam 200, from two months ago until today,
+ * which is always a 20th (see setDate in phone.ts).
  *
  * Worked out by hand, with the groceries of 82.40 that the AI adds while the pictures are taken:
  * put in 1,500.00 (Alex 900, Sam 600), spent 1,287.30, so 643.65 each. Alex has 256.35 left, Sam

@@ -30,8 +30,21 @@ export async function setUpScreen(device: AndroidDevice, dp: number) {
     await pause();
 }
 
+/**
+ * Set the clock to 9:30 on the latest 20th of a month, so that the pictures look the same whatever
+ * day they are made: the pot has two weeks of entries in the month that the list shows.
+ */
+export async function setDate(device: AndroidDevice) {
+    const now = new Date();
+    const month = now.getUTCMonth() - (now.getUTCDate() < 20 ? 1 : 0);
+    await device.shell('settings put global auto_time 0'); // or Android corrects the clock
+    await device.shell(`cmd alarm set-time ${Date.UTC(now.getUTCFullYear(), month, 20, 9, 30)}`);
+}
+
 export async function putPhoneBack(device: AndroidDevice) {
     await device.shell(`${DEMO} exit`);
     await device.shell('wm density reset');
     await device.shell('wm size reset');
+    await device.shell(`cmd alarm set-time ${Date.now()}`);
+    await device.shell('settings put global auto_time 1');
 }
