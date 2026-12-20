@@ -186,8 +186,8 @@ it('shows category icons on the proposal as icons, and never tells the AI how th
 
     const groceries = screen.getByText('Loblaws').closest('.rounded-xl')!;
     expect(groceries.querySelector('svg.lucide-shopping-cart')).not.toBeNull();
-    expect(screen.getByText('Toys').closest('.rounded-xl')?.textContent).toBe('🧸ToysNew Category');
-    expect(screen.getByText('Parking').closest('.rounded-xl')?.textContent).toBe('ParkingNew Category');
+    expect(screen.getByText('Toys').closest('.flex')?.textContent).toBe('🧸ToysNew category');
+    expect(screen.getByText('Parking').closest('.flex')?.textContent).toBe('ParkingNew category');
     expect(document.body.textContent).not.toContain('lucide');
     expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).toContain(groceriesId);
     expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).not.toContain('lucide');

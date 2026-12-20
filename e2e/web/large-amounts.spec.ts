@@ -102,6 +102,7 @@ function checkAmounts(page: Page): Promise<{ problems: string[]; layout: string 
             const node = walker.currentNode as Text;
             const element = node.parentElement;
             if (!element || !longNumber.test(node.data)) continue;
+            if (element.closest('.sr-only')) continue; // for screen readers, not on screen
             // The text an amount is part of, e.g. "-¥12,345,678" split over spans.
             const amount = (element.closest('h1, p, span, div, button')?.textContent ?? node.data).trim().slice(0, 60);
             const range = document.createRange();

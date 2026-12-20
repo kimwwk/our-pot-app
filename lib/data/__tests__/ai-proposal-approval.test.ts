@@ -449,7 +449,8 @@ describe('an AI expense paid by a member', () => {
         await agent.aiCalls('confirmChangeSet', { title: 'Lunch and milk' });
 
         expect(await screen.findByText('Paid by Ken · Pot will reimburse')).toBeTruthy();
-        expect(screen.getAllByText(/^Paid by/)).toHaveLength(1);
+        expect(screen.getAllByText(/^Paid by/).map((line) => line.textContent))
+            .toEqual(['Paid by Ken · Pot will reimburse', 'Paid by The Pot']);
         expect(await ledgerNow()).toEqual(ledgerWithKen);
     });
 
