@@ -113,20 +113,21 @@ test('the screenshots for Google Play', async () => {
     await scrollToStart(page);
     await screenshot(page, '2-home');
 
+    const people = page.locator('div.space-y-3', { has: page.getByRole('heading', { name: 'Members' }) });
+    await expect(people.getByText('Alex', { exact: true }).locator('..')).toContainText('$600.00');
+    await expect(people.getByText('Noor', { exact: true }).locator('..')).toContainText('$525.00');
+    await expect(people.getByText('Sam', { exact: true }).locator('..')).toContainText('Low$375.00');
+    await expect(people.getByText('Needs to top up $54.10')).toBeVisible();
+    await scrollToTop(people, 28); // the buttons above it stay out: Voice does not work yet
+    await screenshot(page, '3-members');
+
+    await scrollToStart(page);
     await page.getByRole('button', { name: /Current Pot/i }).click();
     await expect(page.getByText('$212.70 · 3 members')).toBeVisible();
     await expect(page.getByText('€328.40 · 4 members')).toBeVisible();
     await screenshot(page, '5-pots');
 
     page = await restart(360);
-    const people = page.locator('div.space-y-3', { has: page.getByRole('heading', { name: 'Members' }) });
-    await expect(people.getByText('Alex', { exact: true }).locator('..')).toContainText('$600.00');
-    await expect(people.getByText('Noor', { exact: true }).locator('..')).toContainText('$525.00');
-    await expect(people.getByText('Sam', { exact: true }).locator('..')).toContainText('Low$375.00');
-    await expect(people.getByText('Needs to top up $54.10')).toBeVisible();
-    await scrollToTop(people, 34); // the buttons above it stay out: Voice does not work yet
-    await screenshot(page, '3-members');
-
     await openTab(page, /Settings/);
     await page.getByRole('button', { name: /Backup Database/ }).click();
     await page.getByRole('button', { name: 'Create Backup' }).click();
