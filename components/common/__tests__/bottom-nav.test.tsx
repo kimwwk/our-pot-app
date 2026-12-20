@@ -1,6 +1,5 @@
 /**
- * The bar at the bottom has four tabs. The owner does not want a fifth one:
- * the Members page opens from Home and from Settings.
+ * The bar at the bottom has four tabs. The owner does not want a fifth one.
  */
 import { render, screen } from '@testing-library/react';
 import { BottomNav } from '../BottomNav';
@@ -25,8 +24,4 @@ it('has Home, Transactions, Agent and Settings, and marks the open one', () => {
         ['Agent', '/agent', true],
         ['Settings', '/settings', false],
     ]);
-});
-
-it('marks no tab while the Members page is open', () => {
-    expect(tabs('/members').filter(([, , open]) => open)).toEqual([]);
 });

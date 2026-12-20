@@ -11,11 +11,9 @@ import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { toast } from "sonner"
-import { Loader2 } from "lucide-react"
+import { Loader2, TrendingUp, TrendingDown } from "lucide-react"
 import { SheetActions } from "@/components/common/sheet"
 import { TransactionList } from "@/components/features/transactions/TransactionList"
-
-const FIRST_ENTRIES = 20
 
 interface MemberDetailSheetProps {
     member: Member | null
@@ -31,18 +29,8 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     const [isReimbursing, setIsReimbursing] = useState(false)
     const [loading, setLoading] = useState(false)
 
-    // A long history is shown in two steps, so the sheet still opens at once.
-    const [allShownFor, setAllShownFor] = useState<string | null>(null)
-    const hasMore = transactions.length > FIRST_ENTRIES && allShownFor !== member?.id
-    const shownTransactions = useMemo(
-        () => (hasMore ? transactions.slice(0, FIRST_ENTRIES) : transactions),
-        [transactions, hasMore]
-    )
-
-    const close = () => {
-        setAllShownFor(null)
-        onClose()
-    }
+    // Only show last 5 transactions
+    const recentTransactions = useMemo(() => transactions.slice(0, 5), [transactions])
 
     useEffect(() => {
         // False once the sheet shows someone else: entries that arrive late are not theirs.
@@ -102,7 +90,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     const currency = account?.currency || "GBP"
 
     return (
-        <AnimatedSheet isOpen={isOpen} onClose={close}>
+        <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Member Header */}
             <div className="py-6 flex flex-col items-center">
                 <MemberAvatar member={member} size={80} className="mb-3" />
@@ -118,58 +106,60 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-3 mb-6">
-                        {/* Added to the pot */}
+                        {/* Contributed. The fixed line height keeps a large, smaller-set amount clear of the icon */}
                         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-green-500/10 to-green-500/5 border border-green-500/20 p-4">
+                            <div className="absolute top-3 right-3">
+                                <div className="w-8 h-8 rounded-full bg-green-500/10 flex items-center justify-center">
+                                    <TrendingDown className="h-4 w-4 text-green-600" />
+                                </div>
+                            </div>
                             <p className="text-xs text-muted-foreground font-medium mb-1">
-                                Added to the pot
+                                Contributed
                             </p>
                             <FitText
                                 text={formatCurrency(contributed, currency)}
                                 maxPx={24}
-                                className="font-bold text-green-600 dark:text-green-400"
+                                className="leading-8 font-bold text-green-600 dark:text-green-400"
                             />
                         </div>
 
-                        {/* To be paid back */}
+                        {/* To Reimburse */}
                         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500/10 to-amber-500/5 border border-amber-500/20 p-4">
+                            <div className="absolute top-3 right-3">
+                                <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center">
+                                    <TrendingUp className="h-4 w-4 text-amber-600" />
+                                </div>
+                            </div>
                             <p className="text-xs text-muted-foreground font-medium mb-1">
-                                To be paid back
+                                To Reimburse
                             </p>
                             <FitText
                                 text={formatCurrency(owedByKitty, currency)}
                                 maxPx={24}
-                                className="font-bold text-amber-600 dark:text-amber-400"
+                                className="leading-8 font-bold text-amber-600 dark:text-amber-400"
                             />
                         </div>
                     </div>
                 )}
 
-                {/* Everything recorded under this person, newest first */}
+                {/* Recent Transactions */}
                 <div className="mb-4">
                     <h3 className="text-xs text-muted-foreground uppercase tracking-wider font-medium mb-3 px-1">
-                        Entries
+                        Recent Activity
                     </h3>
                     <TransactionList
-                        transactions={shownTransactions}
+                        transactions={recentTransactions}
                         isLoading={loading}
                         showSearchBar={false}
                         showFilters={false}
                     />
-                    {hasMore && !loading && (
-                        <button
-                            onClick={() => setAllShownFor(member.id)}
-                            className="mt-3 w-full py-3 text-sm font-bold text-green-700 dark:text-primary"
-                        >
-                            Show all {transactions.length} entries
-                        </button>
-                    )}
                 </div>
             </div>
 
             {/* Actions */}
             {owedByKitty > 0 ? (
                 <SheetActions
-                    onCancel={close}
+                    onCancel={onClose}
                     onSubmit={handleReimburse}
                     submitLabel={`Reimburse ${formatCurrency(owedByKitty, currency)}`}
                     canSubmit={!isReimbursing}
@@ -179,7 +169,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
             ) : (
                 <div className="px-4 py-4">
                     <button
-                        onClick={close}
+                        onClick={onClose}
                         className="w-full h-12 rounded-full bg-muted/50 text-foreground font-medium hover:bg-muted active:scale-[0.98] transition-all"
                     >
                         Close
