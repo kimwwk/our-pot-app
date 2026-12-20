@@ -122,7 +122,7 @@ export function MemberContributionsCard() {
                                     index !== healthyMembers.length - 1 && "border-b border-border"
                                 )}
                             >
-                                <MemberAvatar member={member} size={40} />
+                                <MemberAvatar member={member} size={36} />
 
                                 {/* Name and Progress */}
                                 <div className="flex-1 min-w-0">

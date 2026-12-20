@@ -47,7 +47,7 @@ export function SpendingInsightCard() {
 
             <div className="relative z-10">
                 <div className="flex items-start justify-between mb-6">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2">
                         <div className="h-8 w-8 rounded-lg bg-surface-lighter flex items-center justify-center">
                             <span className="material-symbols-outlined text-primary text-sm">monitoring</span>
                         </div>
@@ -58,10 +58,9 @@ export function SpendingInsightCard() {
                             </p>
                         </div>
                     </div>
-                    {/* One line; a large amount goes under the label before it pushes the title */}
-                    <div className="shrink-999 px-2.5 py-1 rounded-lg bg-surface-lighter border border-border">
+                    <div className="px-2.5 py-1 rounded-lg bg-surface-lighter border border-border">
                         <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                            Daily Avg{" "}
+                            <span className="whitespace-nowrap">Daily Avg</span>{" "}
                             <span className="text-foreground ml-1 whitespace-nowrap">
                                 {isLoading ? "--" : formatCurrency(dailyAvg, currency)}
                             </span>
