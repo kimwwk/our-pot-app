@@ -66,6 +66,7 @@ const server = createServer(async (req, res) => {
   const name = `${req.method} ${path.replace(/^\/edits\/\d+/, 'EDIT')}`;
   play.log.push(`${name}${url.search}`);
   const fault = play.fault(name, play.log.filter((l) => l.startsWith(name)).length);
+  if (fault?.body !== undefined) return res.end(fault.body); // a 200 with something else in it
   if (fault?.status) return error(fault.status, 'FAULT', `boom ${KEY.client_email} ${TOKEN}`);
   if (fault?.hang) {
     if (fault.commit) commit(path.match(/\d+/)[0]);
@@ -323,6 +324,17 @@ test('check fails if something could not be saved, or the language is missing', 
   assert.match(other.summary, /has no en-US listing \(it has: en-GB\)/);
   assert.ok(existsSync(`${dir}/live-listing/en-GB/title.txt`));
   assert.deepEqual(other.output, {});
+});
+
+test('check fails if the list of old phone screenshots came back empty or cut', async () => {
+  for (const body of ['', '{}', '{"images": [{"id": "ol']) {
+    play.log = [];
+    play.fault = step(`GET ${pictures}`, 1, { body });
+    const { code, summary, output } = await run('check');
+    assert.equal(code, 1, `the check passed after the answer '${body}'`);
+    assert.match(summary, /nothing may be sent\. The phone screenshots were not all saved\./);
+    assert.deepEqual(output, {}); // without these the workflow does not go on to send
+  }
 });
 
 test('files over Google\'s limits stop the run before anything is opened', async () => {

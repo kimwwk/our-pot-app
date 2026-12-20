@@ -90,6 +90,8 @@ async function check() {
   } catch (e) {
     fail(e.message);
   }
+  // An empty or cut answer looks like "no pictures", so compare with the second time the list was read.
+  if (live && saved.phoneScreenshots !== live.pictures.length) saved.errors.push('The phone screenshots were not all saved.');
   const found = listings.map((l) => l.language + (l.language === defaultLanguage ? ' (default)' : '')).join(', ') || 'none';
   const lines = [
     `## Google Play listing: check`,
@@ -174,6 +176,7 @@ async function saveAll(edit, listings) {
     }
     for (const type of IMAGE_TYPES) {
       const images = (await step(`Listing the ${type}`, call('GET', `${edit.path}/listings/${listing.language}/${type}`))).images ?? [];
+      if (listing.language === language && type === 'phoneScreenshots') saved.phoneScreenshots = images.length;
       const target = `${folder}/${type.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
       for (const [i, image] of images.entries()) {
         try {
