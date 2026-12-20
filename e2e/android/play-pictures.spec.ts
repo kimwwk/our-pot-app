@@ -3,7 +3,8 @@
  * numbers agree between them. Not part of a pull request's checks. To run it:
  *   gh workflow run android-smoke.yml --ref develop -f tests=play-pictures -R kimwwk/our-pot-app
  * The plain screenshots are in the run's artifact android-smoke-report-34. Then
- * play-pictures/captions.mjs puts the captions on them.
+ * play-pictures/captions.mjs puts the captions on them. The finished ones are in
+ * google-play/listing/en-US/phone-screenshots.
  */
 import fs from 'fs';
 import path from 'path';
@@ -117,7 +118,7 @@ test('the screenshots for Google Play', async () => {
     await screenshot(page, '5-pots');
 
     page = await restart(360);
-    await openTab(page, /Members/);
+    await page.getByRole('link', { name: 'Members View Details' }).click();
     await expect(page.getByRole('button', { name: 'Alex has $256.35 left: put in $900.00, used $643.65.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sam needs to put in $43.65: put in $600.00, used $643.65.' })).toBeVisible();
     await scrollToStart(page);
