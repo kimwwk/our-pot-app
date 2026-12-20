@@ -1,0 +1,1 @@
+Shared expense tracker for two: who put in, who paid, what's left. No bank link.
