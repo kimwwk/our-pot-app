@@ -69,14 +69,14 @@ describe('AgentStateIndicator', () => {
                 expect(state).toBe('pending_approval');
             });
 
-            it('should return pending_approval even when chat is processing', () => {
+            it('should return proposing while the chat is processing: the card is not there yet', () => {
                 const state = deriveAgentState({
                     chatStatus: 'submitted',
                     changeSetStatus: 'pending_approval',
                     lastError: null,
                 });
 
-                expect(state).toBe('pending_approval');
+                expect(state).toBe('proposing');
             });
         });
 

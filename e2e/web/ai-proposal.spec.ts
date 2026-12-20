@@ -149,6 +149,53 @@ test('after leaving the tab and coming back, the AI gets what the user asks for 
     expect(await wrongBalances(page)).toEqual([]);
 });
 
+test('a request that hangs can be stopped, and one without a connection sent again: what the user typed is kept', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await openApp(page);
+    const ledgerBefore = await snapshot(page, LEDGER_TABLES);
+    const categoryId = await groceriesId(page);
+    const loblaws = (amount: number) => toolCalls(
+        { toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount, merchant: 'Loblaws', description: 'Loblaws', categoryId } },
+        { toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } },
+    );
+    const requests = await mockAiApi(page, [
+        loblaws(45.5),
+        // It starts again, as the mock cannot know the id of the first suggestion.
+        toolCalls({ toolName: 'resetChangeSet', input: {} }),
+        loblaws(54.5),
+    ]);
+    const card = page.getByRole('list', { name: 'What will happen if you approve' });
+    const note = page.getByPlaceholder(/Paste notes/);
+
+    await page.route('**/api/chat', () => {}, { times: 1 }); // never answered
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await note.fill('Groceries 45.50 at Loblaws');
+    await page.getByRole('button', { name: /Parse/ }).click();
+    await expect(page.getByText('Proposing')).toBeVisible();
+    await expect(note).toBeDisabled();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+
+    await expect(page.getByText('Your note is back in the text field.')).toBeVisible();
+    await expect(note).toHaveValue('Groceries 45.50 at Loblaws');
+    await page.getByRole('button', { name: /Parse/ }).click();
+    await expect(card).toContainText('$45.50');
+
+    await page.route('**/api/chat', (route) => route.abort('internetdisconnected'), { times: 1 });
+    await page.getByRole('button', { name: 'Request Changes' }).click();
+    await page.getByPlaceholder('Tell the AI what to change...').fill('It was 54.50');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+    await expect(page.getByText('Your message and the suggestion are kept:')).toBeVisible();
+    await expect(page.getByText('“It was 54.50”')).toBeVisible();
+    await page.getByRole('button', { name: 'Send again' }).click();
+    await expect(card).toContainText('$54.50');
+    await expect(card.getByRole('listitem')).toHaveCount(1);
+    expect(requests).toHaveLength(3); // the AI got the note once, and then what to change
+    expect(JSON.stringify(requests[0]).split('Groceries 45.50 at Loblaws')).toHaveLength(2);
+    expect(JSON.stringify(requests[1])).toContain('It was 54.50');
+    expect(await snapshot(page, LEDGER_TABLES)).toEqual(ledgerBefore);
+});
+
 test('changes and the request for approval in one AI step: the card shows what approving writes', async ({ page }) => {
     await openApp(page);
     const categoryId = await groceriesId(page);

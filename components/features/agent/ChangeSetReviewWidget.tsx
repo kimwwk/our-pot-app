@@ -7,7 +7,7 @@ import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { reviewProposal, type ProposalReview } from "@/lib/data/proposal-review";
-import { getTodayDateString } from "@/lib/utils";
+import { cn, getTodayDateString } from "@/lib/utils";
 import { ProposedChange } from "./ProposedChange";
 
 interface ChangeSetReviewWidgetProps {
@@ -95,7 +95,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
               {changes.length} {changes.length === 1 ? 'change' : 'changes'}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className={cn("text-xs text-muted-foreground", saving && "invisible")}>
             {nothingToApprove ? "There is nothing left to approve" : "Review and approve to apply"}
           </p>
         </div>

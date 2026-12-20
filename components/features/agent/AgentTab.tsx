@@ -13,6 +13,8 @@ import { buildContextAfterDecision, buildErrorContext } from "@/lib/ai/prompts";
 import { gaveUpAfterToolErrors } from "@/lib/ai/tool-error-rounds";
 import { ChangeSetReviewWidget } from "./ChangeSetReviewWidget";
 import { AgentStateIndicator, deriveAgentState } from "./AgentStateIndicator";
+import { BrokenOffNotice } from "./BrokenOffNotice";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +54,15 @@ export function AgentTab() {
   const [inputValue, setInputValue] = useState("");
   const [lastSubmittedInput, setLastSubmittedInput] = useState("");
 
+  // A note the AI has not begun to answer, because the user stopped it or the
+  // request failed, goes back to the text field.
+  const unansweredNote = agentChat.unansweredNote();
+  const [noteInField, setNoteInField] = useState<string | null>(null);
+  if (unansweredNote !== noteInField) {
+    setNoteInField(unansweredNote);
+    if (unansweredNote !== null) setInputValue(unansweredNote);
+  }
+
   const handleModeChange = (mode: AgentMode) => {
     const modeConfig = modes.find(m => m.id === mode);
     if (modeConfig && !modeConfig.enabled) {
@@ -86,7 +97,7 @@ export function AgentTab() {
         // Home and the pot list show the account's balance. Not awaited: the
         // changes are saved whether or not this works.
         reloadAccount().catch((err) => console.error("Failed to reload the account", err));
-        agentChat.answer({
+        agentChat.answer({ did: "approved" }, {
           success: true,
           message: buildContextAfterDecision({
             status: "approved",
@@ -99,11 +110,11 @@ export function AgentTab() {
         });
       } else {
         changeSetContext.transitionToExecutionFailed(result.error);
-        agentChat.answer({ success: false, error: buildErrorContext(result.error) });
+        agentChat.answer({ did: "approval_failed" }, { success: false, error: buildErrorContext(result.error) });
       }
     } catch {
       changeSetContext.transitionToExecutionFailed();
-      agentChat.answer({ success: false, error: "An unexpected error occurred. Please try again." });
+      agentChat.answer({ did: "approval_failed" }, { success: false, error: "An unexpected error occurred. Please try again." });
     }
   };
 
@@ -121,7 +132,7 @@ export function AgentTab() {
 
     saveRejection(changeSetId, feedback);
     changeSetContext.transitionToBuilding();
-    agentChat.answer({
+    agentChat.answer({ did: "asked_for_changes", words: feedback }, {
       success: false,
       feedback: buildContextAfterDecision({
         status: "rejected_with_feedback",
@@ -137,7 +148,7 @@ export function AgentTab() {
 
     saveRejection(changeSetId);
     changeSetContext.transitionToRejected();
-    agentChat.answer(nothingLeft
+    agentChat.answer({ did: "rejected" }, nothingLeft
       ? { success: false, message: buildContextAfterDecision({ status: "nothing_left" }) }
       : { success: false, rejected: true, message: buildContextAfterDecision({ status: "rejected_completely" }) });
   };
@@ -145,7 +156,9 @@ export function AgentTab() {
   const isProcessing = status === "submitted" || status === "streaming";
   // On the card: waiting for the user, or being saved.
   const isOnCard = changeSetContext.status === "pending_approval" || changeSetContext.status === "executing";
-  const gaveUp = status === "ready" && gaveUpAfterToolErrors(messages);
+  // With a card on screen nothing is lost: the user can decide on it.
+  const brokeOff = agentChat.brokeOff() && !isOnCard;
+  const gaveUp = status === "ready" && !brokeOff && gaveUpAfterToolErrors(messages);
 
   if (!isInitialized || !account) {
     return (
@@ -363,12 +376,20 @@ export function AgentTab() {
           )}
 
       {/* Agent State Indicator */}
-      {!gaveUp && (
+      {!gaveUp && !brokeOff && (
         <AgentStateIndicator
           chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
           changeSetStatus={changeSetContext.status}
           lastError={changeSetContext.lastError}
+          lastStep={agentChat.lastStep}
         />
+      )}
+
+      {/* A request can hang for as long as the connection does */}
+      {isProcessing && (
+        <Button variant="outline" className="w-full h-11 rounded-xl font-bold" onClick={() => agentChat.stop()}>
+          Stop
+        </Button>
       )}
 
       {/* The AI's tool calls kept failing and the app stopped resending */}
@@ -385,17 +406,14 @@ export function AgentTab() {
         </motion.div>
       )}
 
-      {/* Error display */}
-      {error && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl bg-destructive/10 border border-destructive/20 p-4"
-        >
-          <p className="text-sm text-destructive font-medium">
-            Error: {error instanceof Error ? error.message : String(error)}
-          </p>
-        </motion.div>
+      {/* The user stopped the AI, or a request to it failed */}
+      {brokeOff && (
+        <BrokenOffNotice
+          error={error}
+          lastStep={agentChat.lastStep}
+          isNoteInField={unansweredNote !== null}
+          onSendAgain={agentChat.canSendAgain() && unansweredNote === null ? () => agentChat.sendAgain() : undefined}
+        />
       )}
 
       {/* ChangeSet Review */}
@@ -409,7 +427,7 @@ export function AgentTab() {
       )}
 
       {/* Simple empty state hint */}
-      {agentState === "idle" && !gaveUp && (
+      {agentState === "idle" && !gaveUp && !brokeOff && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

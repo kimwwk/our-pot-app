@@ -1,6 +1,8 @@
 /**
- * The user can leave the Agent tab while the AI works or a card waits, and come
- * back: the AI still hears what they decide, and goes on from there.
+ * The conversation with the AI, when it does not go straight from a note to a
+ * decision. The user can leave the Agent tab while the AI works or a card waits,
+ * and come back; they can stop the AI; and a request can fail. The AI still hears
+ * what they decide, nothing they typed is lost, and the tab says what is true.
  *
  * The AI SDK is the real one and only the answers of the AI API are scripted, so
  * `ai.requests` is what the AI really gets. The Agent tab, the account and
@@ -16,7 +18,7 @@ import { createPot } from '@/lib/data/actions/createPot';
 import { NodeSQLiteConnection } from '@/lib/data/__tests__/helpers/node-sqlite';
 import { startApp, silenceAppLogs } from '@/lib/data/__tests__/helpers/app-start';
 import { findWrongBalances } from '@/lib/data/__tests__/helpers/snapshot';
-import { ScriptedAi, calls, says, type Call } from './helpers/scripted-ai';
+import { ScriptedAi, calls, halfAnswer, says, type Call } from './helpers/scripted-ai';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
 const mockApp: { db: unknown } = { db: null };
@@ -104,6 +106,15 @@ function requestChanges(message: string) {
     fireEvent.change(screen.getByPlaceholderText('Tell the AI what to change...'), { target: { value: message } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 }
+
+const field = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/Paste notes/);
+const tap = async (name: string) => fireEvent.click(await screen.findByRole('button', { name }));
+const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const offline = () => new TypeError('Failed to fetch');
+const tabSays = (text: string | RegExp) => screen.findByText(text, {}, { timeout: 3000 });
+/** The tab also has other texts, so this is what must not be among them. */
+const tabDoesNotSay = (...texts: RegExp[]) => texts.forEach((text) => expect(screen.queryByText(text)).toBeNull());
+const noSendAgain = () => expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
 
 describe('a card the user left and came back to', () => {
     it('Request Changes: the AI gets the message, and the next card shows the new suggestion', async () => {
@@ -270,6 +281,269 @@ describe('a user who opens another pot', () => {
         expect(ai.toldNotes()).toEqual(['Tea 300']);
         expect(ai.requests.at(-1)!.potContext?.currency).toBe('JPY');
     });
+
+    it('with a currency without cents: an amount with decimals goes back to the AI to correct', async () => {
+        await openAgentTab();
+        await openTrip();
+        ai.willAnswer(calls(add(300.5, 'Tea')), calls(add(300, 'Tea'), confirm));
+
+        await write('Tea 300');
+
+        expect(await cardSays()).toEqual([expect.stringContaining('Tea, ¥300')]);
+        expect(ai.toldItsOwnParts()).toEqual([['tool-createTransactionChangeRequest', 'output-error']]);
+    });
+});
+
+describe('the user stops a request that hangs', () => {
+    it('with their first note: it is back in the text field, and the AI gets only what they make of it', async () => {
+        const tab = await openAgentTab();
+        ai.willBreakOff('hangs');
+        await write('The coffee was 5.50');
+        await tabSays('Proposing');
+        tab.leave();
+        tab.comeBack();
+        expect(field().disabled).toBe(true);
+
+        await tap('Stop');
+
+        await tabSays('You stopped the AI');
+        await tabSays('Your note is back in the text field.');
+        tabDoesNotSay(/Proposing/, /Parsed entries/);
+        noSendAgain();
+        for (const visit of ['stays', 'comes back']) {
+            if (visit === 'comes back') {
+                tab.leave();
+                tab.comeBack();
+            }
+            expect([field().value, field().disabled]).toEqual(['The coffee was 5.50', false]);
+        }
+        ai.willAnswer(calls(changeCoffee(5.8), confirm));
+        await write('The coffee was 5.80');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.80')]);
+        expect(ai.toldNotes()).toEqual(['The coffee was 5.80']);
+    });
+
+    it('after the AI began to work on their note: the note is kept, and Send again goes on from there', async () => {
+        const tab = await openAgentTab();
+        ai.willAnswer(calls(['getCategories', {}]));
+        ai.willBreakOff('hangs');
+        await write('The coffee was 5.50');
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+
+        await tap('Stop');
+
+        await tabSays('Your note is kept:');
+        tab.leave();
+        tab.comeBack();
+        await tabSays('“The coffee was 5.50”');
+        expect([field().value, field().disabled]).toEqual(['', false]);
+        ai.willAnswer(calls(changeCoffee(5.5), confirm));
+        await tap('Send again');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.50')]);
+        expect(ai.requests).toHaveLength(3);
+        expect(ai.toldNotes()).toEqual(['The coffee was 5.50']);
+        tabDoesNotSay(/You stopped/);
+    });
+
+    it('with what they asked to change: their words are kept, and Send again brings the new card', async () => {
+        await comeBackToTheCard();
+        ai.willBreakOff('hangs');
+        requestChanges('It was 5.80');
+
+        await tap('Stop');
+
+        await tabSays('Your message and the suggestion are kept:');
+        await tabSays('“It was 5.80”');
+        tabDoesNotSay(/Proposing/, /No new suggestion/);
+        ai.willAnswer(calls(changeCoffee(5.8), confirm));
+        await tap('Send again');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.80')]);
+        expect(ai.toldDecisions()).toEqual([{ success: false, feedback: expect.stringContaining('It was 5.80') }]);
+    });
+
+    it('right after the AI asked for approval: the card shows, and the AI hears their decision', async () => {
+        await openAgentTab();
+        ai.willBreakOff('hangs', halfAnswer(changeCoffee(5.5), confirm));
+        await write('The coffee was 5.50');
+        await waitFor(async () => expect(await decisions()).toHaveLength(1));
+        await tabSays('Proposing');
+        tabDoesNotSay(/Awaiting your approval/); // there is no card yet
+
+        await tap('Stop');
+
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.50')]);
+        tabDoesNotSay(/You stopped/);
+        fireEvent.click(await card());
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+        expect(ai.toldDecisions()).toEqual([{ success: true, message: expect.stringContaining('approved') }]);
+    });
+
+    it('after an approval: the tab says the changes are saved, and is free for the next note', async () => {
+        await comeBackToTheCard();
+        ai.willBreakOff('hangs');
+        fireEvent.click(await card());
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+
+        await tap('Stop');
+
+        await tabSays('The changes you approved are saved.');
+        noSendAgain();
+        expect(await coffee()).toBe(550);
+        expect([field().value, field().disabled]).toEqual(['', false]);
+    });
+
+    it('while a tool still runs: the app does not ask the AI again by itself, and Send again has the result', async () => {
+        await openAgentTab();
+        let finish = () => {};
+        const read = db.query;
+        const slow = jest.spyOn(db, 'query').mockImplementation(async (...args) => {
+            if (args[0].includes('FROM transactions')) await new Promise<void>((resolve) => { finish = resolve; });
+            return read.apply(db, args);
+        });
+        ai.willBreakOff('hangs', calls(changeCoffee(5.5)).slice(0, -2));
+        await write('The coffee was 5.50');
+        await waitFor(() => expect(slow.mock.calls.some(([sql]) => sql.includes('FROM transactions'))).toBe(true));
+        await tap('Stop');
+        slow.mockRestore();
+
+        finish();
+
+        await tabSays('You stopped the AI');
+        await wait(100);
+        expect(ai.requests).toHaveLength(1);
+        ai.willAnswer(calls(confirm));
+        await tap('Send again');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.50')]);
+        expect(ai.toldItsOwnParts()).toEqual([['tool-updateTransactionChangeRequest', 'output-available']]);
+    });
+});
+
+describe('a request that does not get through', () => {
+    it('with the first note: it is back in the text field, also after leaving the tab', async () => {
+        const tab = await openAgentTab();
+        ai.willAnswer(offline(), offline());
+        await write('The coffee was 5.50');
+
+        await tabSays('Error: Failed to fetch');
+        await tabSays('Your note is back in the text field.');
+        tab.leave();
+        tab.comeBack();
+        expect(field().value).toBe('The coffee was 5.50');
+        fireEvent.click(screen.getByRole('button', { name: /Parse/ }));
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+        await waitFor(() => expect(field().value).toBe('The coffee was 5.50')); // still no connection
+
+        fireEvent.click(screen.getByRole('button', { name: /Parse/ }));
+        await waitFor(() => expect(ai.requests).toHaveLength(3));
+        expect(ai.toldNotes()).toEqual(['The coffee was 5.50']);
+    });
+
+    it('with what the user asked to change: the tab says it is kept, also after leaving, and Send again brings the new card', async () => {
+        const tab = await comeBackToTheCard();
+        ai.willAnswer(offline(), offline());
+
+        requestChanges('It was 5.80');
+
+        await tabSays('Error: Failed to fetch');
+        tab.leave();
+        tab.comeBack();
+        await tabSays('Your message and the suggestion are kept:');
+        await tabSays('“It was 5.80”');
+        tabDoesNotSay(/No new suggestion/, /Parsed entries/);
+        await tap('Send again');
+        await waitFor(() => expect(ai.requests).toHaveLength(3));
+        await tabSays('“It was 5.80”'); // still no connection
+
+        ai.willAnswer(calls(changeCoffee(5.8), confirm));
+        await tap('Send again');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.80')]);
+        expect(ai.toldDecisions()).toEqual([{ success: false, feedback: expect.stringContaining('It was 5.80') }]);
+        tabDoesNotSay(/Error/);
+    });
+
+    it('with what the user asked to change, and they write another note instead: the AI gets both', async () => {
+        await comeBackToTheCard();
+        ai.willAnswer(offline());
+        requestChanges('It was 5.80');
+        await tabSays('Error: Failed to fetch');
+
+        ai.willAnswer(calls(changeCoffee(5.8), confirm));
+        await write('Try again');
+
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.80')]);
+        expect(ai.toldDecisions()).toEqual([{ success: false, feedback: expect.stringContaining('It was 5.80') }]);
+        expect(ai.toldNotes()).toEqual(['The coffee was 5.50', 'Try again']);
+    });
+
+    it('with an approval: the tab goes on saying that the changes are saved', async () => {
+        await comeBackToTheCard();
+        ai.willAnswer(offline());
+
+        fireEvent.click(await card());
+
+        await tabSays('Error: Failed to fetch');
+        await wait(1200); // the proposal is cleared
+        await tabSays('The changes you approved are saved.');
+        tabDoesNotSay(/Parsed entries/);
+        noSendAgain();
+        expect(await coffee()).toBe(550);
+    });
+
+    it('with a rejection: the tab says nothing was saved', async () => {
+        await comeBackToTheCard();
+        ai.willAnswer(offline());
+
+        await tap('Reject this suggestion');
+
+        await tabSays('Nothing was saved from the suggestion you rejected.');
+        noSendAgain();
+        expect(await coffee()).toBe(450);
+    });
+
+    it('with an approval that failed: the tab says nothing was saved, and Send again lets the AI correct it', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        await comeBackToTheCard();
+        await db.run(`UPDATE transactions SET amount = 600 WHERE id = 'coffee'`);
+        ai.willAnswer(offline());
+
+        fireEvent.click(await card());
+
+        await tabSays('The changes could not be saved.');
+        ai.willAnswer(calls(changeCoffee(5.5), confirm));
+        await tap('Send again');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £6.00 to £5.50')]);
+    });
+});
+
+describe.each([['the user stops', 'hangs' as const], ['the connection is lost', offline()]])('%s in the middle of an answer', (_, end) => {
+    const breaksOff = async () => { if (end === 'hangs') await tap('Stop'); };
+
+    it('before a whole tool call: the AI has not begun, so the note is back in the text field', async () => {
+        await openAgentTab();
+        ai.willBreakOff(end, halfAnswer());
+        await write('The coffee was 5.50');
+        await breaksOff();
+
+        await tabSays('Your note is back in the text field.');
+        await write('The coffee was 5.80');
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+        expect(ai.toldNotes()).toEqual(['The coffee was 5.80']);
+        expect(ai.toldItsOwnParts()).toEqual([]);
+    });
+
+    it('after one: the AI gets that tool call back with its result, and nothing it had half said', async () => {
+        await openAgentTab();
+        ai.willBreakOff(end, halfAnswer(changeCoffee(5.5)));
+        await write('The coffee was 5.50');
+        await breaksOff();
+        await tabSays('Your note is kept:');
+
+        ai.willAnswer(calls(confirm));
+        await tap('Send again');
+
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.50')]);
+        expect(ai.toldItsOwnParts()).toEqual([['tool-updateTransactionChangeRequest', 'output-available']]);
+    });
 });
 
 describe('the AI stops without a new card', () => {
@@ -282,11 +556,22 @@ describe('the AI stops without a new card', () => {
         requestChanges('The other coffee');
 
         await waitFor(() => expect(ai.requests).toHaveLength(2));
-        await screen.findByText(/The AI stopped without a suggestion/);
+        await tabSays('No new suggestion');
+        await tabSays('Nothing is waiting for your approval.');
         expect(working()).toBeNull();
     });
 
-    it('after an approval that failed: the same, and nothing is saved', async () => {
+    it('after an approval, while it goes on with the rest of the note: the tab says the changes are saved', async () => {
+        await comeBackToTheCard();
+        ai.willAnswer(calls(['resetChangeSet', {}], changeCoffee(6)), says('How much was the taxi?'));
+
+        fireEvent.click(await card());
+
+        await tabSays('The changes you approved are saved. Nothing is waiting for your approval.');
+        expect(await coffee()).toBe(550);
+    });
+
+    it('after an approval that failed: the tab says that nothing was saved', async () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         await comeBackToTheCard();
         await db.run(`UPDATE transactions SET amount = 600 WHERE id = 'coffee'`);
@@ -295,26 +580,9 @@ describe('the AI stops without a new card', () => {
         fireEvent.click(await card());
 
         await waitFor(() => expect(ai.requests).toHaveLength(2));
-        await screen.findByText(/The AI stopped without a suggestion/, {}, { timeout: 3000 });
+        await tabSays('The changes could not be saved. Nothing is waiting for your approval.');
         expect(working()).toBeNull();
         expect(await coffee()).toBe(600);
-    });
-
-    it('because the message did not get through: the tab says so, and the AI gets it with the next note, also after leaving the tab', async () => {
-        const tab = await comeBackToTheCard();
-        ai.willAnswer(new Error('No connection'));
-
-        requestChanges('It was 5.80');
-
-        await screen.findByText(/Error: No connection/);
-        expect(working()).toBeNull();
-        tab.leave();
-        tab.comeBack();
-        await screen.findByText(/Error: No connection/);
-        ai.willAnswer(calls(changeCoffee(5.8), confirm));
-        await write('Try again');
-        expect(await cardSays()).toEqual([expect.stringContaining('amount from £4.50 to £5.80')]);
-        expect(ai.toldDecisions()).toEqual([{ success: false, feedback: expect.stringContaining('It was 5.80') }]);
     });
 });
 
@@ -338,6 +606,8 @@ it('while an approval is being saved, the card says so and its buttons do nothin
         }
         await screen.findByRole('button', { name: 'Saving...' });
         expect([/Saving/, /Request Changes/, 'Reject this suggestion'].map(isDisabled)).toEqual([true, true, true]);
+        tabDoesNotSay(/Executing/, /Applying/);
+        expect(screen.getByText('Review and approve to apply').className).toContain('invisible');
         expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
         expect(screen.queryByPlaceholderText(/Paste notes/)).toBeNull();
     }

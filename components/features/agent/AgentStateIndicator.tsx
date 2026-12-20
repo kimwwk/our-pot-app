@@ -11,7 +11,9 @@ import {
     Zap,
 } from "lucide-react";
 import type { ChangeSetStatus, ExecutionError } from "@/lib/ai/types";
+import type { UserStep } from "@/lib/ai/agent-chat";
 import { isTransientError, isRecoverableError } from "@/lib/ai/errorClassification";
+import { decisionResult } from "./decision-result";
 
 /**
  * BL-022: Agent State Display
@@ -21,7 +23,7 @@ import { isTransientError, isRecoverableError } from "@/lib/ai/errorClassificati
  * - Proposing: AI building changeset
  * - Executing: Database operation in progress
  * - Fixing: AI auto-recovering from error
- * - Stopped: the AI answered, or its request failed, without a proposal to review
+ * - Stopped: the AI is done, without a proposal to review
  * - Error: Critical unrecoverable error
  * - Done: Completed successfully
  */
@@ -70,8 +72,8 @@ const STATE_CONFIGS: Record<AgentState, AgentStateConfig> = {
         bgColor: "bg-amber-500/10",
     },
     executing: {
-        label: "Executing",
-        description: "Applying changes",
+        label: "Saving...",
+        description: "The changes you approved",
         icon: <Zap className="h-4 w-4" />,
         color: "text-blue-500",
         bgColor: "bg-blue-500/10",
@@ -86,8 +88,8 @@ const STATE_CONFIGS: Record<AgentState, AgentStateConfig> = {
         animate: true,
     },
     stopped: {
-        label: "Nothing to approve",
-        description: "The AI stopped without a suggestion, so nothing was changed. Try again in other words.",
+        label: "No new suggestion",
+        description: "Nothing is waiting for your approval.",
         icon: <AlertCircle className="h-4 w-4" />,
         color: "text-muted-foreground",
         bgColor: "bg-muted",
@@ -139,9 +141,9 @@ export function deriveAgentState(params: {
         return "executing";
     }
 
-    // Pending approval state
+    // Pending approval state. The card shows once the AI's answer has ended.
     if (changeSetStatus === "pending_approval") {
-        return "pending_approval";
+        return isProcessing ? "proposing" : "pending_approval";
     }
 
     // Done state (recently approved)
@@ -186,6 +188,8 @@ interface AgentStateIndicatorProps {
     changeSetStatus: ChangeSetStatus;
     lastError: ExecutionError | null;
     isInvalidInput?: boolean;
+    /** What the user did last: after a decision, "stopped" also says what became of it. */
+    lastStep?: UserStep | null;
     compact?: boolean;
 }
 
@@ -194,6 +198,7 @@ export function AgentStateIndicator({
     changeSetStatus,
     lastError,
     isInvalidInput,
+    lastStep = null,
     compact = false,
 }: AgentStateIndicatorProps) {
     const state = deriveAgentState({
@@ -204,6 +209,7 @@ export function AgentStateIndicator({
     });
 
     const config = STATE_CONFIGS[state];
+    const result = state === "stopped" && decisionResult(lastStep);
 
     // Don't show indicator in idle state
     if (state === "idle") {
@@ -237,7 +243,7 @@ export function AgentStateIndicator({
                     {config.label}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                    {config.description}
+                    {result ? `${result} ${config.description}` : config.description}
                 </p>
             </div>
             {config.animate && (

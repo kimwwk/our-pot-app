@@ -26,7 +26,16 @@ Also, a proposal the user rejected stayed saved as `pending_approval`.
   saved as `rejected`, but the AI is told that nothing was left to change.
 - While an approval is being saved, the proposal is `executing` and the card's buttons are off.
 - "Proposing" and "Fixing" show only while the AI is working. If it stops without a new card, the tab
-  says so.
+  says so. It says only what the app knows: what became of the user's last decision, and that nothing
+  is waiting for approval.
+- While the AI works there is a Stop button, because a request can hang for as long as the connection
+  does, and leaving the tab no longer ends it.
+- When the user stops a request or it fails, what they typed is kept. A note the AI has not begun to
+  answer goes back to the text field, and sending it replaces the unanswered one. Anything else, such
+  as what they asked to change, is shown with a Send again button, which goes on with the same
+  conversation and draft.
+- What the AI had only half said when its answer broke off is taken out of the conversation: the AI
+  service can refuse half a thought. Its whole tool calls stay, because they are already in the draft.
 
 **Alternatives**:
 - *Keep the chat in the root layout, with `useChat` there*: rejected. The AI SDK, about 420 kB of code,
@@ -35,14 +44,19 @@ Also, a proposal the user rejected stayed saved as `pending_approval`.
   every new note would cost more.
 - *Save the conversation in the database*: not needed for this. A restart still drops a waiting card
   and its conversation, as before.
+- *A time limit on requests instead of Stop*: rejected. A slow answer can still be a good one.
+- *Put every stopped note back in the text field and undo what the AI did with it*: rejected. The
+  draft would have to be undone as well, and a mistake there could bring back an approved change.
 - *Tell the AI the decision in a new conversation*: rejected. It would not know what it had suggested,
   or what the user had written.
 
 **Consequences**:
 - No database change: the columns were already there. Proposals rejected in older versions stay
   `pending_approval`, because what the user decided was not saved.
-- If the request to the AI fails, for example without a connection, the tab shows the error. The AI
-  gets the decision with the user's next note.
+- After a request that failed, the AI gets what the user asked to change with Send again or with their
+  next note, also after leaving the tab. An approval or rejection it did not hear is not sent again: if
+  the user leaves the tab, the next visit is a new conversation.
+- An unfinished conversation has no limit: it grows with every note until the user approves or rejects.
 
 ## [2026-12-19] No advertising ID
 
