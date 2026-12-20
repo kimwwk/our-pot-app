@@ -114,7 +114,7 @@ test('the screenshots for Google Play', async () => {
     await screenshot(page, '2-home');
 
     await page.getByRole('button', { name: /Current Pot/i }).click();
-    await expect(page.getByText('€328.40')).toBeVisible();
+    await expect(page.getByText('€328.40 · 4 members')).toBeVisible();
     await screenshot(page, '5-pots');
 
     page = await restart(360);

@@ -140,6 +140,8 @@ test('people are added, renamed and removed in Manage Members, and Home follows'
 
     await openHome(page);
     await expect(peopleOnHome(page)).toHaveText(['KeKenji$0.00']);
+    await page.getByRole('button', { name: /Current Pot/ }).click();
+    await expect(page.getByText('$0.00 · 1 member', { exact: true })).toBeVisible(); // without Mina, and without The Pot itself
 });
 
 test('Home shows what each person topped up, who needs to top up, and who is to be paid back', async ({ page }, testInfo) => {

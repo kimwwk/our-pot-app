@@ -16,6 +16,8 @@ something the owner asked for.
   the top-ups are under half the average. A member the pot owes reads "To be paid back", not "Owes".
 - The month bar shows six months before this one and five after it, as before, and more when an entry is
   further away.
+- The list of pots says how many people each pot has, as before. The number is counted in the database when the
+  list opens: 2.1.1 only knew the members of the open pot, and counted The Pot itself as one.
 
 **Alternatives considered**:
 - *Keep the Members page and put only Home back*: rejected. It says the same thing in other words and numbers.

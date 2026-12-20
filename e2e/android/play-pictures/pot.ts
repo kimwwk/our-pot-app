@@ -64,9 +64,9 @@ const MORE_CATEGORIES = { 'Café': 'coffee', 'Pets': 'paw-print', 'Internet & ph
 
 /** What the list of pots shows next to the one above. With four pots, the list covers the card behind it. */
 const OTHER_POTS = [
-    { name: 'Lisbon trip', icon: 'lucide:plane', currency: 'EUR', putIn: 600, spent: 271.60 },
-    { name: 'Date nights', icon: 'lucide:heart', currency: 'CAD', putIn: 200, spent: 113.75 },
-    { name: 'Beach week', icon: 'lucide:tree-palm', currency: 'GBP', putIn: 450, spent: 304.80 },
+    { name: 'Lisbon trip', icon: 'lucide:plane', currency: 'EUR', people: ['Alex', 'Sam', 'Noor', 'Eli'], putIn: 600, spent: 271.60 },
+    { name: 'Date nights', icon: 'lucide:heart', currency: 'CAD', people: ['Alex', 'Sam'], putIn: 200, spent: 113.75 },
+    { name: 'Beach week', icon: 'lucide:tree-palm', currency: 'GBP', people: ['Alex', 'Sam', 'Mia'], putIn: 450, spent: 304.80 },
 ];
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
@@ -116,7 +116,7 @@ export async function fillPot(page: Page) {
 export async function addOtherPots(page: Page) {
     const [pot] = await query(page, 'SELECT created_at FROM accounts');
     const today = await phoneDay(page, 0);
-    const rows = OTHER_POTS.flatMap(({ name, icon, currency, putIn, spent }, index) => {
+    const rows = OTHER_POTS.flatMap(({ name, icon, currency, people, putIn, spent }, index) => {
         const [potId, kitty] = [ulid(), ulid()];
         const created = new Date(Date.parse(String(pot.created_at)) - (index + 1) * 60_000).toISOString();
         const entry = (type: string, amount: number) => `INSERT INTO transactions (id, account_id, member_id, type, amount, merchant, description, date, created_at, updated_at)
@@ -126,6 +126,8 @@ export async function addOtherPots(page: Page) {
                 VALUES (${quote(potId)}, ${quote(name)}, '${icon}', '${currency}', 0, '${created}', '${created}');`,
             `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
                 VALUES (${quote(kitty)}, ${quote(potId)}, 'The Pot', 'owner', 1, '${created}', '${created}');`,
+            ...people.map((person) => `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
+                VALUES (${quote(ulid())}, ${quote(potId)}, ${quote(person)}, 'member', 0, '${created}', '${created}');`),
             entry('DEPOSIT', putIn),
             entry('EXPENSE', spent),
         ];
