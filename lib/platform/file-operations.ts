@@ -73,7 +73,7 @@ export interface SavedBackup {
     name: string;
     /** The file's address for shareFile(). Missing when the user chose the place. */
     uri?: string;
-    /** The whole file was written, but the place the user chose did not let the app read it back. */
+    /** The whole file was written, but the app could not read the same content back from the place the user chose. */
     notChecked?: boolean;
 }
 

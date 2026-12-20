@@ -198,7 +198,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
                                 {choosesPlace && (
                                     <p className="text-xs text-green-800 dark:text-green-200">
                                         {saved.notChecked
-                                            ? 'The app wrote the whole file to the place you chose, but could not read it back to check it.'
+                                            ? 'The app wrote the whole file to the place you chose, but could not check it there.'
                                             : 'It is in the place you chose.'}
                                         {' '}If that is Google Drive or a similar app, open it and check that the file has finished uploading.
                                     </p>

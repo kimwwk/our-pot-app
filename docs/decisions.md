@@ -43,7 +43,8 @@ does not have one. The app can be installed from Android 7.
   ([`ACTION_CREATE_DOCUMENT`](https://developer.android.com/training/data-storage/shared/documents-files#create-file)).
   The user picks a folder on the phone or an app such as Google Drive. This needs no permission.
 - The screen says "Backup created" only after the app wrote the whole file, read it back and found the
-  same content. If the place does not let the app read it back, the screen says that instead.
+  same content. A cloud app may not allow that, or may give the new content only later. Then the screen
+  says that the file was saved but not checked. On the phone itself, other content means a bad file.
 - Without a file the screen says that no backup was made, and why. It only calls a file incomplete, by its
   name, when the app had started to write to it: another file the user sees may be a good backup.
 - Android can close the app while its save screen is open. Android then still hands the file to the app when

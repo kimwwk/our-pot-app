@@ -52,11 +52,11 @@ it('Android 10 and older: the file has the name and the place the user chose', a
     expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
 });
 
-it('a file that could not be read back is not called created', async () => {
+it('a file that could not be checked is not called created', async () => {
     await createBackup({ saved: { name: 'our money.db', notChecked: true } });
 
     await screen.findByText('Backup saved, but not checked');
-    expect(screen.getByText(`The app wrote the whole file to the place you chose, but could not read it back to check it. ${UPLOAD}`)).toBeTruthy();
+    expect(screen.getByText(`The app wrote the whole file to the place you chose, but could not check it there. ${UPLOAD}`)).toBeTruthy();
     expect(screen.queryByText(/Backup created|✓/)).toBeNull();
     expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
 });
