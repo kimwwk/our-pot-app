@@ -2,10 +2,12 @@
 
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Loader2, Plus, Users } from "lucide-react";
+import { ArrowLeft, ChevronDown, Loader2, Users } from "lucide-react";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useMemberBalances } from "@/lib/data/hooks/useMemberBalances";
+import { useMembers } from "@/lib/data/hooks/useMembers";
 import { shown, type MemberBalance, type PotBalances } from "@/lib/data/member-balances";
+import { ManageMembersSheet } from "@/components/sheets/ManageMembersSheet";
 import { MemberDetailSheet } from "@/components/sheets/MemberDetailSheet";
 import { Member } from "@/lib/data/types";
 import { Button } from "@/components/ui/button";
@@ -16,10 +18,13 @@ import { AMBER, Amount, GREEN, MemberLeft, memberSentence, money } from "@/compo
 import { formatDate } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 
+/** Opened from Home and from Settings. The back arrow does the same as Android's back. */
 export default function MembersPage() {
-    const { account } = useAccount();
+    const { account, reloadAccount } = useAccount();
     const { balances, since, error } = useMemberBalances();
+    const { members } = useMembers();
     const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+    const [isManaging, setIsManaging] = useState(false);
     const router = useRouter();
     const currency = account?.currency || "GBP";
 
@@ -38,14 +43,22 @@ export default function MembersPage() {
         <div className="pt-4 pb-24 space-y-4">
             <div>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <h1 className="text-2xl font-extrabold tracking-tight text-foreground">Members</h1>
+                    <div className="flex items-center gap-1">
+                        <button
+                            onClick={() => router.back()}
+                            aria-label="Back"
+                            className="-my-0.5 -ml-2.5 h-10 w-10 rounded-full flex items-center justify-center text-foreground hover:bg-muted active:scale-95 transition-all"
+                        >
+                            <ArrowLeft className="h-5 w-5" />
+                        </button>
+                        <h1 className="text-2xl font-extrabold tracking-tight text-foreground">Members</h1>
+                    </div>
                     <Button
                         size="sm"
                         className="rounded-lg h-9 px-3 text-xs shrink-0"
-                        onClick={() => router.push("/settings")}
+                        onClick={() => setIsManaging(true)}
                     >
-                        <Plus className="h-3.5 w-3.5 mr-1.5" />
-                        Add Member
+                        Add or Edit
                     </Button>
                 </div>
                 {people.length > 0 && (
@@ -62,7 +75,7 @@ export default function MembersPage() {
                     icon={Users}
                     title="No members yet"
                     description="Add the people who share this pot to see how much each has left."
-                    action={{ label: "Add Members", onClick: () => router.push("/settings") }}
+                    action={{ label: "Add Members", onClick: () => setIsManaging(true) }}
                 />
             ) : (
                 <>
@@ -97,6 +110,13 @@ export default function MembersPage() {
                 member={selectedMember}
                 isOpen={!!selectedMember}
                 onClose={() => setSelectedMember(null)}
+            />
+
+            <ManageMembersSheet
+                isOpen={isManaging}
+                onClose={() => setIsManaging(false)}
+                members={members}
+                onUpdate={reloadAccount}
             />
         </div>
     );

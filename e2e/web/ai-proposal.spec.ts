@@ -251,7 +251,7 @@ test.describe('an expense the AI says a member paid', () => {
         await attachScreenshot(page, testInfo, '360-home-to-be-paid-back');
 
         await page.getByRole('link', { name: /Settings/ }).click();
-        await page.getByText('Manage Members').click();
+        await page.getByRole('button', { name: /Members/ }).click();
         await page.getByText('Ken', { exact: true }).click();
         const reimburse = page.getByRole('button', { name: 'Reimburse $25.00' });
         await expect(reimburse).toBeInViewport();

@@ -21,7 +21,7 @@ export function Amount({ children }: { children: string }) {
 
 /**
  * The one thing to know about a person in a pot: how much they have left, or
- * how much they need to put in. Home and the Members tab both show this line,
+ * how much they need to put in. Home and the Members page both show this line,
  * so they always use the same words. A removed person cannot put in any more,
  * so they are told what happened, not asked for money.
  */

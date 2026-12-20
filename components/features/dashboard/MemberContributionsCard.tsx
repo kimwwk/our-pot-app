@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemberBalances } from "@/lib/data/hooks/useMemberBalances";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
@@ -9,9 +10,9 @@ import { motion } from "framer-motion";
 import { MemberAvatar } from "@/components/common/MemberAvatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Amount, MemberLeft, money } from "@/components/features/members/MemberLeft";
-import { Users } from "lucide-react";
+import { ChevronRight, Users } from "lucide-react";
 
-/** Each person's line from the Members tab, those who need to put in first. */
+/** Each person's line from the Members page, those who need to put in first. A tap opens that page. */
 export function MemberContributionsCard() {
     const router = useRouter();
     const { balances, error } = useMemberBalances();
@@ -44,7 +45,7 @@ export function MemberContributionsCard() {
                 description="Add the people who share this pot to see how much each has left."
                 action={{
                     label: "Add Members",
-                    onClick: () => router.push("/settings")
+                    onClick: () => router.push("/members")
                 }}
             />
         );
@@ -62,19 +63,12 @@ export function MemberContributionsCard() {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: index * 0.05 }}
-                    className="relative overflow-hidden rounded-2xl bg-card px-4 py-3 shadow-md ring-1 ring-border"
+                    className="relative overflow-hidden rounded-2xl bg-card shadow-md ring-1 ring-border"
                 >
                     {/* Warning accent bar */}
                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-warning" />
 
-                    <div className="flex items-center gap-3">
-                        <MemberAvatar member={entry.member} size={40} />
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-foreground break-words">{entry.member.name}</p>
-                            <MemberLeft entry={entry} currency={currency} className="text-sm" />
-                            <ToBePaidBack entry={entry} currency={currency} />
-                        </div>
-                    </div>
+                    <PersonRow entry={entry} currency={currency} />
                 </motion.div>
             ))}
 
@@ -87,22 +81,28 @@ export function MemberContributionsCard() {
                             initial={{ opacity: 0, x: -8 }}
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ delay: (needToPutIn.length + index) * 0.05 }}
-                            className={cn(
-                                "px-4 py-3 flex items-center gap-3",
-                                index !== others.length - 1 && "border-b border-border"
-                            )}
+                            className={cn(index !== others.length - 1 && "border-b border-border")}
                         >
-                            <MemberAvatar member={entry.member} size={40} />
-                            <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold text-foreground break-words">{entry.member.name}</p>
-                                <MemberLeft entry={entry} currency={currency} className="text-sm" />
-                                <ToBePaidBack entry={entry} currency={currency} />
-                            </div>
+                            <PersonRow entry={entry} currency={currency} />
                         </motion.div>
                     ))}
                 </div>
             )}
         </div>
+    );
+}
+
+function PersonRow({ entry, currency }: { entry: MemberBalance; currency: string }) {
+    return (
+        <Link href="/members" className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50 active:bg-muted">
+            <MemberAvatar member={entry.member} size={40} />
+            <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground break-words">{entry.member.name}</p>
+                <MemberLeft entry={entry} currency={currency} className="text-sm" />
+                <ToBePaidBack entry={entry} currency={currency} />
+            </div>
+            <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0 text-muted-foreground" />
+        </Link>
     );
 }
 
