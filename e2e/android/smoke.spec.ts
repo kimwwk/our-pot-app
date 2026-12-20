@@ -165,6 +165,45 @@ test('an AI proposal is saved once when Approve is tapped twice, and Home shows 
     await expect(balanceHeading(page)).toHaveText(/-.*45\.50/);
 });
 
+test('an edit and a deletion by the AI write what the card shows, and Home shows the new balance', async () => {
+    await freshInstall();
+    const page = await launch(device);
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    const entries = () => query(page, 'SELECT * FROM transactions');
+    const [added] = await entries();
+
+    /** The AI suggests one change to the expense. The card says this, and the user approves. */
+    const approve = async (toolName: string, input: Record<string, unknown>, card: RegExp) => {
+        await mockAiApi(page, [
+            toolCalls({ toolName, input: { transactionId: added.id, ...input } }),
+            toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Corner Store' } }),
+            text('Done.'),
+        ]);
+        await page.getByRole('link', { name: /Agent/ }).click();
+        await page.getByPlaceholder(/Paste notes/).fill('Corner Store');
+        await page.getByRole('button', { name: /Parse/ }).click();
+
+        await expect(page.getByRole('list', { name: 'What will happen if you approve' })).toContainText(card);
+        await page.getByRole('button', { name: 'Reject this suggestion' }).evaluate((button) => button.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(500); // the card slides in
+        await test.info().attach(`${toolName}.png`, { body: await device.screenshot(), contentType: 'image/png' });
+
+        await page.getByRole('button', { name: 'check Approve' }).click();
+        await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+        expect(await wrongBalances(page)).toEqual([]);
+        await page.getByRole('link', { name: /Home/ }).click();
+    };
+
+    await approve('updateTransactionChangeRequest', { amount: 20 }, /Will be changed: Corner Store, \D*12\.34, Today .*, Groceries, .*; amount from \D*12\.34 to \D*20\.00\./);
+    const edited = { ...added, amount: 2000, updated_at: expect.any(String) };
+    expect(await entries()).toEqual([edited]);
+    await expect(balanceHeading(page)).toHaveText(/^-\D*20\.00$/);
+
+    await approve('deleteTransactionChangeRequest', {}, /Will be deleted: Corner Store, \D*20\.00, Today .*, Groceries, /);
+    expect(await entries()).toEqual([{ ...edited, deleted_at: expect.any(String) }]);
+    await expect(balanceHeading(page)).toHaveText(/^\D*0\.00$/);
+});
+
 test('the privacy policy in Settings opens in the phone\'s browser', async () => {
     await freshInstall();
     const page = await launch(device);
