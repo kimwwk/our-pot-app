@@ -92,6 +92,13 @@ jobs:
             ~/.android/adb*
           key: avd-${{ env.API_LEVEL }}-${{ env.IMAGE }}-x86_64
 
+      - name: Cache the WebView for an older Android
+        if: matrix.api_level != '34'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/our-pot-webview
+          key: webview-${{ hashFiles('e2e/android/update-webview.sh') }}
+
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0

@@ -21,7 +21,11 @@ webview_version() { # the first one listed: after an update, the one Android cam
     adb shell dumpsys package com.android.webview | awk -F= '/versionName=/ && !seen { print $2; seen = 1 }'
 }
 
+# The workflow keeps this folder, so that not every run downloads 223 MB.
+FILES=$HOME/.cache/our-pot-webview
+
 download() { # <address> <file> <sha256>; the site gives files as base64
+    if echo "$3  $2" | sha256sum --check --status 2> /dev/null; then return; fi
     curl --fail --silent --show-error --retry 3 --max-time 300 "$1?format=TEXT" | base64 -d > "$2"
     echo "$3  $2" | sha256sum --check --quiet
 }
@@ -30,14 +34,15 @@ version=$(webview_version)
 echo "This emulator's WebView has Chromium $version"
 if [ "${version%%.*}" -ge "$NEEDED" ]; then exit 0; fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-download "$APK_URL" "$work/webview.apk" "$APK_SHA256"
-download "$KEY_URL.pk8" "$work/testkey.pk8" "$KEY_SHA256"
-download "$KEY_URL.x509.pem" "$work/testkey.x509.pem" "$CERTIFICATE_SHA256"
+mkdir -p "$FILES"
+download "$APK_URL" "$FILES/webview.apk" "$APK_SHA256"
+download "$KEY_URL.pk8" "$FILES/testkey.pk8" "$KEY_SHA256"
+download "$KEY_URL.x509.pem" "$FILES/testkey.x509.pem" "$CERTIFICATE_SHA256"
+signed=$(mktemp --suffix .apk)
+trap 'rm -f "$signed"' EXIT
 apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-"$apksigner" sign --key "$work/testkey.pk8" --cert "$work/testkey.x509.pem" --out "$work/signed.apk" "$work/webview.apk"
-adb install -r "$work/signed.apk"
+"$apksigner" sign --key "$FILES/testkey.pk8" --cert "$FILES/testkey.x509.pem" --out "$signed" "$FILES/webview.apk"
+adb install -r "$signed"
 
 version=$(webview_version)
 echo "Now it has Chromium $version"
