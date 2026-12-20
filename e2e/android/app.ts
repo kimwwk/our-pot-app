@@ -99,7 +99,8 @@ export async function stop(device: AndroidDevice) {
 /** Close the app the way Android does to free memory, while another app's screen is in front of it. */
 export async function closeInBackground(device: AndroidDevice) {
     await expect.poll(async () => {
-        await device.shell(`am kill ${APP_ID}`); // only closes an app that is not in front
+        // Only closes an app that is not in front. Android 8.1 needs the user.
+        await device.shell(`am kill --user 0 ${APP_ID}`);
         return (await device.shell(`pidof ${APP_ID}`)).toString().trim();
     }, { timeout: 30_000 }).toBe('');
     await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
