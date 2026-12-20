@@ -14,6 +14,7 @@ import { gaveUpAfterToolErrors } from "@/lib/ai/tool-error-rounds";
 import { ChangeSetReviewWidget } from "./ChangeSetReviewWidget";
 import { AgentStateIndicator, deriveAgentState } from "./AgentStateIndicator";
 import { BrokenOffNotice } from "./BrokenOffNotice";
+import { DecisionNotice } from "./DecisionNotice";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ export function AgentTab() {
     agentChat.update({ db, pots: accounts, openPotId: account?.id, changeSet: changeSetContext });
   }, [agentChat, db, accounts, account?.id, changeSetContext]);
   useEffect(() => keepChat(agentChat), [agentChat, keepChat]);
-  const { messages, status, error } = useChat({ chat: agentChat.chat });
+  const { messages, status } = useChat({ chat: agentChat.chat });
 
   const [activeMode, setActiveMode] = useState<AgentMode>("direct");
   const [inputValue, setInputValue] = useState("");
@@ -74,9 +75,10 @@ export function AgentTab() {
 
   const handleSubmit = () => {
     if (!inputValue.trim()) return;
-    setLastSubmittedInput(inputValue); // Save for "Original Note" display
-    agentChat.sendNote(inputValue);
-    setInputValue("");
+    agentChat.sendNote(inputValue, () => {
+      setLastSubmittedInput(inputValue); // Save for "Original Note" display
+      setInputValue("");
+    });
   };
 
   const handleClear = () => {
@@ -148,16 +150,18 @@ export function AgentTab() {
 
     saveRejection(changeSetId);
     changeSetContext.transitionToRejected();
-    agentChat.answer({ did: "rejected" }, nothingLeft
+    agentChat.answer({ did: nothingLeft ? "closed" : "rejected" }, nothingLeft
       ? { success: false, message: buildContextAfterDecision({ status: "nothing_left" }) }
       : { success: false, rejected: true, message: buildContextAfterDecision({ status: "rejected_completely" }) });
   };
 
-  const isProcessing = status === "submitted" || status === "streaming";
+  // The AI still answers a decision, but that is nothing to wait for or to stop.
+  const decision = agentChat.decision(changeSetContext.status);
+  const isProcessing = !decision && (status === "submitted" || status === "streaming");
   // On the card: waiting for the user, or being saved.
   const isOnCard = changeSetContext.status === "pending_approval" || changeSetContext.status === "executing";
   // With a card on screen nothing is lost: the user can decide on it.
-  const brokeOff = agentChat.brokeOff() && !isOnCard;
+  const brokeOff = agentChat.brokeOff() && !isOnCard && !decision;
   const gaveUp = status === "ready" && !brokeOff && gaveUpAfterToolErrors(messages);
 
   if (!isInitialized || !account) {
@@ -375,8 +379,10 @@ export function AgentTab() {
             </motion.div>
           )}
 
+      {decision && <DecisionNotice decision={decision} />}
+
       {/* Agent State Indicator */}
-      {!gaveUp && !brokeOff && (
+      {!decision && !gaveUp && !brokeOff && (
         <AgentStateIndicator
           chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
           changeSetStatus={changeSetContext.status}
@@ -409,10 +415,10 @@ export function AgentTab() {
       {/* The user stopped the AI, or a request to it failed */}
       {brokeOff && (
         <BrokenOffNotice
-          error={error}
+          isFailure={status === "error"}
           lastStep={agentChat.lastStep}
           isNoteInField={unansweredNote !== null}
-          onSendAgain={agentChat.canSendAgain() && unansweredNote === null ? () => agentChat.sendAgain() : undefined}
+          onSendAgain={() => agentChat.sendAgain()}
         />
       )}
 
@@ -427,7 +433,7 @@ export function AgentTab() {
       )}
 
       {/* Simple empty state hint */}
-      {agentState === "idle" && !gaveUp && !brokeOff && (
+      {agentState === "idle" && !decision && !gaveUp && !brokeOff && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

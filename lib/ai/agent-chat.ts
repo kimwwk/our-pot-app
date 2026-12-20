@@ -18,9 +18,15 @@ interface App {
 
 /** What the user did last in the conversation, with the words they typed. */
 export interface UserStep {
-  did: "wrote_note" | "asked_for_changes" | "approved" | "approval_failed" | "rejected";
+  /** "closed": the card had nothing left to approve, and the user closed it. */
+  did: "wrote_note" | "asked_for_changes" | "approved" | "approval_failed" | "rejected" | "closed";
   words?: string;
 }
+
+/** Steps after which the user has nothing more to do. */
+const DECISIONS: UserStep["did"][] = ["approved", "rejected", "closed"];
+/** Statuses in which the AI has nothing suggested or begun to suggest. */
+const NOTHING_SUGGESTED: ChangeSetStatus[] = ["idle", "approved", "rejected"];
 
 /**
  * The messages without what the AI had only half said when its answer broke
@@ -49,6 +55,8 @@ export class AgentChat {
   private waiting: { tool: string; toolCallId: string } | null = null;
   /** The user stopped the last request. */
   private stopped = false;
+  /** What to do once the request that is being stopped has ended. */
+  private whenEnded: (() => void) | null = null;
 
   lastStep: UserStep | null = null;
 
@@ -59,12 +67,15 @@ export class AgentChat {
       body: () => potContextBody(this.pot()),
     }),
     // Tool results go back to the AI on their own, until its tool calls have
-    // failed a few rounds in a row: each resend is another paid AI call.
-    sendAutomaticallyWhen: shouldResendToAi,
+    // failed a few rounds in a row: each resend is another paid AI call. Not
+    // after Stop: the whole answer may have been here when the user tapped it.
+    sendAutomaticallyWhen: (chat) => !this.stopped && shouldResendToAi(chat),
     onToolCall: ({ toolCall }) => this.runTool(toolCall),
     onFinish: ({ isAbort, isError }) => {
       this.stopped = isAbort;
       if (isAbort || isError) this.chat.messages = withoutHalfAnswer(this.chat.messages);
+      if (this.whenEnded) queueMicrotask(this.whenEnded); // the chat has to finish this request first
+      this.whenEnded = null;
     },
   });
 
@@ -73,8 +84,20 @@ export class AgentChat {
     this.app = app;
   }
 
-  /** Sends what the user wrote, about the pot that is open. */
-  sendNote(text: string) {
+  /**
+   * Sends what the user wrote, about the pot that is open, and calls `onSent`.
+   * If the AI is still answering a decision, that ends first. If it has asked
+   * for approval by then, the note is not sent: the card goes first.
+   */
+  sendNote(text: string, onSent: () => void) {
+    if (this.isWorking()) {
+      if (!this.lastStep || !DECISIONS.includes(this.lastStep.did)) return;
+      this.whenEnded = () => {
+        if (!this.waiting) this.sendNote(text, onSent);
+      };
+      this.stop();
+      return;
+    }
     if (!this.app) return;
     if (this.potId !== this.app.openPotId && this.chat.messages.length > 0) {
       // The ids and the draft of the other pot are of no use in this one.
@@ -87,12 +110,14 @@ export class AgentChat {
     this.potId = this.app.openPotId;
     this.lastStep = { did: "wrote_note", words: text };
     this.chat.sendMessage({ role: "user", parts: [{ type: "text", text }] });
+    onSent();
   }
 
   /** Tells the AI what the user decided on the proposal that waits. */
   answer(step: UserStep, output: Record<string, unknown>) {
     if (!this.waiting) return;
     this.lastStep = step;
+    this.stopped = false;
     this.chat.addToolOutput({ ...this.waiting, output });
     this.waiting = null;
   }
@@ -102,9 +127,9 @@ export class AgentChat {
     this.chat.stop();
   }
 
-  /** Sends what the AI has not answered once more. */
+  /** Sends what the AI has not answered once more. A second tap does nothing. */
   sendAgain() {
-    this.chat.sendMessage();
+    if (this.brokeOff()) this.chat.sendMessage();
   }
 
   /** Whether the last request ended before the AI was done: the user stopped it, or it failed. */
@@ -119,14 +144,18 @@ export class AgentChat {
     return this.lastStep?.words ?? null;
   }
 
-  /** Whether the AI still has to answer what the user wrote, or correct what could not be saved. */
-  canSendAgain(): boolean {
-    return this.brokeOff() && !!this.lastStep && !["approved", "rejected"].includes(this.lastStep.did);
+  /**
+   * What the user decided last, for as long as the AI has nothing new. It may
+   * still be answering, but the user does not have to wait for that.
+   */
+  decision(proposal: ChangeSetStatus): UserStep | null {
+    if (!this.lastStep || !DECISIONS.includes(this.lastStep.did)) return null;
+    return NOTHING_SUGGESTED.includes(proposal) ? this.lastStep : null;
   }
 
-  /** Whether the AI is working or can be asked again, or there is a proposal that is not approved or rejected yet. */
+  /** Whether the AI is working or has to be asked again, or there is a proposal that is not approved or rejected yet. */
   isUnfinished(proposal: ChangeSetStatus): boolean {
-    return this.isWorking() || this.canSendAgain() || !["idle", "approved", "rejected"].includes(proposal);
+    return this.isWorking() || (this.brokeOff() && !this.decision(proposal)) || !NOTHING_SUGGESTED.includes(proposal);
   }
 
   private isWorking(): boolean {

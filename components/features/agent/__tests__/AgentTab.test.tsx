@@ -171,7 +171,7 @@ it.each([
     await waitFor(() => expect(toldTheAi()).toHaveLength(1));
     expect(mockReload).toHaveBeenCalledTimes(1);
     expect(toldTheAi()[0].output?.success).toBe(true);
-    await screen.findByText('Changes applied successfully');
+    await screen.findByText('The changes you approved are saved.');
     expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
     expect((await db.query('SELECT status FROM changesets')).values).toEqual([{ status: 'approved' }]);
     expect((await db.query(`SELECT amount FROM transactions WHERE description = 'Groceries'`)).values).toEqual([{ amount: 3000 }]);

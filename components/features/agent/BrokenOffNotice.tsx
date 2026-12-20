@@ -2,40 +2,41 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import type { UserStep } from "@/lib/ai/agent-chat";
 import { cn } from "@/lib/utils";
-import { decisionResult } from "./decision-result";
+import { decisionResult } from "./DecisionNotice";
 
 interface BrokenOffNoticeProps {
-  /** Why the request failed. None if the user stopped it. */
-  error?: Error;
+  /** The request failed. Otherwise the user stopped it. */
+  isFailure: boolean;
   lastStep: UserStep | null;
-  /** The user's note is in the text field again, so they can send it from there. */
+  /** The user's note is in the text field again, so they send it from there. */
   isNoteInField: boolean;
-  /** None if there is nothing the AI still has to answer. */
-  onSendAgain?: () => void;
+  onSendAgain: () => void;
 }
 
 function whatIsKept(lastStep: UserStep, isNoteInField: boolean): string | undefined {
   switch (lastStep.did) {
     case "wrote_note":
-      return isNoteInField ? "Your note is back in the text field." : "Your note is kept:";
+      return isNoteInField ? "Your note is back in the text field. Tap Parse to send it again." : "Your note is kept:";
     case "asked_for_changes":
       return "Your message and the suggestion are kept:";
-    default:
+    case "approval_failed":
       return decisionResult(lastStep);
+    default:
+      return `${decisionResult(lastStep)} The AI had not finished its next suggestion.`;
   }
 }
 
 /** The last request ended before the AI was done: says what is kept, and lets the user send it again. */
-export function BrokenOffNotice({ error, lastStep, isNoteInField, onSendAgain }: BrokenOffNoticeProps) {
+export function BrokenOffNotice({ isFailure, lastStep, isNoteInField, onSendAgain }: BrokenOffNoticeProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       role="status"
-      className={cn("space-y-3 rounded-xl border p-4", error ? "bg-destructive/10 border-destructive/20" : "bg-muted border-border")}
+      className={cn("space-y-3 rounded-xl border p-4", isFailure ? "bg-destructive/10 border-destructive/20" : "bg-muted border-border")}
     >
-      <p className={cn("text-sm font-medium break-words", error ? "text-destructive" : "text-foreground")}>
-        {error ? `Error: ${error.message}` : "You stopped the AI"}
+      <p className={cn("text-sm font-medium", isFailure ? "text-destructive" : "text-foreground")}>
+        {isFailure ? "The AI could not be reached." : "You stopped the AI."}
       </p>
       {lastStep && (
         <div className="space-y-1 text-sm text-foreground">
@@ -45,7 +46,7 @@ export function BrokenOffNotice({ error, lastStep, isNoteInField, onSendAgain }:
           )}
         </div>
       )}
-      {onSendAgain && (
+      {!isNoteInField && (
         <Button variant="outline" className="w-full h-11 rounded-xl font-bold" onClick={onSendAgain}>
           Send again
         </Button>

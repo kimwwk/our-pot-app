@@ -3,7 +3,6 @@
 import { motion } from "framer-motion";
 import {
     AlertCircle,
-    CheckCircle2,
     Loader2,
     Sparkles,
     Wrench,
@@ -13,7 +12,7 @@ import {
 import type { ChangeSetStatus, ExecutionError } from "@/lib/ai/types";
 import type { UserStep } from "@/lib/ai/agent-chat";
 import { isTransientError, isRecoverableError } from "@/lib/ai/errorClassification";
-import { decisionResult } from "./decision-result";
+import { decisionResult } from "./DecisionNotice";
 
 /**
  * BL-022: Agent State Display
@@ -25,7 +24,6 @@ import { decisionResult } from "./decision-result";
  * - Fixing: AI auto-recovering from error
  * - Stopped: the AI is done, without a proposal to review
  * - Error: Critical unrecoverable error
- * - Done: Completed successfully
  */
 
 export type AgentState =
@@ -36,7 +34,6 @@ export type AgentState =
     | "fixing"
     | "stopped"
     | "error"
-    | "done"
     | "invalid_input";
 
 interface AgentStateConfig {
@@ -101,13 +98,6 @@ const STATE_CONFIGS: Record<AgentState, AgentStateConfig> = {
         color: "text-destructive",
         bgColor: "bg-destructive/10",
     },
-    done: {
-        label: "Done",
-        description: "Changes applied successfully",
-        icon: <CheckCircle2 className="h-4 w-4" />,
-        color: "text-green-500",
-        bgColor: "bg-green-500/10",
-    },
     invalid_input: {
         label: "Invalid",
         description: "Request cannot be processed",
@@ -144,11 +134,6 @@ export function deriveAgentState(params: {
     // Pending approval state. The card shows once the AI's answer has ended.
     if (changeSetStatus === "pending_approval") {
         return isProcessing ? "proposing" : "pending_approval";
-    }
-
-    // Done state (recently approved)
-    if (changeSetStatus === "approved") {
-        return "done";
     }
 
     // Check if we're in fixing mode (building after error)

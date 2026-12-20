@@ -80,18 +80,6 @@ describe('AgentStateIndicator', () => {
             });
         });
 
-        describe('done state', () => {
-            it('should return done when changeSetStatus is approved', () => {
-                const state = deriveAgentState({
-                    chatStatus: 'ready',
-                    changeSetStatus: 'approved',
-                    lastError: null,
-                });
-
-                expect(state).toBe('done');
-            });
-        });
-
         describe('fixing state', () => {
             it('should return fixing when building after a transient error', () => {
                 const error: ExecutionError = {
@@ -446,7 +434,6 @@ describe('AgentStateIndicator', () => {
                     'fixing',
                     'stopped',
                     'error',
-                    'done',
                     'invalid_input',
                 ];
 

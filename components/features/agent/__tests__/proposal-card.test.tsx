@@ -148,7 +148,7 @@ const toldTheAi = () => mockChat.addToolOutput.mock.calls.map(([output]) => outp
 
 async function approve() {
     fireEvent.click(approveButton()!);
-    await screen.findByText('Changes applied successfully');
+    await screen.findByText('The changes you approved are saved.');
 }
 
 describe('the card says what approving will do', () => {
@@ -238,7 +238,7 @@ describe('the card says what approving will do', () => {
         await aiCalls(change('coffee', { categoryId: toys }), ['confirmChangeSet', { title: 'Toys' }]);
         await entries();
         await approve();
-        await screen.findByText('Parsed entries will appear here for review', {}, { timeout: 3000 }); // the proposal is cleared
+        await act(() => new Promise((resolve) => setTimeout(resolve, 1100))); // the proposal is cleared
 
         await aiCalls(change('coffee', { categoryId: toys, amount: 5.5 }), ['confirmChangeSet', { title: 'Toys again' }]);
 

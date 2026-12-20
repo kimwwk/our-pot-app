@@ -150,7 +150,7 @@ async function expectSavedOnce() {
     expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     expect(await rows('SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
     expect(toldTheAi()).toEqual([{ success: true, message: expect.stringContaining('approved and applied successfully') }]);
-    await screen.findByText('Changes applied successfully');
+    await screen.findByText('The changes you approved are saved.');
 }
 
 describe.each(Object.keys(DECISIONS) as Decision[])('Approve, then %s before the approval is saved', (second) => {
@@ -230,7 +230,7 @@ it('after a double tap, the next proposal holds only the new change', async () =
         button(/Approve/)();
     });
     await settle();
-    await screen.findByText(/Parsed entries will appear here/, {}, { timeout: 3000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100))); // the proposal is cleared
 
     await propose(expense(12, 'Beer'));
     await screen.findByText('1 change');

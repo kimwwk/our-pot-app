@@ -28,8 +28,14 @@ Also, a proposal the user rejected stayed saved as `pending_approval`.
 - "Proposing" and "Fixing" show only while the AI is working. If it stops without a new card, the tab
   says so. It says only what the app knows: what became of the user's last decision, and that nothing
   is waiting for approval.
-- While the AI works there is a Stop button, because a request can hang for as long as the connection
-  does, and leaving the tab no longer ends it.
+- After Approve, Reject or Close the tab says only what became of the changes, until the AI has
+  something new. The AI still answers the decision, but the user does not have to wait for that: it
+  cannot be stopped, an error is not shown, and a note the user writes ends it.
+- While the AI works on anything else there is a Stop button, because a request can hang for as long as
+  the connection does, and leaving the tab no longer ends it. After Stop the app does not ask the AI
+  again by itself, also if the whole answer was already there.
+- A request that failed is shown as "The AI could not be reached.", whatever the reason. The technical
+  text is not shown.
 - When the user stops a request or it fails, what they typed is kept. A note the AI has not begun to
   answer goes back to the text field, and sending it replaces the unanswered one. Anything else, such
   as what they asked to change, is shown with a Send again button, which goes on with the same
@@ -54,8 +60,8 @@ Also, a proposal the user rejected stayed saved as `pending_approval`.
 - No database change: the columns were already there. Proposals rejected in older versions stay
   `pending_approval`, because what the user decided was not saved.
 - After a request that failed, the AI gets what the user asked to change with Send again or with their
-  next note, also after leaving the tab. An approval or rejection it did not hear is not sent again: if
-  the user leaves the tab, the next visit is a new conversation.
+  next note, also after leaving the tab. An approval or rejection it did not hear goes with the next
+  note: if the user leaves the tab first, the next visit is a new conversation.
 - An unfinished conversation has no limit: it grows with every note until the user approves or rejects.
 
 ## [2026-12-19] No advertising ID
