@@ -1,8 +1,8 @@
-Our Pot is a shared expense tracker for couples. You both put money into one pot, and everyday costs come out of it. Our Pot keeps the record, so nobody has to remember what was spent or work out who should put money in next. It works just as well for a household or flatmates who keep a kitty.
+Our Pot is a shared expense tracker for couples. You both put money into one pot, and everyday costs come out of it. Our Pot keeps the record, so nobody has to remember what was spent or work out who should put money in next. It works just as well for a household or flatmates who keep a kitty. One phone keeps the pot: nobody else needs the app, and there is no sync between phones.
 
 Write what you spent the way you would text it, for example "groceries 82.40 at the market, paid from the pot", and the AI assistant drafts the entry with the amount, the date, a category and who paid. Nothing goes into your ledger until you approve it. Approve the draft, ask the assistant to change it, or reject it. One note can hold several expenses; you review them together.
 
-The assistant can also correct or delete an entry. Before you approve, you see that entry with the old and the new values, or exactly what will be deleted.
+The assistant can also correct or delete an entry. Before you approve, you see that entry with the old and the new values, or exactly what will be deleted. The assistant cannot record money put into the pot: you add that by hand.
 
 How the pot works
 • Members put money into the pot.
@@ -22,7 +22,7 @@ What you get
 • Back up the whole ledger to a file you save wherever you like, and restore it later.
 
 Good to know
-• One phone keeps the pot. The other members don't need the app: you record what they put in and what they paid. There is no sync between phones yet.
-• When you use the AI assistant, your message and the pot details it needs (such as member and category names and matching entries) are sent to our server and to OpenAI to draft the entry. Our server does not store them or write them to logs, and OpenAI is asked not to store them, though it may keep them for up to 30 days to check for abuse.
+• You record for everyone: what the others put in and what they paid.
+• When you use the AI assistant, your message and the pot details it needs (such as member and category names and the entries it looks up) are sent to our server and to OpenAI to draft the entry. Our server does not store them or write them to logs, and OpenAI is asked not to store them, though it may keep them for up to 30 days to check for abuse.
 • If backup is turned on in your Android settings, Android may also keep a copy of the app's data in your own Google account.
 • Anyone who has your backup file can read it, so keep it somewhere private.
