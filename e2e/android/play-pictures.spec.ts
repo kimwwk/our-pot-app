@@ -115,7 +115,7 @@ test('the screenshots for Google Play', async () => {
 
     const people = page.locator('div.space-y-3', { has: page.getByRole('heading', { name: 'Members' }) });
     await expect(people.getByText('Alex', { exact: true }).locator('..')).toContainText('$600.00');
-    await expect(people.getByText('Noor', { exact: true }).locator('..')).toContainText('$525.00');
+    await expect(people.getByText('Mia', { exact: true }).locator('..')).toContainText('$525.00');
     await expect(people.getByText('Sam', { exact: true }).locator('..')).toContainText('Low$375.00');
     await expect(people.getByText('Needs to top up $54.10')).toBeVisible();
     await scrollToTop(people, 28); // the buttons above it stay out: Voice does not work yet

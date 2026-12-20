@@ -1,18 +1,18 @@
 /**
  * The made-up pot in the Google Play pictures: three people who put money into one pot every
- * month for food and bills, Alex 200, Noor 175 and Sam 125, from two months ago until today,
+ * month for food and bills, Alex 200, Mia 175 and Sam 125, from two months ago until today,
  * which is always a 20th (see setDate in phone.ts). With three, Home shows two bars to compare
  * and one card marked "Low".
  *
  * Worked out by hand, with the groceries of 82.40 that the AI adds while the pictures are taken:
- * put in 1,500.00 (Alex 600, Noor 525, Sam 375), spent 1,287.30, so 429.10 each. Sam needs to top
+ * put in 1,500.00 (Alex 600, Mia 525, Sam 375), spent 1,287.30, so 429.10 each. Sam needs to top
  * up 54.10, and 212.70 is left in the pot.
  */
 import type { Page } from '@playwright/test';
 import { ulid } from 'ulid';
 import { execute, query } from '../app';
 
-const PEOPLE = ['Alex', 'Sam', 'Noor'] as const;
+const PEOPLE = ['Alex', 'Sam', 'Mia'] as const;
 type Who = 'The Pot' | (typeof PEOPLE)[number];
 
 /** How many days ago, or a day in an earlier month. */
@@ -38,7 +38,7 @@ const ENTRIES: Entry[] = [
     { when: 9, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: 11, name: 'Groceries', amount: 63.27, category: 'Groceries' },
     { when: 12, name: 'Monthly top-up', amount: 125, who: 'Sam' },
-    { when: 13, name: 'Monthly top-up', amount: 175, who: 'Noor' },
+    { when: 13, name: 'Monthly top-up', amount: 175, who: 'Mia' },
     { when: 13, name: 'Monthly top-up', amount: 200, who: 'Alex' },
 
     { when: { monthsAgo: 1, day: 21 }, name: 'Vet check-up', amount: 64.20, category: 'Pets' },
@@ -48,7 +48,7 @@ const ENTRIES: Entry[] = [
     { when: { monthsAgo: 1, day: 10 }, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: { monthsAgo: 1, day: 4 }, name: 'Groceries', amount: 91.12, category: 'Groceries' },
     { when: { monthsAgo: 1, day: 3 }, name: 'Monthly top-up', amount: 125, who: 'Sam' },
-    { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 175, who: 'Noor' },
+    { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 175, who: 'Mia' },
     { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 200, who: 'Alex' },
     { when: { monthsAgo: 1, day: 2 }, name: 'Bus passes', amount: 44.50, category: 'Transport' },
 
@@ -60,7 +60,7 @@ const ENTRIES: Entry[] = [
     { when: { monthsAgo: 2, day: 9 }, name: 'Takeaway', amount: 31.20, category: 'Dining Out' },
     { when: { monthsAgo: 2, day: 5 }, name: 'Groceries', amount: 102.35, category: 'Groceries' },
     { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 125, who: 'Sam' },
-    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 175, who: 'Noor' },
+    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 175, who: 'Mia' },
     { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 200, who: 'Alex' },
 ];
 
@@ -69,7 +69,7 @@ const MORE_CATEGORIES = { 'Café': 'coffee', 'Pets': 'paw-print', 'Internet & ph
 
 /** What the list of pots shows next to the one above. With four pots, the list covers the card behind it. */
 const OTHER_POTS = [
-    { name: 'Lisbon trip', icon: 'lucide:plane', currency: 'EUR', people: ['Alex', 'Sam', 'Noor', 'Eli'], putIn: 600, spent: 271.60 },
+    { name: 'Lisbon trip', icon: 'lucide:plane', currency: 'EUR', people: ['Alex', 'Sam', 'Mia', 'Eli'], putIn: 600, spent: 271.60 },
     { name: 'Date nights', icon: 'lucide:heart', currency: 'CAD', people: ['Alex', 'Sam'], putIn: 200, spent: 113.75 },
     { name: 'Beach week', icon: 'lucide:tree-palm', currency: 'GBP', people: ['Alex', 'Sam', 'Mia'], putIn: 450, spent: 304.80 },
 ];
