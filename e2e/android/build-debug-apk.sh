@@ -29,7 +29,7 @@ trap restore_tracked_files EXIT
 
 cd "$source_dir"
 npm ci --no-audit --no-fund
-NEXT_PUBLIC_BACKEND_URL="${NEXT_PUBLIC_BACKEND_URL:-http://localhost:9}" npm run build
+NEXT_PUBLIC_BACKEND_URL=http://localhost:9 npm run build
 npx cap sync android
 
 sed -i 's/applicationId "com.ourpot.app"/applicationId "com.ourpot.app.dev"/' "$gradle_file"

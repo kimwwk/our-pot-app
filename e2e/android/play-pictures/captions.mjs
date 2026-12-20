@@ -22,11 +22,11 @@ const SCREEN = { width: 1008, height: HEIGHT - BAND };
  * without half of the bar at the bottom.
  */
 const PICTURES = [
-    { name: '1-card', caption: ['Type it. Check it.', 'Approve it.'], rows: [89, 1635] },
+    { name: '1-card', caption: ['Type it. Check it.', 'Approve it.'], rows: [78, 1634] },
     { name: '2-home', caption: ['What’s left in the pot,', 'at a glance'], rows: [52, 1628] },
     { name: '3-members', caption: ['See what each', 'person has left'], rows: [60, 1596] },
-    { name: '4-note', caption: ['Write it the way', 'you would text it'], rows: [232, 1812] },
-    { name: '5-transactions', caption: ['Every expense,', 'month by month'], rows: [76, 1635] },
+    { name: '4-note', caption: ['Write it the way', 'you would text it'], rows: [226, 1866] },
+    { name: '5-transactions', caption: ['Every expense,', 'month by month'], rows: [72, 1636] },
     { name: '6-pots', caption: ['One pot per household,', 'trip or couple'], rows: [52, 1628] },
     { name: '7-backup', caption: ['Back up to a', 'file you keep'], rows: [360, 1920] },
 ];
@@ -55,7 +55,7 @@ const sheetHtml = (files, height) => `<!doctype html><style>
 
 const [from, to] = process.argv.slice(2);
 fs.mkdirSync(to, { recursive: true });
-const browser = await chromium.launch({ channel: process.env.CI ? 'chrome' : undefined });
+const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
 const files = [];
 for (const picture of PICTURES) {

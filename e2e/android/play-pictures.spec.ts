@@ -2,7 +2,8 @@
  * Takes the seven screenshots for Google Play on the real app, in one go on one pot, so the
  * numbers agree between them. Not part of a pull request's checks. To run it:
  *   gh workflow run android-smoke.yml --ref develop -f tests=play-pictures -R kimwwk/our-pot-app
- * The pictures are in the run's artifact android-smoke-report-34.
+ * The plain screenshots are in the run's artifact android-smoke-report-34. Then
+ * play-pictures/captions.mjs puts the captions on them.
  */
 import fs from 'fs';
 import { test, expect, type AndroidDevice, type Locator, type Page } from '@playwright/test';
@@ -13,7 +14,7 @@ import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addOtherPots, fillPot, phoneDay } from './play-pictures/pot';
 import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 
-/** Both notes went to the real AI, and it made the right card from them each time. */
+/** Both notes went to the real AI, and the card it made from them was right. */
 const NOTE = 'Groceries 82.40 yesterday';
 const LONGER_NOTE = 'Takeaway 36.50 and bus tickets 12.80 from the pot, Sam paid 45.90 for cat litter';
 
@@ -46,7 +47,8 @@ async function restart(width: number) {
     await stop(device);
     await setUpScreen(device, width);
     const page = await launch(device);
-    // The emulator's old WebView leaves out the app's blur, and shows its soft glow as a hard disc.
+    // The emulator's WebView (Chromium 113) skips the app's blur, and shows its soft glow as a hard
+    // disc. The ones that phones get from Google Play now draw it like this.
     await page.addStyleTag({ content: [40, 80].map((size) => `.blur-\\[${size}px\\] { filter: blur(${size}px) }`).join('\n') });
     return page;
 }
@@ -86,7 +88,7 @@ test('the screenshots for Google Play', async () => {
     ]);
     await page.getByRole('button', { name: /Parse/ }).click();
     await expect(page.getByRole('button', { name: 'check Approve' })).toBeVisible();
-    await scrollToTop(page.locator('div.bg-card', { hasText: 'Original Note' }));
+    await scrollToTop(page.locator('div.bg-card', { hasText: 'Original Note' }), 34);
     await screenshot(page, '1-card');
 
     await page.getByRole('button', { name: 'check Approve' }).click();
@@ -98,7 +100,6 @@ test('the screenshots for Google Play', async () => {
 
     page = await restart(400);
     await expect(balanceHeading(page)).toHaveText('$212.70');
-    console.log(await page.evaluate(() => [navigator.userAgent, ...[...document.styleSheets].flatMap((s) => [...s.cssRules]).flatMap((r) => [r, ...((r as CSSGroupingRule).cssRules ?? [])]).map((r) => r.cssText).filter((t) => /^\.blur-/.test(t)), getComputedStyle(document.querySelector('[class*="blur-[80px"]')!).filter]));
     await scrollToStart(page);
     await screenshot(page, '2-home');
 

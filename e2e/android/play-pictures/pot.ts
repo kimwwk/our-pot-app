@@ -10,12 +10,12 @@ import type { Page } from '@playwright/test';
 import { ulid } from 'ulid';
 import { execute, query } from '../app';
 
-export type Who = 'The Pot' | 'Alex' | 'Sam' | 'Robin';
+type Who = 'The Pot' | 'Alex' | 'Sam';
 
 /** How many days ago, or a day in an earlier month. */
-export type When = number | { monthsAgo: number; day: number };
+type When = number | { monthsAgo: number; day: number };
 
-export interface Entry {
+interface Entry {
     when: When;
     name: string;
     amount: number;
@@ -82,39 +82,32 @@ export async function phoneDay(page: Page, when: When): Promise<string> {
         : new Date(year, month - when.monthsAgo, when.day));
 }
 
-/** Add entries to the pot that is open. */
-export async function addEntries(page: Page, entries: Entry[]) {
-    const [pot] = await query(page, 'SELECT id FROM accounts ORDER BY created_at LIMIT 1');
+/** Turn the empty pot of a fresh install into the pot in the pictures. The app shows it after a restart. */
+export async function fillPot(page: Page) {
+    const [pot] = await query(page, 'SELECT id, created_at FROM accounts');
+    const now = String(pot.created_at);
+    const joined = (index: number) => new Date(Date.parse(now) + (index + 1) * 1000).toISOString();
+    await execute(page, [
+        `UPDATE accounts SET name = 'Home', currency = 'CAD', emoji = 'lucide:house';`,
+        ...['Alex', 'Sam'].map((name, index) => `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
+            VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(name)}, 'member', 0, '${joined(index)}', '${joined(index)}');`),
+        ...Object.entries(MORE_CATEGORIES).map(([name, icon]) => `INSERT INTO categories (id, account_id, name, icon, created_at, updated_at)
+            VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(name)}, 'lucide:${icon}', '${joined(0)}', '${joined(0)}');`),
+    ].join('\n'));
     const ids = async (table: string) => Object.fromEntries(
         (await query(page, `SELECT id, name FROM ${table} WHERE account_id = ?`, [pot.id])).map(({ id, name }) => [name, String(id)]));
     const members = await ids('members');
     const categories = await ids('categories');
 
     const rows = [];
-    for (const { when, name, amount, category, who = 'The Pot' } of entries) {
+    for (const { when, name, amount, category, who = 'The Pot' } of ENTRIES) {
         const date = await phoneDay(page, when);
         const type = category ? 'EXPENSE' : 'DEPOSIT';
-        const status = category && who !== 'The Pot' ? 'pending_reimbursement' : 'completed';
-        rows.push(`INSERT INTO transactions (id, account_id, member_id, category_id, type, amount, merchant, description, date, status, created_at, updated_at)
+        rows.push(`INSERT INTO transactions (id, account_id, member_id, category_id, type, amount, merchant, description, date, created_at, updated_at)
             VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(members[who])}, ${category ? quote(categories[category]) : 'NULL'}, '${type}', ${cents(amount)},
-            ${quote(name)}, ${quote(name)}, '${date}', '${status}', '${date}T12:00:00.000Z', '${date}T12:00:00.000Z');`);
+            ${quote(name)}, ${quote(name)}, '${date}', '${date}T12:00:00.000Z', '${date}T12:00:00.000Z');`);
     }
     await execute(page, rows.join('\n'));
-}
-
-/** Turn the empty pot of a fresh install into the pot in the pictures. The app shows it after a restart. */
-export async function fillPot(page: Page, people: Who[] = ['Alex', 'Sam']) {
-    const [pot] = await query(page, 'SELECT id, created_at FROM accounts');
-    const now = String(pot.created_at);
-    const joined = (index: number) => new Date(Date.parse(now) + (index + 1) * 1000).toISOString();
-    await execute(page, [
-        `UPDATE accounts SET name = 'Home', currency = 'CAD', emoji = 'lucide:house';`,
-        ...people.map((name, index) => `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
-            VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(name)}, 'member', 0, '${joined(index)}', '${joined(index)}');`),
-        ...Object.entries(MORE_CATEGORIES).map(([name, icon]) => `INSERT INTO categories (id, account_id, name, icon, created_at, updated_at)
-            VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(name)}, 'lucide:${icon}', '${joined(0)}', '${joined(0)}');`),
-    ].join('\n'));
-    await addEntries(page, ENTRIES);
 }
 
 /** The other pots in the list under "Current Pot". Older than the first one: the app opens the newest. */

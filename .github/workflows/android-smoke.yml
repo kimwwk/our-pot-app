@@ -80,8 +80,6 @@ jobs:
 
       - name: Build debug APK
         run: bash e2e/android/build-debug-apk.sh . build/candidate.apk
-        env:
-          NEXT_PUBLIC_BACKEND_URL: ${{ contains(inputs.tests, 'real-ai') && 'https://our-pot-api-beta.kivov-digital.workers.dev' || 'http://localhost:9' }}
 
       - name: Check the app asks for no advertising permission
         run: bash e2e/android/check-ad-permissions.sh build/candidate.apk
