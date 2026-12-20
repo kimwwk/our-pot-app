@@ -114,7 +114,7 @@ async function openWithProposal() {
 /** Each way to decide. Returns the last tap, with everything before it already done. */
 const DECISIONS = {
     Approve: () => button(/Approve/),
-    Discard: () => button('delete'),
+    Discard: () => button('Reject this suggestion'),
     'Request Changes': () => {
         fireEvent.click(screen.getByRole('button', { name: /Request Changes/ }));
         fireEvent.change(screen.getByPlaceholderText('Tell the AI what to change...'), { target: { value: 'It was 35' } });

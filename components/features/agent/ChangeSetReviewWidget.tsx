@@ -187,23 +187,28 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              {/* With very large text Reject goes to a line of its own. */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
                   variant="ghost"
-                  className="flex-1 min-w-0 shrink h-auto min-h-9 px-2 py-1 whitespace-normal rounded-lg text-muted-foreground text-sm"
+                  className="flex-1 min-w-min shrink h-auto min-h-9 p-1 whitespace-normal rounded-lg text-muted-foreground text-sm"
                   onClick={() => setShowModifyInput(true)}
                 >
-                  <span className="material-symbols-outlined mr-1.5 text-sm">chat_bubble</span>
+                  <span className="material-symbols-outlined">chat_bubble</span>
                   Request Changes
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-9 w-9 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                  onClick={onDiscard}
-                >
-                  <span className="material-symbols-outlined text-sm">delete</span>
-                </Button>
+                {!nothingToApprove && (
+                  // Not a bin: under "Will be deleted" that looks like it deletes the entry.
+                  <Button
+                    variant="ghost"
+                    aria-label="Reject this suggestion"
+                    className="h-auto min-h-9 p-1 rounded-lg text-muted-foreground text-sm"
+                    onClick={onDiscard}
+                  >
+                    <span className="material-symbols-outlined">close</span>
+                    Reject
+                  </Button>
+                )}
               </div>
             </div>
           </motion.div>

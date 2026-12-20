@@ -453,6 +453,8 @@ a card waits, the user can change the entry in another tab. In tests with the ol
   the entry as it is now.
 - If the entry is already deleted, or already as the AI wants it, the card says "Nothing will
   change". With nothing else on the card there is no Approve button, only Close.
+- The button that throws the proposal away is a cross with the word "Reject", not a bin. Under "Will
+  be deleted", a bin looks like the button that deletes the entry.
 - Approve appears once the entries are on screen, and hands `applyChangeSet` the entries as shown.
   It reads them again just before it writes. If one is different, it writes nothing and the AI is
   told the entry was modified. A deleted entry is left alone.

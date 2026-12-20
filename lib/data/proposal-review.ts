@@ -190,7 +190,9 @@ function changedFields(now: Transaction, after: Transaction, from: ReviewedEntry
     }
     if (from.amount !== to.amount) fields.push({ label: "Amount", from: from.amount, to: to.amount });
     if (from.day !== to.day) fields.push({ label: "Date", from: from.day, to: to.day });
-    if (now.category_id !== after.category_id) fields.push({ label: "Category", from: from.category.name, to: to.category.name });
+    // The AI may still name a category the user approved earlier by its temp- id.
+    const categoryAfter = after.category_id && (ledgerIdOfProposal(after.category_id) ?? after.category_id);
+    if (now.category_id !== categoryAfter) fields.push({ label: "Category", from: from.category.name, to: to.category.name });
     if (now.member_id !== after.member_id) fields.push({ label: payerLabel(now), from: from.payer, to: to.payer });
     return fields;
 }

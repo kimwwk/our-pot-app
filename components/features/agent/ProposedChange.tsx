@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 const OUTCOMES: Record<ReviewedChange["outcome"], { icon: string; words: string; className: string }> = {
   add: { icon: "add_circle", words: "Will be added", className: GREEN },
   change: { icon: "edit", words: "Will be changed", className: AMBER },
-  // Not a bin: that is the button that throws the proposal away.
   delete: { icon: "do_not_disturb_on", words: "Will be deleted", className: "text-red-700 dark:text-red-400" },
   nothing: { icon: "info", words: "Nothing will change", className: "text-muted-foreground" },
 };

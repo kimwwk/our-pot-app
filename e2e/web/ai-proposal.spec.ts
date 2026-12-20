@@ -72,7 +72,7 @@ test('discarding the proposal leaves the ledger unchanged and keeps the proposal
     const proposal = await snapshot(page, ['changesets', 'change_requests']);
     const requestsBefore = requests.length;
 
-    await page.getByRole('button', { name: 'delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Reject this suggestion' }).click();
 
     await expect(page.getByText('Groceries and beer')).toBeHidden();
     // The app tells the AI about the decision; check after that, so a late write would show.

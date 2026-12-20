@@ -290,7 +290,8 @@ export function mergeChangeRequest(
     operationType: existing.operationType,
     entityType: existing.entityType,
     entityId: existing.entityId,
-    currentData: existing.currentData,
+    // The row as it was for the latest suggestion: the card compares it with the row as it is now.
+    currentData: incoming.currentData ?? existing.currentData,
     proposedData: { ...existing.proposedData, ...incoming.proposedData },
   };
 }

@@ -226,6 +226,21 @@ describe('the card says what approving will do', () => {
         expect((await rows(`SELECT c.name FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.description = 'Blocks'`))).toEqual([{ name: 'Toys' }]);
     });
 
+    it('a category the user approved earlier, by the id it had in that proposal: not a change', async () => {
+        render(<App tab="Agent" />);
+        await screen.findByPlaceholderText(/Paste notes/);
+        await aiCalls(['createCategoryChangeRequest', { name: 'Toys', icon: '🧸' }]);
+        const toys = mockChat.addToolOutput.mock.calls[0][0].output!.entityId!;
+        await aiCalls(change('coffee', { categoryId: toys }), ['confirmChangeSet', { title: 'Toys' }]);
+        await entries();
+        await approve();
+        await screen.findByText('Parsed entries will appear here for review', {}, { timeout: 3000 }); // the proposal is cleared
+
+        await aiCalls(change('coffee', { categoryId: toys, amount: 5.5 }), ['confirmChangeSet', { title: 'Toys again' }]);
+
+        expect(await sentences()).toEqual(['Will be changed: Coffee, £4.50, Yesterday 18 Dec, Toys, paid by The Pot; amount from £4.50 to £5.50.']);
+    });
+
     it('a category or person that was removed keeps its name', async () => {
         await new CategoryRepository(db.asPlugin).softDelete(categoryIds.Entertainment);
         await new MemberRepository(db.asPlugin).softDelete('mina');
@@ -307,6 +322,43 @@ describe('an entry the user changed after the AI suggested something', () => {
             'Nothing will change: Coffee, £5.50, Yesterday 18 Dec, Dining Out, paid by The Pot. This entry is already like this.',
         ]);
         expect(approveButton()).toBeNull();
+    });
+
+    it('and then the AI suggests something else for it: the card no longer says it was changed since', async () => {
+        const { meanwhile } = await propose(change('coffee', { amount: 5.5 }));
+        await meanwhile(() => transactions.update('coffee', { amount: 600 }));
+        screen.getByText(CHANGED_SINCE);
+
+        fireEvent.click(screen.getByRole('button', { name: /Request Changes/ }));
+        fireEvent.change(screen.getByPlaceholderText('Tell the AI what to change...'), { target: { value: 'Make it 5.80' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        await waitFor(() => expect(screen.queryByRole('listitem')).toBeNull());
+        await aiCalls(change('coffee', { amount: 5.8 }), ['confirmChangeSet', { title: 'Coffee again' }]);
+
+        expect(await sentences()).toEqual(['Will be changed: Coffee, £6.00, Yesterday 18 Dec, Dining Out, paid by The Pot; amount from £6.00 to £5.80.']);
+    });
+
+    // Everything the card shows of an entry, changed one at a time.
+    it.each<[string, () => string | number | Promise<string>]>([
+        ['account_id', async () => (await createPot(db.asPlugin, { name: 'Trip', emoji: '✈️', currency: 'GBP' })).accountId],
+        ['type', () => 'DEPOSIT'],
+        ['amount', () => 600],
+        ['merchant', () => 'Tea'],
+        ['description', () => 'Tea'],
+        ['category_id', () => categoryIds.Groceries],
+        ['member_id', () => 'ken'],
+        ['date', () => '2026-12-17'],
+        ['status', () => 'reimbursed'],
+    ])('only its %s, just before the user taps Approve: the entry is not deleted', async (field, other) => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const value = await other();
+        await propose(remove('coffee'));
+        await db.run(`UPDATE transactions SET ${field} = ? WHERE id = 'coffee'`, [value]);
+
+        fireEvent.click(approveButton()!);
+
+        await waitFor(() => expect(toldTheAi()).toEqual([{ success: false, error: expect.stringContaining('modified by another operation') }]));
+        expect(await saved('coffee')).toMatchObject({ [field]: value, deleted_at: null });
     });
 
     it('in the moment between seeing the card and tapping Approve: nothing is written, and the AI is told', async () => {
@@ -415,7 +467,7 @@ describe('a proposal the user has decided on, read again from the database later
     it('thrown away: it still says what the user saw', async () => {
         await propose(...everything());
         const seen = await sentences();
-        fireEvent.click(screen.getByRole('button', { name: 'delete' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Reject this suggestion' }));
 
         await recordsMoveOn();
 
