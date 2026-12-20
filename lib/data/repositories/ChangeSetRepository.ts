@@ -78,10 +78,11 @@ export class ChangeSetRepository extends BaseRepository {
         );
     }
 
-    async updateStatus(id: string, status: string, reviewedAt?: string, rejectionReason?: string): Promise<void> {
+    /** The user did not approve it. `reason`: what they asked for instead. The proposal itself is kept. */
+    async reject(id: string, reason?: string): Promise<void> {
         await this.executeNonQuery(
-            `UPDATE changesets SET status = ?, reviewed_at = ?, rejection_reason = ? WHERE id = ?`,
-            [status, reviewedAt, rejectionReason, id]
+            `UPDATE changesets SET status = 'rejected', reviewed_at = ?, rejection_reason = ? WHERE id = ? AND status = 'pending_approval'`,
+            [new Date().toISOString(), reason ?? null, id]
         );
     }
 
@@ -108,11 +109,11 @@ export class ChangeSetRepository extends BaseRepository {
     // `shown` holds the entries to change or delete as the user saw them on the card, by id.
     // If one is different by now, nothing is written. An entry not in it counts as seen the
     // way it was when the AI proposed the change. An entry that was already deleted is left
-    // alone and counted in `skipped`.
+    // alone and its id is in `skipped`.
     async applyChangeSet(
         id: string,
         shown?: ReadonlyMap<string, EntryNow>
-    ): Promise<{ success: true; skipped?: number } | { success: false; error: ExecutionError }> {
+    ): Promise<{ success: true; skipped?: string[] } | { success: false; error: ExecutionError }> {
         // Step 1: Validate changeset exists and is in correct state
         const changeset = await this.getById(id);
         if (!changeset) {
@@ -181,7 +182,7 @@ export class ChangeSetRepository extends BaseRepository {
                     : value;
 
             const ledger = new TransactionRepository(this.db);
-            let skipped = 0;
+            const skipped: string[] = [];
 
             for (const req of ordered) {
                 if (req.entity_type === 'transaction' && req.operation_type !== 'create') {
@@ -200,7 +201,7 @@ export class ChangeSetRepository extends BaseRepository {
                         });
                     }
                     if (isGone(now)) {
-                        skipped++;
+                        skipped.push(entryId);
                         continue;
                     }
                 }
@@ -257,7 +258,7 @@ export class ChangeSetRepository extends BaseRepository {
                 }
             }
 
-            if (skipped === ordered.length) {
+            if (skipped.length === ordered.length) {
                 throw new Error('The transactions to change were not found: they are already deleted');
             }
 
@@ -271,7 +272,7 @@ export class ChangeSetRepository extends BaseRepository {
             // Capacitor SQLite handles transaction management internally
             await this.db.executeSet(statements);
 
-            return skipped ? { success: true, skipped } : { success: true };
+            return skipped.length ? { success: true, skipped } : { success: true };
 
         } catch (error) {
             console.error(`Failed to apply changeset ${id}`, error);

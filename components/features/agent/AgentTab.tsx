@@ -1,18 +1,16 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport } from "ai";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
-import { handleToolCall } from "@/lib/ai/transformation";
+import { AgentChat } from "@/lib/ai/agent-chat";
 import { ChangeSetRepository } from "@/lib/data/repositories/ChangeSetRepository";
 import type { EntryNow } from "@/lib/data/same-entry";
 import { buildContextAfterDecision, buildErrorContext } from "@/lib/ai/prompts";
-import { potContextBody } from "@/lib/ai/pot-context";
-import { gaveUpAfterToolErrors, shouldResendToAi } from "@/lib/ai/tool-error-rounds";
+import { gaveUpAfterToolErrors } from "@/lib/ai/tool-error-rounds";
 import { ChangeSetReviewWidget } from "./ChangeSetReviewWidget";
 import { AgentStateIndicator, deriveAgentState } from "./AgentStateIndicator";
 import { toast } from "sonner";
@@ -35,99 +33,24 @@ const trySayingSuggestions = [
 
 export function AgentTab() {
   const { db, isInitialized } = useSQLite();
-  const { account, reloadAccount } = useAccount();
+  const { account, accounts, reloadAccount } = useAccount();
   const changeSetContext = useChangeSet();
 
-  const dbRef = useRef(db);
-  const accountRef = useRef(account);
-  const isInitializedRef = useRef(isInitialized);
-  const changeSetContextRef = useRef(changeSetContext);
-
+  // Each visit to the tab is a new conversation, unless the last one is unfinished.
+  const { keptChat, keepChat } = changeSetContext;
+  const [agentChat] = useState(() => {
+    const last = keptChat();
+    return last?.isUnfinished(changeSetContext.status) ? last : new AgentChat();
+  });
   useEffect(() => {
-    dbRef.current = db;
-    accountRef.current = account;
-    isInitializedRef.current = isInitialized;
-    changeSetContextRef.current = changeSetContext;
-  }, [db, account, isInitialized, changeSetContext]);
-
-  const pendingConfirmationResolver = useRef<((result: unknown) => void) | null>(null);
+    agentChat.update({ db, pots: accounts, openPotId: account?.id, changeSet: changeSetContext });
+  }, [agentChat, db, accounts, account?.id, changeSetContext]);
+  useEffect(() => keepChat(agentChat), [agentChat, keepChat]);
+  const { messages, status, error } = useChat({ chat: agentChat.chat });
 
   const [activeMode, setActiveMode] = useState<AgentMode>("direct");
   const [inputValue, setInputValue] = useState("");
   const [lastSubmittedInput, setLastSubmittedInput] = useState("");
-
-  const {
-    messages,
-    sendMessage,
-    addToolOutput,
-    status,
-    error,
-  } = useChat({
-    // The body is added to every request, automatic resends after tool outputs
-    // included, and names the pot open at that moment.
-    // eslint-disable-next-line react-hooks/refs -- the ref is read when a request is sent, not during render
-    transport: new DefaultChatTransport({
-      api: process.env.NEXT_PUBLIC_BACKEND_URL + "/api/chat",
-      body: () => potContextBody(accountRef.current),
-    }),
-    // Tool results go back to the AI on their own, until its tool calls have
-    // failed a few rounds in a row: each resend is another paid AI call.
-    sendAutomaticallyWhen: shouldResendToAi,
-    async onToolCall({ toolCall }) {
-      const currentDb = dbRef.current;
-      const currentAccount = accountRef.current;
-
-      if (!currentDb || !currentAccount) {
-        addToolOutput({
-          tool: toolCall.toolName,
-          toolCallId: toolCall.toolCallId,
-          state: "output-error",
-          errorText: `Database or account not initialized`,
-        });
-        return;
-      }
-
-      const result = await handleToolCall(
-        toolCall.toolName,
-        toolCall.input,
-        {
-          db: currentDb,
-          accountId: currentAccount.id,
-          currency: currentAccount.currency,
-          changeSetActions: {
-            addChangeRequest: changeSetContextRef.current.addChangeRequest,
-            removeChangeRequest: changeSetContextRef.current.removeChangeRequest,
-            transitionToPendingApproval: changeSetContextRef.current.transitionToPendingApproval,
-            resetChangeSet: changeSetContextRef.current.resetChangeSet,
-            getBufferAsArray: changeSetContextRef.current.getBufferAsArray,
-          },
-        }
-      );
-
-      if (result.type === 'success') {
-        addToolOutput({
-          tool: toolCall.toolName,
-          toolCallId: toolCall.toolCallId,
-          output: result.output,
-        });
-      } else if (result.type === 'error') {
-        addToolOutput({
-          tool: toolCall.toolName,
-          toolCallId: toolCall.toolCallId,
-          state: "output-error",
-          errorText: result.errorText,
-        });
-      } else if (result.type === 'pause') {
-        pendingConfirmationResolver.current = (resultData: unknown) => {
-          addToolOutput({
-            tool: toolCall.toolName,
-            toolCallId: toolCall.toolCallId,
-            output: resultData,
-          });
-        };
-      }
-    },
-  });
 
   const handleModeChange = (mode: AgentMode) => {
     const modeConfig = modes.find(m => m.id === mode);
@@ -141,10 +64,7 @@ export function AgentTab() {
   const handleSubmit = () => {
     if (!inputValue.trim()) return;
     setLastSubmittedInput(inputValue); // Save for "Original Note" display
-    sendMessage({
-      role: "user",
-      parts: [{ type: "text", text: inputValue }],
-    });
+    agentChat.sendNote(inputValue);
     setInputValue("");
   };
 
@@ -154,93 +74,77 @@ export function AgentTab() {
 
   /** `shown`: the entries to change or delete, as the card showed them. */
   const handleApprove = async (shown: ReadonlyMap<string, EntryNow>) => {
-    const currentDb = dbRef.current;
-    const currentAccount = accountRef.current;
     const changeSetId = changeSetContext.currentChangeSetId;
+    if (!db || !changeSetId || !changeSetContext.takeDecision(changeSetId)) return;
 
-    if (!currentDb || !currentAccount || !changeSetId) {
-      return;
-    }
-    if (!changeSetContext.takeDecision(changeSetId)) return;
-
+    changeSetContext.transitionToExecuting();
     try {
-      const repo = new ChangeSetRepository(currentDb);
-      const result = await repo.applyChangeSet(changeSetId, shown);
+      const result = await new ChangeSetRepository(db).applyChangeSet(changeSetId, shown);
 
       if (result.success) {
         changeSetContext.transitionToApproved();
         // Home and the pot list show the account's balance. Not awaited: the
         // changes are saved whether or not this works.
         reloadAccount().catch((err) => console.error("Failed to reload the account", err));
-        if (pendingConfirmationResolver.current) {
-          pendingConfirmationResolver.current({
-            success: true,
-            message: buildContextAfterDecision({
-              status: "approved",
-              results: {
-                summary: result.skipped
-                  ? `${result.skipped} of the changes did nothing, because the transaction was already deleted`
-                  : "All changes applied successfully",
-              },
-            }),
-          });
-          pendingConfirmationResolver.current = null;
-        }
+        agentChat.answer({
+          success: true,
+          message: buildContextAfterDecision({
+            status: "approved",
+            results: {
+              summary: result.skipped
+                ? `These transactions were already deleted, so their changes did nothing: ${result.skipped.join(", ")}`
+                : "All changes applied successfully",
+            },
+          }),
+        });
       } else {
         changeSetContext.transitionToExecutionFailed(result.error);
-        if (pendingConfirmationResolver.current) {
-          pendingConfirmationResolver.current({
-            success: false,
-            error: buildErrorContext(result.error),
-          });
-          pendingConfirmationResolver.current = null;
-        }
+        agentChat.answer({ success: false, error: buildErrorContext(result.error) });
       }
     } catch {
       changeSetContext.transitionToExecutionFailed();
-      if (pendingConfirmationResolver.current) {
-        pendingConfirmationResolver.current({
-          success: false,
-          error: "An unexpected error occurred. Please try again.",
-        });
-        pendingConfirmationResolver.current = null;
-      }
+      agentChat.answer({ success: false, error: "An unexpected error occurred. Please try again." });
     }
+  };
+
+  /** Keeps with the proposal that the user did not approve it, and what they asked for instead. */
+  const saveRejection = (changeSetId: string | null, reason?: string) => {
+    if (!db || !changeSetId) return;
+    // Not awaited: the AI is told whether or not this works.
+    new ChangeSetRepository(db).reject(changeSetId, reason)
+      .catch((err) => console.error("Failed to save the rejection", err));
   };
 
   const handleReject = (feedback?: string) => {
-    if (!changeSetContext.takeDecision(changeSetContext.currentChangeSetId)) return;
+    const changeSetId = changeSetContext.currentChangeSetId;
+    if (!changeSetContext.takeDecision(changeSetId)) return;
 
-    if (pendingConfirmationResolver.current) {
-      pendingConfirmationResolver.current({
-        success: false,
-        feedback: buildContextAfterDecision({
-          status: "rejected_with_feedback",
-          feedback: feedback || "User requested changes",
-        }),
-      });
-      pendingConfirmationResolver.current = null;
-      changeSetContext.transitionToBuilding();
-    } else {
-      changeSetContext.transitionToBuilding();
-    }
+    saveRejection(changeSetId, feedback);
+    changeSetContext.transitionToBuilding();
+    agentChat.answer({
+      success: false,
+      feedback: buildContextAfterDecision({
+        status: "rejected_with_feedback",
+        feedback: feedback || "User requested changes",
+      }),
+    });
   };
 
-  const handleDiscard = () => {
-    if (!changeSetContext.takeDecision(changeSetContext.currentChangeSetId)) return;
+  /** `nothingLeft`: the card had nothing to approve any more, and the user closed it. */
+  const handleDiscard = (nothingLeft: boolean) => {
+    const changeSetId = changeSetContext.currentChangeSetId;
+    if (!changeSetContext.takeDecision(changeSetId)) return;
 
+    saveRejection(changeSetId);
     changeSetContext.transitionToRejected();
-    if (pendingConfirmationResolver.current) {
-      pendingConfirmationResolver.current({
-        success: false,
-        rejected: true,
-        message: buildContextAfterDecision({ status: "rejected_completely" }),
-      });
-      pendingConfirmationResolver.current = null;
-    }
+    agentChat.answer(nothingLeft
+      ? { success: false, message: buildContextAfterDecision({ status: "nothing_left" }) }
+      : { success: false, rejected: true, message: buildContextAfterDecision({ status: "rejected_completely" }) });
   };
 
   const isProcessing = status === "submitted" || status === "streaming";
+  // On the card: waiting for the user, or being saved.
+  const isOnCard = changeSetContext.status === "pending_approval" || changeSetContext.status === "executing";
   const gaveUp = status === "ready" && gaveUpAfterToolErrors(messages);
 
   if (!isInitialized || !account) {
@@ -367,7 +271,7 @@ export function AgentTab() {
       {activeMode === "direct" && (
         <>
           {/* Collapsed Original Note (when pending approval) */}
-          {changeSetContext.status === "pending_approval" && lastSubmittedInput && (
+          {isOnCard && lastSubmittedInput && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -392,7 +296,7 @@ export function AgentTab() {
           )}
 
           {/* Smart Input Card (expanded when not pending approval) */}
-          {changeSetContext.status !== "pending_approval" && (
+          {!isOnCard && (
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -495,7 +399,7 @@ export function AgentTab() {
       )}
 
       {/* ChangeSet Review */}
-      {changeSetContext.status === "pending_approval" && !isProcessing && (
+      {isOnCard && !isProcessing && (
         <ChangeSetReviewWidget
           onApprove={handleApprove}
           onReject={handleReject}

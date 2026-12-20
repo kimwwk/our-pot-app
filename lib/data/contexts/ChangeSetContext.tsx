@@ -8,6 +8,7 @@ import type { ChangeSet as DbChangeSet, ChangeRequest as DbChangeRequest } from 
 import type { ChangeRequest, ChangeSetStatus, ChangeSetMetadata, ExecutionError } from "@/lib/ai/types";
 import { mergeChangeRequest } from "@/lib/ai/transformation";
 import { ProposalClosedError } from "@/lib/ai/proposal-closed";
+import type { AgentChat } from "@/lib/ai/agent-chat";
 
 // Re-export types for backward compatibility
 export type { ChangeRequest, ChangeSetStatus, ChangeSetMetadata };
@@ -30,12 +31,20 @@ export interface ChangeSetContextData {
   /** Whether the user has decided on this proposal. Its approval may still be being saved. */
   isDecided: (changeSetId: string | null) => boolean;
 
+  /**
+   * The conversation the proposal belongs to. Kept here and not in the Agent tab,
+   * so the AI still hears the decision of a user who left the tab and came back.
+   */
+  keptChat: () => AgentChat | null;
+  keepChat: (chat: AgentChat) => void;
+
   // Actions
   addChangeRequest: (key: string, request: Omit<ChangeRequest, "id" | "createdAt" | "executionOrder" | "changesetId">) => void;
   removeChangeRequest: (key: string) => void;
   resetChangeSet: () => void; // The AI's resetChangeSet: refused while the user is deciding
   transitionToPendingApproval: (metadata: ChangeSetMetadata, db: SQLiteDBConnection) => Promise<string>; // Returns changeset ID
   transitionToBuilding: () => void;
+  transitionToExecuting: () => void; // The user approved, and it is being saved
   transitionToApproved: () => void;
   transitionToRejected: (reason?: string) => void;
   transitionToExecutionFailed: (error?: ExecutionError) => void; // BUG-012: Accept classified error
@@ -53,11 +62,14 @@ const ChangeSetContext = createContext<ChangeSetContextData>({
   lastError: null,
   takeDecision: () => false,
   isDecided: () => false,
+  keptChat: () => null,
+  keepChat: () => {},
   addChangeRequest: () => {},
   removeChangeRequest: () => {},
   resetChangeSet: () => {},
   transitionToPendingApproval: async () => "",
   transitionToBuilding: () => {},
+  transitionToExecuting: () => {},
   transitionToApproved: () => {},
   transitionToRejected: () => {},
   transitionToExecutionFailed: () => {},
@@ -126,6 +138,12 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return true;
   }, []);
   const isDecided = useCallback((changeSetId: string | null) => !!changeSetId && decidedIdRef.current === changeSetId, []);
+
+  const chatRef = useRef<AgentChat | null>(null);
+  const keptChat = useCallback(() => chatRef.current, []);
+  const keepChat = useCallback((chat: AgentChat) => {
+    chatRef.current = chat;
+  }, []);
 
   /**
    * Get next execution order (current value, doesn't increment)
@@ -268,6 +286,8 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setStatus("building");
   }, [setStatus]);
 
+  const transitionToExecuting = useCallback(() => setStatus("executing"), [setStatus]);
+
   /**
    * Transition to approved after successful execution
    */
@@ -326,11 +346,14 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         lastError,
         takeDecision,
         isDecided,
+        keptChat,
+        keepChat,
         addChangeRequest,
         removeChangeRequest,
         resetChangeSet,
         transitionToPendingApproval,
         transitionToBuilding,
+        transitionToExecuting,
         transitionToApproved,
         transitionToRejected,
         transitionToExecutionFailed,

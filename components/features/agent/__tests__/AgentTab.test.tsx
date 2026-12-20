@@ -40,10 +40,14 @@ jest.mock('ai', () => ({
     lastAssistantMessageIsCompleteWithToolCalls: () => false,
 }));
 jest.mock('@ai-sdk/react', () => ({
-    useChat: ({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) => {
-        mockChat.onToolCall = onToolCall;
-        return { messages: [], sendMessage: jest.fn(), addToolOutput: mockChat.addToolOutput, status: 'ready', error: undefined };
+    Chat: class {
+        status = 'ready';
+        addToolOutput = mockChat.addToolOutput;
+        constructor({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) {
+            mockChat.onToolCall = onToolCall;
+        }
     },
+    useChat: () => ({ messages: [], status: 'ready', error: undefined }),
 }));
 
 const mockApp: { db: unknown } = { db: null };

@@ -7,18 +7,20 @@ import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { reviewProposal, type ProposalReview } from "@/lib/data/proposal-review";
+import { getTodayDateString } from "@/lib/utils";
 import { ProposedChange } from "./ProposedChange";
 
 interface ChangeSetReviewWidgetProps {
   /** Called with the entries to change or delete as the card shows them. */
   onApprove: (shown: ProposalReview["shown"]) => void;
   onReject: (feedback?: string) => void;
-  onDiscard: () => void;
+  /** `nothingLeft`: there was nothing to approve any more. */
+  onDiscard: (nothingLeft: boolean) => void;
   onModifyRequest: (message: string) => void;
 }
 
 export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModifyRequest }: ChangeSetReviewWidgetProps) {
-  const { getBufferAsArray, metadata, currentChangeSetId, isDecided } = useChangeSet();
+  const { status, getBufferAsArray, metadata, currentChangeSetId, isDecided } = useChangeSet();
   const { db } = useSQLite();
   const { account } = useAccount();
   const [isExpanded, setIsExpanded] = useState(true);
@@ -27,9 +29,17 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
   const [review, setReview] = useState<ProposalReview | null>(null);
   const [failedToRead, setFailedToRead] = useState(false);
 
+  const saving = status === "executing";
   const changes = useMemo(() => getBufferAsArray(), [getBufferAsArray]);
 
   const openPotId = account?.id;
+
+  // A card left open past midnight: its "Today" has become yesterday.
+  const [today, setToday] = useState(getTodayDateString);
+  useEffect(() => {
+    const timer = setInterval(() => setToday(getTodayDateString()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // What the card shows comes from the phone's own records, not from what the AI says.
   useEffect(() => {
@@ -49,7 +59,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
     return () => {
       stale = true;
     };
-  }, [changes, db, openPotId, currentChangeSetId, isDecided]);
+  }, [changes, db, openPotId, currentChangeSetId, isDecided, today]);
 
   if (changes.length === 0) return null;
 
@@ -157,7 +167,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                       <Button
                         size="sm"
                         onClick={handleModifySubmit}
-                        disabled={!modifyMessage.trim()}
+                        disabled={!modifyMessage.trim() || saving}
                         className="rounded-lg"
                       >
                         Send
@@ -172,17 +182,22 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
             <div className="p-4 border-t border-border space-y-2">
               <div className="flex gap-2">
                 {nothingToApprove ? (
-                  <Button variant="secondary" className="flex-1 h-11 rounded-xl font-bold" onClick={onDiscard}>
+                  <Button variant="secondary" className="flex-1 h-11 rounded-xl font-bold" onClick={() => onDiscard(true)}>
                     Close
                   </Button>
                 ) : review && !failedToRead && (
                   // Only with the entries on screen: nobody can approve what they do not see.
                   <Button
                     className="flex-1 h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
+                    disabled={saving}
                     onClick={() => onApprove(review.shown)}
                   >
-                    <span className="material-symbols-outlined mr-2 text-sm">check</span>
-                    Approve
+                    {saving ? "Saving..." : (
+                      <>
+                        <span className="material-symbols-outlined mr-2 text-sm">check</span>
+                        Approve
+                      </>
+                    )}
                   </Button>
                 )}
               </div>
@@ -192,6 +207,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                 <Button
                   variant="ghost"
                   className="flex-1 min-w-min shrink h-auto min-h-9 p-1 whitespace-normal rounded-lg text-muted-foreground text-sm"
+                  disabled={saving}
                   onClick={() => setShowModifyInput(true)}
                 >
                   <span className="material-symbols-outlined">chat_bubble</span>
@@ -203,7 +219,8 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
                     variant="ghost"
                     aria-label="Reject this suggestion"
                     className="h-auto min-h-9 p-1 rounded-lg text-muted-foreground text-sm"
-                    onClick={onDiscard}
+                    disabled={saving}
+                    onClick={() => onDiscard(false)}
                   >
                     <span className="material-symbols-outlined">close</span>
                     Reject

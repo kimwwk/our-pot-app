@@ -21,6 +21,7 @@ import { isTransientError, isRecoverableError } from "@/lib/ai/errorClassificati
  * - Proposing: AI building changeset
  * - Executing: Database operation in progress
  * - Fixing: AI auto-recovering from error
+ * - Stopped: the AI answered, or its request failed, without a proposal to review
  * - Error: Critical unrecoverable error
  * - Done: Completed successfully
  */
@@ -31,6 +32,7 @@ export type AgentState =
     | "pending_approval"
     | "executing"
     | "fixing"
+    | "stopped"
     | "error"
     | "done"
     | "invalid_input";
@@ -82,6 +84,13 @@ const STATE_CONFIGS: Record<AgentState, AgentStateConfig> = {
         color: "text-orange-500",
         bgColor: "bg-orange-500/10",
         animate: true,
+    },
+    stopped: {
+        label: "Nothing to approve",
+        description: "The AI stopped without a suggestion, so nothing was changed. Try again in other words.",
+        icon: <AlertCircle className="h-4 w-4" />,
+        color: "text-muted-foreground",
+        bgColor: "bg-muted",
     },
     error: {
         label: "Error",
@@ -145,15 +154,19 @@ export function deriveAgentState(params: {
         // If it was a transient error, AI can auto-retry
         // If recoverable, AI is fixing the changeset
         if (isTransientError(lastError) || isRecoverableError(lastError)) {
-            return "fixing";
+            return isProcessing ? "fixing" : "stopped";
         }
         // Critical error that AI signaled
         return "error";
     }
 
-    // Building or processing = proposing
-    if (changeSetStatus === "building" || isProcessing) {
+    if (isProcessing) {
         return "proposing";
+    }
+
+    // The AI is done, and the changes it was working on are not on a card
+    if (changeSetStatus === "building") {
+        return "stopped";
     }
 
     // Execution failed with critical error

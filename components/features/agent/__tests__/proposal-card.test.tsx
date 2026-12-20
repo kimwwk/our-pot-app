@@ -34,10 +34,14 @@ jest.mock('ai', () => ({
     lastAssistantMessageIsCompleteWithToolCalls: () => false,
 }));
 jest.mock('@ai-sdk/react', () => ({
-    useChat: ({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) => {
-        mockChat.onToolCall = onToolCall;
-        return { messages: [], sendMessage: jest.fn(), addToolOutput: mockChat.addToolOutput, status: 'ready', error: undefined };
+    Chat: class {
+        status = 'ready';
+        addToolOutput = mockChat.addToolOutput;
+        constructor({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) {
+            mockChat.onToolCall = onToolCall;
+        }
     },
+    useChat: () => ({ messages: [], status: 'ready', error: undefined }),
 }));
 const mockApp: { db: unknown } = { db: null };
 jest.mock('@/lib/data/contexts/SQLiteContext', () => ({ useSQLite: () => ({ db: mockApp.db, isInitialized: true }) }));
@@ -390,9 +394,12 @@ describe('an entry the user deleted after the AI suggested something', () => {
 
         await waitFor(() => expect(screen.queryByRole('listitem')).toBeNull());
         expect(await rows('SELECT * FROM transactions')).toEqual(before);
+        // The user did not turn the suggestion down: there was nothing left of it.
+        expect(toldTheAi()).toEqual([{ success: false, message: expect.stringContaining('nothing was left to change') }]);
+        expect(await rows('SELECT status FROM changesets')).toEqual([{ status: 'rejected' }]);
     });
 
-    it('next to another change: approving does only the other one, and the AI is told', async () => {
+    it('next to another change: approving does only the other one, and the AI is told which one did nothing', async () => {
         render(<App tab="Agent" />);
         await screen.findByPlaceholderText(/Paste notes/);
         await aiCalls(change('coffee', { amount: 5.5 }), remove('cinema'));
@@ -404,7 +411,7 @@ describe('an entry the user deleted after the AI suggested something', () => {
 
         expect((await saved('coffee')).amount).toBe(450);
         expect((await saved('cinema')).deleted_at).toBeTruthy();
-        expect(toldTheAi()).toEqual([{ success: true, message: expect.stringContaining('1 of the changes did nothing') }]);
+        expect(toldTheAi()).toEqual([{ success: true, message: expect.stringMatching(/already deleted, so their changes did nothing: coffee$/) }]);
         expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     });
 
@@ -414,6 +421,21 @@ describe('an entry the user deleted after the AI suggested something', () => {
         expect(await sentences()).toEqual(['Nothing will change. This entry is not in your records.']);
         expect(approveButton()).toBeNull();
     });
+});
+
+it('a card left open past midnight: what was "Today" is now "Yesterday"', async () => {
+    const timers = jest.spyOn(globalThis, 'setInterval');
+    await propose(add({ amount: 8, description: 'Milk', categoryId: categoryIds.Groceries }));
+    expect(await sentences()).toEqual([expect.stringContaining('Milk, £8.00, Today 19 Dec')]);
+
+    jest.setSystemTime(new Date(2026, 11, 20, 0, 0, 30));
+    const everyMinute = timers.mock.calls.find(([, delay]) => delay === 60_000)![0] as () => void;
+    act(() => everyMinute());
+
+    await screen.findByText('Yesterday, 19 Dec');
+    expect(await sentences()).toEqual([expect.stringContaining('Milk, £8.00, Yesterday 19 Dec')]);
+    await approve();
+    expect(await rows(`SELECT date FROM transactions WHERE description = 'Milk'`)).toEqual([{ date: '2026-12-19' }]);
 });
 
 it('when the records cannot be read, there is no Approve button', async () => {
@@ -468,6 +490,7 @@ describe('a proposal the user has decided on, read again from the database later
         await propose(...everything());
         const seen = await sentences();
         fireEvent.click(screen.getByRole('button', { name: 'Reject this suggestion' }));
+        await waitFor(async () => expect(await rows('SELECT status FROM changesets')).toEqual([{ status: 'rejected' }]));
 
         await recordsMoveOn();
 

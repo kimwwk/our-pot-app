@@ -1,5 +1,49 @@
 # Architecture & Design Decisions
 
+## [2026-12-19] The AI hears the decision of a user who left its tab, and rejections are saved
+
+**Context**: The proposal and its card live above the tabs, in `ChangeSetContext`. The conversation
+with the AI lived in the Agent tab and was gone when the user opened another tab. The card was still
+there when they came back, but nobody was left to tell the AI what they decided. Tests with the real
+AI SDK showed, for a user who left and came back:
+- *Request Changes*: the card went away, the AI never got the message, "Proposing" stayed, and the
+  old suggestion came back on the next card.
+- *Approve and Reject*: the entry was saved or left alone as it should be, but the AI was not told.
+- *Leaving while the AI was still working*: the same, and the tab looked as if nothing was going on.
+
+Also, a proposal the user rejected stayed saved as `pending_approval`.
+
+**Decision**:
+- A conversation is an object of its own, `AgentChat` (`lib/ai/agent-chat.ts`): the AI SDK's chat and
+  the request for approval that waits for an answer. `ChangeSetContext` keeps it next to the proposal.
+- The Agent tab goes on with the kept conversation if it is unfinished: the AI is working, or there is
+  a proposal that is not approved or rejected. Otherwise a visit to the tab starts a new conversation,
+  as before.
+- A conversation is about the pot that was open when the user wrote the note, also if they open
+  another pot while the card waits. A note written in another pot starts a new conversation.
+- Reject and Request Changes save the proposal as `rejected` with the time, and for Request Changes
+  what the user asked for in `rejection_reason`. Close on a card with nothing left to approve is also
+  saved as `rejected`, but the AI is told that nothing was left to change.
+- While an approval is being saved, the proposal is `executing` and the card's buttons are off.
+- "Proposing" and "Fixing" show only while the AI is working. If it stops without a new card, the tab
+  says so.
+
+**Alternatives**:
+- *Keep the chat in the root layout, with `useChat` there*: rejected. The AI SDK, about 420 kB of code,
+  would then load at every start of the app, also for users who never open the Agent tab.
+- *Keep one conversation until the app closes*: rejected. Each request sends the whole conversation, so
+  every new note would cost more.
+- *Save the conversation in the database*: not needed for this. A restart still drops a waiting card
+  and its conversation, as before.
+- *Tell the AI the decision in a new conversation*: rejected. It would not know what it had suggested,
+  or what the user had written.
+
+**Consequences**:
+- No database change: the columns were already there. Proposals rejected in older versions stay
+  `pending_approval`, because what the user decided was not saved.
+- If the request to the AI fails, for example without a connection, the tab shows the error. The AI
+  gets the decision with the user's next note.
+
 ## [2026-12-19] No advertising ID
 
 **Context**: The app shows no ads, but the Firebase Analytics library adds three advertising

@@ -28,6 +28,12 @@ function proposeTwoExpenses(categoryId: string) {
     ];
 }
 
+/** The proposal as saved before, now with what the user decided on it. */
+const decided = (proposal: Awaited<ReturnType<typeof snapshot>>, rejection_reason: string | null) => ({
+    ...proposal,
+    changesets: [{ ...proposal.changesets[0], status: 'rejected', rejection_reason, reviewed_at: expect.any(String) }],
+});
+
 async function askTheAgent(page: Page, note: string) {
     await page.getByRole('link', { name: /Agent/ }).click();
     await page.getByPlaceholder(/Paste notes/).fill(note);
@@ -64,7 +70,7 @@ test('nothing is written while the proposal waits for review, and approving appl
     await expect(page.getByRole('button', { name: /-\$57\.50 · \d+ members/ })).toBeVisible();
 });
 
-test('discarding the proposal leaves the ledger unchanged and keeps the proposal', async ({ page }) => {
+test('discarding the proposal leaves the ledger unchanged and keeps the proposal, as rejected', async ({ page }) => {
     await openApp(page);
     const ledgerBefore = await snapshot(page, LEDGER_TABLES);
     const requests = await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
@@ -78,11 +84,11 @@ test('discarding the proposal leaves the ledger unchanged and keeps the proposal
     // The app tells the AI about the decision; check after that, so a late write would show.
     await expect.poll(() => requests.length).toBeGreaterThan(requestsBefore);
     expect(await snapshot(page, LEDGER_TABLES)).toEqual(ledgerBefore);
-    expect(await snapshot(page, ['changesets', 'change_requests'])).toEqual(proposal);
+    await expect.poll(() => snapshot(page, ['changesets', 'change_requests'])).toEqual(decided(proposal, null));
     expect(proposal.change_requests).toHaveLength(2);
 });
 
-test('asking for changes leaves the ledger unchanged and keeps the proposal', async ({ page }) => {
+test('asking for changes leaves the ledger unchanged and keeps the proposal, with what the user asked for', async ({ page }) => {
     await openApp(page);
     const ledgerBefore = await snapshot(page, LEDGER_TABLES);
     const requests = await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
@@ -96,7 +102,51 @@ test('asking for changes leaves the ledger unchanged and keeps the proposal', as
 
     await expect.poll(() => requests.length).toBeGreaterThan(requestsBefore);
     expect(await snapshot(page, LEDGER_TABLES)).toEqual(ledgerBefore);
-    expect(await snapshot(page, ['changesets', 'change_requests'])).toEqual(proposal);
+    await expect.poll(() => snapshot(page, ['changesets', 'change_requests'])).toEqual(decided(proposal, 'The beer was 15'));
+});
+
+test('after leaving the tab and coming back, the AI gets what the user asks for and the next card shows its new suggestion', async ({ page }) => {
+    await openApp(page);
+    const categoryId = await groceriesId(page);
+    const loblaws = (amount: number) => toolCalls(
+        { toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount, merchant: 'Loblaws', description: 'Loblaws', categoryId } },
+        { toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } },
+    );
+    const requests = await mockAiApi(page, [
+        loblaws(45.5),
+        // It starts again, as the mock cannot know the id of the first suggestion.
+        toolCalls({ toolName: 'resetChangeSet', input: {} }),
+        loblaws(54.5),
+        text('Added the groceries.'),
+    ]);
+    const card = page.getByRole('list', { name: 'What will happen if you approve' });
+    await askTheAgent(page, 'Groceries 45.50 at Loblaws');
+    await page.getByRole('link', { name: /Home/ }).click();
+    await expect(balanceHeading(page)).toBeVisible();
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await expect(card).toContainText('$45.50');
+    expect(requests).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Request Changes' }).click();
+    await page.getByPlaceholder('Tell the AI what to change...').fill('It was 54.50');
+    await page.getByRole('button', { name: 'Send' }).click();
+
+    await expect(card).toContainText('$54.50');
+    await expect(card.getByRole('listitem')).toHaveCount(1);
+    expect(requests).toHaveLength(3);
+    expect(JSON.stringify(requests[1])).toContain('It was 54.50');
+    expect(JSON.stringify(requests[1])).toContain('Groceries 45.50 at Loblaws'); // still the same conversation
+
+    // The same for Approve.
+    await page.getByRole('link', { name: /Home/ }).click();
+    await expect(balanceHeading(page)).toBeVisible();
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await page.getByRole('button', { name: 'check Approve' }).click();
+    await expect.poll(() => requests.length).toBe(4);
+    expect(JSON.stringify(requests[3])).toContain('approved and applied successfully');
+    expect(await query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Loblaws', amount: 5450 }]);
+    expect(await query(page, 'SELECT status FROM changesets ORDER BY id')).toEqual([{ status: 'rejected' }, { status: 'approved' }]);
+    expect(await wrongBalances(page)).toEqual([]);
 });
 
 test('changes and the request for approval in one AI step: the card shows what approving writes', async ({ page }) => {

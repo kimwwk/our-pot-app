@@ -101,7 +101,7 @@ describe('AgentStateIndicator', () => {
                 };
 
                 const state = deriveAgentState({
-                    chatStatus: 'ready',
+                    chatStatus: 'submitted',
                     changeSetStatus: 'building',
                     lastError: error,
                 });
@@ -133,7 +133,7 @@ describe('AgentStateIndicator', () => {
                 };
 
                 const state = deriveAgentState({
-                    chatStatus: 'ready',
+                    chatStatus: 'submitted',
                     changeSetStatus: 'building',
                     lastError: error,
                 });
@@ -149,7 +149,7 @@ describe('AgentStateIndicator', () => {
                 };
 
                 const state = deriveAgentState({
-                    chatStatus: 'ready',
+                    chatStatus: 'submitted',
                     changeSetStatus: 'building',
                     lastError: error,
                 });
@@ -165,7 +165,7 @@ describe('AgentStateIndicator', () => {
                 };
 
                 const state = deriveAgentState({
-                    chatStatus: 'ready',
+                    chatStatus: 'submitted',
                     changeSetStatus: 'building',
                     lastError: error,
                 });
@@ -240,10 +240,23 @@ describe('AgentStateIndicator', () => {
             });
         });
 
+        describe('stopped state', () => {
+            const constraint: ExecutionError = { type: 'CONSTRAINT', code: 'FOREIGN_KEY_VIOLATION', message: 'FK constraint failed' };
+
+            it.each([
+                ['ready', null],
+                ['ready', constraint],
+                ['error', null],
+                ['error', constraint],
+            ] as const)('should return stopped when building while the chat is %s: the AI is not working on it', (chatStatus, lastError) => {
+                expect(deriveAgentState({ chatStatus, changeSetStatus: 'building', lastError })).toBe('stopped');
+            });
+        });
+
         describe('proposing state', () => {
             it('should return proposing when changeSetStatus is building without error', () => {
                 const state = deriveAgentState({
-                    chatStatus: 'ready',
+                    chatStatus: 'submitted',
                     changeSetStatus: 'building',
                     lastError: null,
                 });
@@ -363,7 +376,7 @@ describe('AgentStateIndicator', () => {
         describe('edge cases', () => {
             it('should handle null lastError correctly', () => {
                 const state = deriveAgentState({
-                    chatStatus: 'ready',
+                    chatStatus: 'submitted',
                     changeSetStatus: 'building',
                     lastError: null,
                 });
@@ -431,6 +444,7 @@ describe('AgentStateIndicator', () => {
                     'pending_approval',
                     'executing',
                     'fixing',
+                    'stopped',
                     'error',
                     'done',
                     'invalid_input',
