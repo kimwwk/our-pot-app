@@ -36,9 +36,6 @@ test.afterAll(async () => {
 
 async function screenshot(page: Page, name: string) {
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
-    // The emulator's WebView (Chromium 113) skips the app's blur, and shows its soft glow as a hard
-    // disc. The ones that phones get from Google Play now draw it like this.
-    await page.addStyleTag({ content: [40, 80].map((size) => `.blur-\\[${size}px\\] { filter: blur(${size}px) }`).join('\n') });
     await page.waitForTimeout(1_000); // cards slide in
     fs.writeFileSync(test.info().outputPath(`${name}.png`), await device.screenshot());
 }
@@ -49,7 +46,12 @@ const openTab = (page: Page, name: RegExp) => page.getByRole('link', { name }).c
 async function restart(width: number) {
     await stop(device);
     await setUpScreen(device, width);
-    return launch(device);
+    const page = await launch(device);
+    // The emulator's WebView (Chromium 113) skips the app's blur, and shows its soft glow as a hard
+    // disc. The ones that phones get from Google Play now draw it like this.
+    await page.addStyleTag({ content: [40, 80].map((size) => `.blur-\\[${size}px\\] { filter: blur(${size}px) }`).join('\n') });
+    await page.waitForTimeout(5_000); // after a start, the emulator shows old frames for some seconds
+    return page;
 }
 
 /** Scroll until this is just under the status bar, so that the row of modes above it is out of the picture. */
