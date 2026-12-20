@@ -22,7 +22,7 @@ const SCREEN = { width: 1008, height: HEIGHT - BAND };
  * without half of the bar at the bottom.
  */
 const PICTURES = [
-    { name: '1-card', caption: ['Type it. Check it.', 'Approve it.'], rows: [78, 1634] },
+    { name: '1-card', caption: ['Type it. Check it.', 'Approve it.'], rows: [54, 1616] },
     { name: '2-home', caption: ['What’s left in the pot,', 'at a glance'], rows: [52, 1628] },
     { name: '3-members', caption: ['See what each', 'person has left'], rows: [60, 1596] },
     { name: '4-note', caption: ['Write it the way', 'you would text it'], rows: [226, 1866] },
