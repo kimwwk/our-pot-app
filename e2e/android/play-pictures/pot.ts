@@ -4,8 +4,8 @@
  * which is always a 20th (see setDate in phone.ts).
  *
  * Worked out by hand, with the groceries of 82.40 that the AI adds while the pictures are taken:
- * put in 1,500.00 (Alex 900, Sam 600), spent 1,287.30, so 643.65 each. Alex has 256.35 left, Sam
- * needs to put in 43.65, and 212.70 is left in the pot.
+ * put in 1,500.00 (Alex 900, Sam 600), spent 1,287.30, so 643.65 each. Sam needs to top up 43.65,
+ * and 212.70 is left in the pot.
  */
 import type { Page } from '@playwright/test';
 import { ulid } from 'ulid';

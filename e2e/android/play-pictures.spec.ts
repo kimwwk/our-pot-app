@@ -118,10 +118,11 @@ test('the screenshots for Google Play', async () => {
     await screenshot(page, '5-pots');
 
     page = await restart(360);
-    await page.getByRole('link', { name: 'Members View Details' }).click();
-    await expect(page.getByRole('button', { name: 'Alex has $256.35 left: put in $900.00, used $643.65.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sam needs to put in $43.65: put in $600.00, used $643.65.' })).toBeVisible();
-    await scrollToStart(page);
+    const people = page.locator('div.space-y-3', { has: page.getByRole('heading', { name: 'Members' }) });
+    await expect(people.getByText('Alex', { exact: true }).locator('..')).toContainText('$900.00');
+    await expect(people.getByText('Sam', { exact: true }).locator('..')).toContainText('Low$600.00');
+    await expect(people.getByText('Needs to top up $43.65')).toBeVisible();
+    await scrollToTop(people, 34); // the buttons above it stay out: Voice does not work yet
     await screenshot(page, '3-members');
 
     await openTab(page, /Settings/);

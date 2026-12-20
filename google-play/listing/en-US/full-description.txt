@@ -6,12 +6,12 @@ The assistant can also correct or delete an entry. Before you approve, you see t
 
 How the pot works
 • Members put money into the pot.
-• Expenses are paid from the pot. If someone pays with their own money, it counts as put in until the pot pays them back.
-• All spending is split equally, and your share is what you used. Put in minus used is what you have left.
-• The home screen shows what's left in the pot, and how much each person has left or needs to put in.
+• Expenses are paid from the pot. If someone pays with their own money, the app shows what the pot has to pay them back.
+• Spending counts as shared equally. When someone's part is more than what they put in plus what the pot has to pay them back, they are marked Low, with the amount to top up.
+• The home screen shows what's left in the pot, how much each person has put in, and who needs to top up.
 
 What you get
-• A Members page with a card for each person: what they put in, what they used, and what they have left or need to put in.
+• Each person on the home screen: what they put in, and what the pot still has to pay them back.
 • The AI never changes your records without your approval.
 • No bank connection: you enter what you spend, or let the AI draft it.
 • No account or sign-up: open the app and start a pot.

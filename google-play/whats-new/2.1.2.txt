@@ -1,7 +1,7 @@
-• New Members page: what each person has left or needs to put in.
 • Before you approve, you see which entry the AI changes or deletes.
 • 19 currencies, including yen and won.
 • New icons. Transactions go back to your first entry.
+• Fixed: Home could say a member owed money when the pot owed them.
 • Fixed: restoring a backup a second time could say it worked but change nothing. If you restored more than once, check your records.
 • Fixed: backups could not be made on Android 10 and older.
 • Fixed: the app could fail to open after a reinstall or on a new phone.
