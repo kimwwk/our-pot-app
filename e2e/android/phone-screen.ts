@@ -46,8 +46,28 @@ export async function waitOnPhone(device: AndroidDevice, label: string | RegExp,
 }
 
 export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) {
-    const { x, y } = await waitOnPhone(device, label);
-    await device.shell(`input tap ${x} ${y}`);
+    await touch(device, await waitOnPhone(device, label));
+}
+
+/** A finger that stays down for a moment: Android 11's file list ignores `input tap`, which has no length. */
+async function touch(device: AndroidDevice, { x, y }: ScreenItem) {
+    await device.shell(`input swipe ${x} ${y} ${x} ${y} 80`);
+}
+
+async function expectGone(device: AndroidDevice, isIt: (item: ScreenItem) => boolean) {
+    await expect.poll(async () => {
+        const items = await readScreen(device); // empty when Android could not read the screen
+        return items.length > 0 && !items.some(isIt);
+    }, { timeout: 5_000 }).toBe(true);
+}
+
+/** Press back until this is gone from the phone's screen. The first press can just leave a text field. */
+export async function goBackFrom(device: AndroidDevice, label: RegExp) {
+    await waitOnPhone(device, label);
+    await expect(async () => {
+        await device.shell('input keyevent KEYCODE_BACK');
+        await expectGone(device, ({ text }) => label.test(text));
+    }).toPass({ timeout: 30_000 });
 }
 
 /**
@@ -57,8 +77,8 @@ export async function tapOnPhone(device: AndroidDevice, label: string | RegExp) 
 export async function openInFileList(device: AndroidDevice, name: string | RegExp) {
     const isInList = ({ id }: ScreenItem) => id === 'android:id/title';
     await expect(async () => {
-        const { x, y, text } = await waitOnPhone(device, name, isInList);
-        await device.shell(`input tap ${x} ${y}`);
-        await expect.poll(async () => (await readScreen(device)).some((item) => item.text === text && isInList(item)), { timeout: 5_000 }).toBe(false);
+        const item = await waitOnPhone(device, name, isInList);
+        await touch(device, item);
+        await expectGone(device, (other) => other.text === item.text && isInList(other));
     }).toPass({ timeout: 60_000 });
 }

@@ -8,7 +8,7 @@ import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addExpense } from '../ui';
 import { makeBackupFile } from './backup';
 import { addHousehold } from './household';
-import { openInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
+import { goBackFrom, openInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
 
 let device: AndroidDevice;
 
@@ -103,8 +103,7 @@ test('closing the save screen makes no backup, and the app says so', async () =>
     test.skip(!await hasSaveScreen(), 'Android 11 and newer have no save screen here');
     const page = await freshInstall();
     await tapCreateBackup(page);
-    await waitOnPhone(device, /^save$/i);
-    await device.shell('input keyevent KEYCODE_BACK');
+    await goBackFrom(device, /^save$/i);
 
     await expect(page.getByText('No backup was made, because you did not save the file.')).toBeVisible();
     await photograph('save-screen-closed.png');
