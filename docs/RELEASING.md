@@ -21,6 +21,7 @@ flowchart LR
 | Build Android AAB (Test) | by hand | production | `X.Y.Z` | workflow artifact only, **never upload it to Play** |
 | Build Android APK (Dev) | by hand | production | `X.Y.Z`, app id `com.ourpot.app.dev` | workflow artifact only |
 | Play status (read-only) | by hand, from `develop` | none | none | nothing: reads Play, writes the run summary |
+| Play listing (check or send) | by hand, from `develop`; send also needs the owner's approval of the run | none | none | check: nothing, reads Play, writes the run summary. send: the store listing on Play |
 
 Nothing runs on a push, tag, schedule or another workflow, and nothing moves a
 build from one track to another by itself. The Test AAB carries the production
@@ -32,7 +33,8 @@ production release needs.
 - **`develop`** is the default branch. Betas and production builds are made from
   it, and both workflows refuse to run from any other branch.
 - **`main`** is production. It is brought up to each production release
-  afterwards (see step 8 below), and Vercel deploys the production web app from it.
+  afterwards (see step 9 of the production release), and Vercel deploys the
+  production web app from it.
 - **Tags**: `vX.Y.Z-beta.N` are made only by Release Beta and `vX.Y.Z` only by
   Release Production. A tag ruleset stops `v*` tags from being moved or deleted;
   they are the record of what was tested and what shipped. `v*` tags do not start
@@ -40,9 +42,9 @@ production release needs.
 - **Play keys** are GitHub *environment* secrets, never repository secrets:
   `PLAY_BETA_SERVICE_ACCOUNT_JSON` in the `play-beta` environment (can only release
   to testing tracks) and `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` in the
-  `play-production` environment (can release to production). Both environments
-  only accept runs from `develop`, and `play-production` needs the owner's
-  approval for every run.
+  `play-production` environment (can release to production and change the store
+  listing). Both environments only accept runs from `develop`, and
+  `play-production` needs the owner's approval for every run.
 
 ## Version scheme
 
@@ -146,31 +148,40 @@ the opt-in link (see "Internal testers and the opt-in link" below).
    - `gh workflow run android-upgrade-check.yml --ref v2.1.2-beta.3 -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app`
 
    If it fails, do not ask the owner for the go.
-2. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`. It must be
+2. Check that `google-play/whats-new/X.Y.Z.txt` (e.g. `2.1.2.txt`) is on `develop`
+   with the text Google Play must show as What's new: for users, in plain words, at
+   most 500 characters. If it is missing or wrong, fix it in a PR first. The beta
+   does not need to contain the file: the run takes it from the `develop` commit it
+   was started from.
+3. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`. It must be
    the newest beta of its version.
-3. Run it:
+4. Run it:
    - GitHub → Actions → **Release Production (Play production track)** → Run
      workflow → Use workflow from **develop** → `beta_tag` = `v2.1.2-beta.3`, or
    - `gh workflow run release-production.yml --ref develop -f beta_tag=v2.1.2-beta.3 -R kimwwk/our-pot-app`
-4. First, before the owner is asked anything, the run stops (nothing built,
+5. First, before the owner is asked anything, the run stops (nothing built,
    tagged or released) if:
    - it was not started from `develop`, or `beta_tag` is not a beta tag;
    - `vX.Y.Z` already exists, or a newer `vX.Y.Z` is already in production;
    - the beta's commit is not on `develop`, or a newer beta of the same version
      exists (a phone on that newer beta would get older code over its data);
    - `package.json` at the tag is not `X.Y.Z`, or no successful Release Beta run
-     exists for that commit.
-5. Then the run waits for the owner: on its page, **Review deployments** →
-   `play-production` → **Approve and deploy**.
-6. After approval it stops again, before building, if
+     exists for that commit;
+   - the What's new file for `X.Y.Z` is missing, empty or over 500 characters.
+
+   After fixing a file on `develop`, start a **new** run. A re-run uses the old
+   commit, and so the old text.
+6. Then the run waits for the owner: read the What's new text in the run summary,
+   then **Review deployments** → `play-production` → **Approve and deploy**.
+7. After approval it stops again, before building, if
    `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` is not set or a newer beta was cut while
    it waited. Otherwise it rebuilds the beta's commit with the production API.
    Only the API address and the version (`2.1.2`, `2010299`) differ from the tested
    beta.
-7. It uploads to the production track, then tags the commit `vX.Y.Z` and creates
-   the GitHub release with the AAB attached. If the upload fails, nothing is
-   tagged and the run can be repeated.
-8. The owner or the coordinator (never a worker) then syncs `main`: create a branch
+8. It uploads to the production track with the What's new text, then tags the
+   commit `vX.Y.Z` and creates the GitHub release with the AAB attached. If the
+   upload fails, nothing is tagged and the run can be repeated.
+9. The owner or the coordinator (never a worker) then syncs `main`: create a branch
    at `vX.Y.Z` and open a PR from it into `main`. The first such PR also removes the
    old tag-triggered `build-android.yml` from `main`. Vercel then redeploys the
    production web app from `main`.
@@ -184,6 +195,78 @@ all users at once. If the owner wants more control, either:
 - switch to a staged rollout in a PR: on the "Upload to Play production" step set
   `status: inProgress` and `userFraction: 0.2` (20%), then raise, complete or halt
   the rollout in Play Console → Production.
+
+## The store listing (Play listing)
+
+The title, the two descriptions and the phone screenshots are files in this
+repository. Change them in a PR to `develop`; nothing reaches Google Play until
+someone runs the workflow in send mode.
+
+```
+google-play/
+  listing/en-US/            the folder name is the language of the listing
+    title.txt               at most 30 characters
+    short-description.txt   at most 80 characters
+    full-description.txt    at most 4,000 characters
+    phone-screenshots/      2 to 8 PNG or JPEG files, shown in the order of their names
+  whats-new/2.1.2.txt       one file per production version, at most 500 characters
+```
+
+### Check
+
+- GitHub → Actions → **Play listing (check or send)** → Run workflow → Use
+  workflow from **develop** → mode **check**, or
+- `gh workflow run play-listing.yml --ref develop -f mode=check -R kimwwk/our-pot-app`
+
+It changes nothing on Play. The run summary shows the language of the live listing
+and every difference between Google Play and the files, with the pictures. It also
+saves everything the listing has now (texts and pictures of all languages, icon,
+feature graphic, video link) as the artifact `live-listing`, kept for 90 days.
+
+It uses the beta key and waits for a running beta, like Play status. Do not start it
+while a second beta is queued.
+
+### Send
+
+1. Wait until the app version the texts describe is live: **Play status** shows
+   production as `PUBLISHED`. A send also refuses to work while Google reviews
+   another change, such as a release.
+2. In Play Console → **Publishing overview**, check that no changes are waiting that
+   must not go out. Google may send them for review together with the listing.
+3. Run the same workflow with mode **send**
+   (`gh workflow run play-listing.yml --ref develop -f mode=send -R kimwwk/our-pot-app`).
+   It starts with the check above. If nothing differs, it ends there.
+4. The owner reads the differences in the run summary, then **Review deployments** →
+   `play-production` → **Approve and deploy**.
+5. The run stops, with nothing changed, if the listing is no longer the one the check
+   saved. Otherwise it replaces the title, the two descriptions and, if they differ,
+   the phone screenshots, all in one Play edit. It reads the edit back and commits it
+   only if every part is the same as the files. Then it reads Google Play once more.
+   Any error before the commit leaves the listing as it was. The icon, feature
+   graphic, video, contact details, other languages and releases are never touched.
+6. People see the new listing after Google's review (hours, sometimes days).
+7. Type the **alternative texts** of new pictures in Play Console, on the store
+   listing page. Google's API has no way to set them.
+
+From the approval until the run ends, do not edit the app in Play Console and do not
+cut a beta: Google keeps only one of two changes made at the same time.
+A send and a production release never run together; the second waits. If it waits for
+a run nobody will approve, reject that run.
+
+A production release started while Google still reviews a new listing cancels that
+review and sends both for review together (Google's default), so the listing then takes
+longer.
+
+### Undo
+
+- **Google has not finished the review:** take the change back in Play Console →
+  **Publishing overview**.
+- **The new listing is live:** download the artifact `live-listing` from the run that
+  sent it (`gh run download <run id> -n live-listing -R kimwwk/our-pot-app`). In a PR,
+  replace the three texts and the whole `phone-screenshots` folder in
+  `google-play/listing/en-US` with those from the artifact's `en-US` folder. Merge it,
+  then send again. This goes through Google's review too, and the alternative texts
+  must be typed again.
 
 ## One-time setup (owner)
 
@@ -232,19 +315,33 @@ with "The caller does not have permission"; cut the beta again later.
 
 Repeat steps 2-6 of section 1 with these differences:
 - name the service account `play-production-uploader`;
-- in Play's App permissions for Our Pot, turn on only **Release to production,
-  exclude devices, and use Play App Signing**;
+- in Play Console → **Users and permissions → Invite new users**, leave everything
+  under **Account permissions** off. Under **App permissions → Add app → Our Pot →
+  Apply**, tick exactly these two:
+  1. **Release to production, exclude devices, and use Play App Signing** (for Release
+     Production);
+  2. **Manage store presence** (for Play listing, mode send). It also covers prices and
+     content ratings, which our workflows never touch; Google has no smaller permission
+     for the listing.
+
+  If Play Console also ticks **View app information (read-only)** by itself, leave it on;
 - store the key as `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` in the
   **play-production** environment.
 
 Until this key exists, Release Production stops before building, and nothing is
-tagged or released.
+tagged or released. Play listing can check but not send.
 
 ## First runs on Play
 
 - **"The caller does not have permission"**: Play has not applied the service
   account's permissions yet (this can take hours), or the account lacks the
   permission for that track. Check section 1 or 3, wait, and run again.
+- **Play listing (check) may not read the listing**: the beta key only has **Release
+  apps to testing tracks**. If the first check says "The caller does not have
+  permission", also tick **View app information (read-only)** for `play-beta-uploader`.
+- **"You already have changes in review"** (Play listing, send): Google is still
+  reviewing a release or another change. Nothing was changed; send again when Play
+  status shows the release as `PUBLISHED`.
 - **"Changes cannot be sent for review automatically"**: Play Console has other
   changes waiting or rejected (for example a store listing edit). Send or discard
   them in Play Console → Publishing overview, then run again. Alternatively, a PR
