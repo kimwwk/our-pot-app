@@ -1,17 +1,19 @@
 /**
- * The made-up pot in the Google Play pictures: two people who put money into one pot every
- * month for food and bills, Alex 300 and Sam 200, from two months ago until today,
- * which is always a 20th (see setDate in phone.ts).
+ * The made-up pot in the Google Play pictures: three people who put money into one pot every
+ * month for food and bills, Alex 200, Noor 175 and Sam 125, from two months ago until today,
+ * which is always a 20th (see setDate in phone.ts). With three, Home shows two bars to compare
+ * and one card marked "Low".
  *
  * Worked out by hand, with the groceries of 82.40 that the AI adds while the pictures are taken:
- * put in 1,500.00 (Alex 900, Sam 600), spent 1,287.30, so 643.65 each. Sam needs to top up 43.65,
- * and 212.70 is left in the pot.
+ * put in 1,500.00 (Alex 600, Noor 525, Sam 375), spent 1,287.30, so 429.10 each. Sam needs to top
+ * up 54.10, and 212.70 is left in the pot.
  */
 import type { Page } from '@playwright/test';
 import { ulid } from 'ulid';
 import { execute, query } from '../app';
 
-type Who = 'The Pot' | 'Alex' | 'Sam';
+const PEOPLE = ['Alex', 'Sam', 'Noor'] as const;
+type Who = 'The Pot' | (typeof PEOPLE)[number];
 
 /** How many days ago, or a day in an earlier month. */
 type When = number | { monthsAgo: number; day: number };
@@ -35,8 +37,9 @@ const ENTRIES: Entry[] = [
     { when: 5, name: 'Electricity bill', amount: 71.35, category: 'Utilities' },
     { when: 9, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: 11, name: 'Groceries', amount: 63.27, category: 'Groceries' },
-    { when: 12, name: 'Monthly top-up', amount: 200, who: 'Sam' },
-    { when: 13, name: 'Monthly top-up', amount: 300, who: 'Alex' },
+    { when: 12, name: 'Monthly top-up', amount: 125, who: 'Sam' },
+    { when: 13, name: 'Monthly top-up', amount: 175, who: 'Noor' },
+    { when: 13, name: 'Monthly top-up', amount: 200, who: 'Alex' },
 
     { when: { monthsAgo: 1, day: 21 }, name: 'Vet check-up', amount: 64.20, category: 'Pets' },
     { when: { monthsAgo: 1, day: 17 }, name: 'Electricity bill', amount: 68.90, category: 'Utilities' },
@@ -44,8 +47,9 @@ const ENTRIES: Entry[] = [
     { when: { monthsAgo: 1, day: 11 }, name: 'Groceries', amount: 78.46, category: 'Groceries' },
     { when: { monthsAgo: 1, day: 10 }, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: { monthsAgo: 1, day: 4 }, name: 'Groceries', amount: 91.12, category: 'Groceries' },
-    { when: { monthsAgo: 1, day: 3 }, name: 'Monthly top-up', amount: 200, who: 'Sam' },
-    { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 300, who: 'Alex' },
+    { when: { monthsAgo: 1, day: 3 }, name: 'Monthly top-up', amount: 125, who: 'Sam' },
+    { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 175, who: 'Noor' },
+    { when: { monthsAgo: 1, day: 2 }, name: 'Monthly top-up', amount: 200, who: 'Alex' },
     { when: { monthsAgo: 1, day: 2 }, name: 'Bus passes', amount: 44.50, category: 'Transport' },
 
     { when: { monthsAgo: 2, day: 27 }, name: 'Cleaning supplies', amount: 35.48, category: 'Household' },
@@ -55,8 +59,9 @@ const ENTRIES: Entry[] = [
     { when: { monthsAgo: 2, day: 10 }, name: 'Internet', amount: 54.99, category: 'Internet & phone' },
     { when: { monthsAgo: 2, day: 9 }, name: 'Takeaway', amount: 31.20, category: 'Dining Out' },
     { when: { monthsAgo: 2, day: 5 }, name: 'Groceries', amount: 102.35, category: 'Groceries' },
-    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 200, who: 'Sam' },
-    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 300, who: 'Alex' },
+    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 125, who: 'Sam' },
+    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 175, who: 'Noor' },
+    { when: { monthsAgo: 2, day: 3 }, name: 'Monthly top-up', amount: 200, who: 'Alex' },
 ];
 
 /** Next to the six that a new pot starts with. */
@@ -91,7 +96,7 @@ export async function fillPot(page: Page) {
     const joined = (index: number) => new Date(Date.parse(now) + (index + 1) * 1000).toISOString();
     await execute(page, [
         `UPDATE accounts SET name = 'Home', currency = 'CAD', emoji = 'lucide:house';`,
-        ...['Alex', 'Sam'].map((name, index) => `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
+        ...PEOPLE.map((name, index) => `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
             VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(name)}, 'member', 0, '${joined(index)}', '${joined(index)}');`),
         ...Object.entries(MORE_CATEGORIES).map(([name, icon]) => `INSERT INTO categories (id, account_id, name, icon, created_at, updated_at)
             VALUES (${quote(ulid())}, ${quote(String(pot.id))}, ${quote(name)}, 'lucide:${icon}', '${joined(0)}', '${joined(0)}');`),
