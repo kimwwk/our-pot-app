@@ -83,13 +83,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Cache emulator
+        if: matrix.api_level == '34' # Android 10 does not always survive a restart on another machine
         uses: actions/cache@v6
         id: avd-cache
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-${{ env.API_LEVEL }}-${{ env.IMAGE }}-x86_64-${{ hashFiles('e2e/android/update-webview.sh') }}
+          key: avd-${{ env.API_LEVEL }}-${{ env.IMAGE }}-x86_64
 
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
