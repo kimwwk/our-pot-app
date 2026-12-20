@@ -9,6 +9,7 @@ jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: () => 'android' 
 jest.mock('@/components/common/BottomNav', () => ({ BottomNav: () => null }));
 jest.mock('@/components/common/PotSwitcher', () => ({ PotSwitcher: () => null }));
 jest.mock('@/components/common/AnalyticsTracker', () => ({ AnalyticsTracker: () => null }));
+jest.mock('@/components/sheets/BackupAfterRestart', () => ({ BackupAfterRestart: () => null }));
 const mockMigrate = jest.fn();
 jest.mock('@/lib/data/migrations/migrate', () => ({ runMigrations: () => mockMigrate() }));
 jest.mock('@/lib/data/seed/seed', () => ({ seedData: async () => {} }));

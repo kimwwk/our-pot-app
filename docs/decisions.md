@@ -42,8 +42,12 @@ does not have one. The app can be installed from Android 7.
 - There, "Create Backup" opens Android's own save screen
   ([`ACTION_CREATE_DOCUMENT`](https://developer.android.com/training/data-storage/shared/documents-files#create-file)).
   The user picks a folder on the phone or an app such as Google Drive. This needs no permission.
-- The screen says "Backup created" only after the whole file is written, with the name the user gave it.
-  Closing the save screen says that no backup was made, and "Last backup" does not change.
+- The screen says "Backup created" only after the app wrote the whole file, read it back and found the
+  same content. If the place does not let the app read it back, the screen says that instead.
+- Without a file the screen says that no backup was made, and why. It only calls a file incomplete, by its
+  name, when the app had started to write to it: another file the user sees may be a good backup.
+- Android can close the app while its save screen is open. Android then still hands the file to the app when
+  it starts again, and the app opens the Backup screen with the result (`BackupAfterRestart.tsx`).
 - Capacitor has no plugin for the save screen, so the app has a small one of its own
   (`SaveFilePlugin.java`). It copies the file from the app's cache, and the app then deletes that copy.
 - Nothing changes on Android 11 and newer. The file plugin itself tells the app whether it may write to
@@ -54,11 +58,15 @@ does not have one. The app can be installed from Android 7.
 - *Write to the cache and open the share screen*: rejected. Android only tells the app which app was
   picked, not whether that app kept the file. Someone who then cancels in Google Drive would have no
   backup, and the screen could not say so. A phone may also have no app that saves a shared file.
+  For a file on the phone, the save screen has no such doubt. For a cloud app it has a smaller one, see below.
 - *The app's own folder on the shared storage*: rejected. Android deletes it with the app.
 - *The save screen on every Android version*: not done now. It would be one way instead of two, but it
   changes what people on Android 11 and newer are used to.
 
 **Consequences**:
+- A cloud app such as Google Drive uploads the file after the app has handed it over
+  ([Android's guide for such apps](https://developer.android.com/guide/topics/providers/create-document-provider)).
+  Our Pot cannot see whether that upload works, so the screen asks the user to check it in that app.
 - A pull request also runs the backup test on Android 10. It does not block merging.
 - The emulator of Android 10 has a WebView from 2019, which cannot run the app. The test first installs
   the one of Android 14 (`e2e/android/update-webview.sh`). Real phones get a new one from the Play Store.

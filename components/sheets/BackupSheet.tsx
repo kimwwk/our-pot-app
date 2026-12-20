@@ -7,20 +7,27 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { toast } from "sonner";
 import { Loader2, Download, Share2, AlertCircle } from "lucide-react";
 import { exportDatabase, getDatabaseStats, createBackupFilename } from "@/lib/data/export/db-backup-exporter";
-import { saveBackupFile, shareFile, userChoosesBackupPlace } from "@/lib/platform/file-operations";
+import { saveBackupFile, shareFile, userChoosesBackupPlace, type BackupOutcome } from "@/lib/platform/file-operations";
 import { isNativePlatform } from "@/lib/platform/platform-detect";
 
 interface BackupSheetProps {
     isOpen: boolean;
     onClose: () => void;
+    /** How a backup ended that was made before the app started again. */
+    earlier?: BackupOutcome | null;
 }
 
-export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
+/** "Last backup" only changes when a file was saved. */
+function updateLastBackupDate(outcome: BackupOutcome) {
+    if ('saved' in outcome) localStorage.setItem('lastBackupDate', new Date().toISOString());
+}
+
+export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProps) {
     const { db } = useSQLite();
     const [isExporting, setIsExporting] = useState(false);
-    const [backupComplete, setBackupComplete] = useState(false);
-    const [backupFileUri, setBackupFileUri] = useState<string | null>(null);
-    const [backupFilename, setBackupFilename] = useState<string | null>(null);
+    const [outcome, setOutcome] = useState<BackupOutcome | null>(null);
+    const saved = outcome && 'saved' in outcome ? outcome.saved : null;
+    const problem = outcome && 'problem' in outcome ? outcome.problem : null;
     const [stats, setStats] = useState<{
         transactionCount: number;
         categoryCount: number;
@@ -36,13 +43,14 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
             // Load database stats when sheet opens
             getDatabaseStats(db).then(setStats);
             userChoosesBackupPlace().then(setChoosesPlace);
-
-            // Reset backup state
-            setBackupComplete(false);
-            setBackupFileUri(null);
-            setBackupFilename(null);
         }
     }, [isOpen, db]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        if (earlier) updateLastBackupDate(earlier);
+        setOutcome(earlier);
+    }, [isOpen, earlier]);
 
     const handleExport = async () => {
         if (!db) {
@@ -51,6 +59,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
         }
 
         setIsExporting(true);
+        setOutcome(null);
 
         try {
             // Export the database
@@ -60,19 +69,10 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
             const filename = createBackupFilename();
 
             // Save the file
-            const saved = await saveBackupFile(dbData, filename);
-            if (!saved) {
-                toast.error('No backup was made, because you did not save the file.');
-                return;
-            }
-            setBackupFilename(saved.name);
-            setBackupFileUri(saved.uri ?? null);
-
-            // Store last backup timestamp in localStorage
-            localStorage.setItem('lastBackupDate', new Date().toISOString());
-
-            setBackupComplete(true);
-            toast.success(`Backup created: ${saved.name}`);
+            const result = await saveBackupFile(dbData, filename);
+            updateLastBackupDate(result);
+            setOutcome(result);
+            if ('saved' in result && !result.saved.notChecked) toast.success(`Backup created: ${result.saved.name}`);
 
             // On web, file is already downloaded
             // On native, we can show share button
@@ -85,10 +85,10 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
     };
 
     const handleShare = async () => {
-        if (!backupFileUri || !backupFilename) return;
+        if (!saved?.uri) return;
 
         try {
-            await shareFile(backupFileUri, backupFilename);
+            await shareFile(saved.uri, saved.name);
         } catch (error) {
             console.error('Share failed:', error);
             toast.error('Failed to share backup file');
@@ -126,7 +126,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
         >
             <div className="px-5 pb-6 space-y-6">
                 {/* Database Info */}
-                {stats && !backupComplete && (
+                {stats && !saved && (
                     <div className="space-y-3">
                         <div className="rounded-lg bg-muted/50 p-4 space-y-2">
                             <div className="flex justify-between text-sm">
@@ -150,7 +150,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                 )}
 
                 {/* Warning about encryption */}
-                {!backupComplete && (
+                {!outcome && (
                     <div className="flex gap-3 rounded-lg bg-amber-500/10 border border-amber-500/20 p-4">
                         <AlertCircle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
                         <div className="space-y-1">
@@ -165,7 +165,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                 )}
 
                 {/* Platform-specific info */}
-                {!backupComplete && (
+                {!outcome && (
                     <div className="text-sm text-muted-foreground">
                         {choosesPlace ? (
                             <p>💡 You choose where to save the file. A place outside this phone, such as Google Drive, also helps if you lose the phone.</p>
@@ -177,27 +177,36 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                     </div>
                 )}
 
+                {problem && (
+                    <div role="alert" className="rounded-lg border border-border p-4">
+                        <p className="text-sm font-medium break-words">{problem}</p>
+                    </div>
+                )}
+
                 {/* Success state */}
-                {backupComplete && (
+                {saved && (
                     <div className="space-y-4">
                         <div className="flex gap-3 rounded-lg bg-green-500/10 border border-green-500/20 p-4">
                             <div className="text-green-600 dark:text-green-400 text-2xl">✓</div>
-                            <div className="space-y-1">
+                            <div className="min-w-0 space-y-1">
                                 <p className="text-sm font-medium text-green-900 dark:text-green-100">
-                                    Backup created successfully
+                                    {saved.notChecked ? 'Backup saved, but not checked' : 'Backup created successfully'}
                                 </p>
-                                <p className="text-xs text-green-800 dark:text-green-200 font-mono">
-                                    {backupFilename}
+                                <p className="text-xs text-green-800 dark:text-green-200 font-mono break-words">
+                                    {saved.name}
                                 </p>
                                 {choosesPlace && (
                                     <p className="text-xs text-green-800 dark:text-green-200">
-                                        It is in the place you chose.
+                                        {saved.notChecked
+                                            ? 'The app wrote the whole file to the place you chose, but could not read it back to check it.'
+                                            : 'It is in the place you chose.'}
+                                        {' '}If that is Google Drive or a similar app, open it and check that the file has finished uploading.
                                     </p>
                                 )}
                             </div>
                         </div>
 
-                        {backupFileUri && (
+                        {saved.uri && (
                             <Button
                                 onClick={handleShare}
                                 className="w-full h-12 text-base"
@@ -211,7 +220,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                 )}
 
                 {/* Action Buttons */}
-                {!backupComplete && (
+                {!saved && (
                     <Button
                         onClick={handleExport}
                         disabled={isExporting || !db}
@@ -231,7 +240,7 @@ export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
                     </Button>
                 )}
 
-                {backupComplete && (
+                {saved && (
                     <Button
                         onClick={onClose}
                         className="w-full h-12 text-base"

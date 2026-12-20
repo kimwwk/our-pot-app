@@ -74,7 +74,11 @@ export async function launch(device: AndroidDevice, shown: (page: Page) => Locat
     await expect.poll(() => appWebViews(device).length, { message: 'the app from before is still running', timeout: 30_000 }).toBe(0);
     const output = (await device.shell(`am start -W -n ${APP_ID}/${MAIN_ACTIVITY}`)).toString();
     if (/Error|Exception/.test(output)) throw new Error(`The app did not start:\n${output}`);
+    return waitForApp(device, shown);
+}
 
+/** The app's page, when it shows this. For when Android started the app itself. */
+export async function waitForApp(device: AndroidDevice, shown: (page: Page) => Locator): Promise<Page> {
     const deadline = Date.now() + 60_000;
     let seen = 'no WebView of the app';
     while (Date.now() < deadline) {
@@ -89,6 +93,15 @@ export async function launch(device: AndroidDevice, shown: (page: Page) => Locat
 /** Kill the app the way Android does, and wait until its WebView is gone. */
 export async function stop(device: AndroidDevice) {
     await device.shell(`am force-stop ${APP_ID}`);
+    await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
+}
+
+/** Close the app the way Android does to free memory, while another app's screen is in front of it. */
+export async function closeInBackground(device: AndroidDevice) {
+    await expect.poll(async () => {
+        await device.shell(`am kill ${APP_ID}`); // only closes an app that is not in front
+        return (await device.shell(`pidof ${APP_ID}`)).toString().trim();
+    }, { timeout: 30_000 }).toBe('');
     await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
 }
 
