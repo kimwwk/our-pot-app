@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react"
 import { motion } from "framer-motion"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
 import { getAppInfo, type AppInfo } from "@/lib/utils/app-info"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -10,7 +11,6 @@ import { useTheme } from "next-themes"
 import { BackupSheet } from "@/components/sheets/BackupSheet"
 import { RestoreSheet } from "@/components/sheets/RestoreSheet"
 import { ManageCategoriesSheet } from "@/components/sheets/ManageCategoriesSheet"
-import { ManageMembersSheet } from "@/components/sheets/ManageMembersSheet"
 import { PotSheet, type PotInput } from "@/components/sheets/PotSheet"
 import { useCategories } from "@/lib/data/hooks/useCategories"
 import { useMembers } from "@/lib/data/hooks/useMembers"
@@ -24,13 +24,13 @@ import { cn } from "@/lib/utils"
 import { PRIVACY_POLICY_URL } from "@/lib/constants/links"
 
 export function SettingsTab() {
+  const router = useRouter()
   const { theme, setTheme } = useTheme()
   const { account, reloadAccount } = useAccount()
   const { db } = useSQLite()
   const { categories, refetch: refetchCats } = useCategories()
-  const { members, refetch: refetchMembers } = useMembers()
+  const { members } = useMembers()
   const [showCategoryManager, setShowCategoryManager] = useState(false)
-  const [showMemberManager, setShowMemberManager] = useState(false)
   const [showPotEditor, setShowPotEditor] = useState(false)
   const [isSavingPot, setIsSavingPot] = useState(false)
   const [showBackupSheet, setShowBackupSheet] = useState(false)
@@ -109,9 +109,9 @@ export function SettingsTab() {
         },
         {
           icon: "group",
-          label: "Manage Members",
+          label: "Members",
           description: `${members.filter(m => !m.is_kitty).length} members`,
-          onClick: () => setShowMemberManager(true),
+          onClick: () => router.push("/members"),
         },
         {
           icon: "category",
@@ -310,14 +310,6 @@ export function SettingsTab() {
         onClose={() => setShowCategoryManager(false)}
         categories={categories}
         onUpdate={refetchCats}
-      />
-
-      {/* Member Manager Sheet */}
-      <ManageMembersSheet
-        isOpen={showMemberManager}
-        onClose={() => setShowMemberManager(false)}
-        members={members}
-        onUpdate={refetchMembers}
       />
 
       {/* Backup Sheet */}

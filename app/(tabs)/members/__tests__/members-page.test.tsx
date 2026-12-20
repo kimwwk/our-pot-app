@@ -1,5 +1,5 @@
 /**
- * What the Members tab tells the user, for numbers worked out by
+ * What the Members page tells the user, for numbers worked out by
  * computePotBalances (tested against a real database in
  * lib/data/__tests__/member-balances.test.ts).
  */
@@ -9,9 +9,12 @@ import { computePotBalances } from '@/lib/data/member-balances';
 import type { PayerTotal } from '@/lib/data/repositories/TransactionRepository';
 import type { Member } from '@/lib/data/types';
 
-jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+const mockBack = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ back: mockBack }) }));
 jest.mock('@/lib/data/contexts/AccountContext', () => ({ useAccount: () => ({ account: { id: 'pot', currency: 'JPY' } }) }));
 jest.mock('@/components/sheets/MemberDetailSheet', () => ({ MemberDetailSheet: () => null }));
+jest.mock('@/components/sheets/ManageMembersSheet', () => ({ ManageMembersSheet: ({ isOpen }: { isOpen: boolean }) => isOpen && 'add or edit sheet' }));
+jest.mock('@/lib/data/hooks/useMembers', () => ({ useMembers: () => ({ members: [] }) }));
 const mockHook = jest.fn();
 jest.mock('@/lib/data/hooks/useMemberBalances', () => ({ useMemberBalances: () => mockHook() }));
 
@@ -218,4 +221,23 @@ it('shows a spinner while a pot loads, and an error only when loading failed', (
     mockHook.mockReturnValue({ balances: null, since: null, error: true });
     rerender(<MembersPage />);
     expect(screen.queryByText(message)).not.toBeNull();
+});
+
+it('goes back with the arrow, also when the members could not be loaded', () => {
+    mockHook.mockReturnValue({ balances: null, since: null, error: true });
+    render(<MembersPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(mockBack).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ['Add or Edit', 'Left in the pot', [member('Mina')]],
+    ['Add Members', 'No members yet', []],
+])('"%s" opens the sheet to add, rename and remove people', (button, onPage, members) => {
+    mockHook.mockReturnValue({ balances: computePotBalances([POT, ...members], [], 'JPY'), since: null, error: false });
+    render(<MembersPage />);
+    expect(screen.getByText(onPage)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('add or edit sheet');
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(document.body.textContent).toContain('add or edit sheet');
 });

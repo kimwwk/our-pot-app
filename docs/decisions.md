@@ -1,5 +1,26 @@
 # Architecture & Design Decisions
 
+## [2026-12-20] Members is a page that Home and Settings open, not a fifth tab
+
+**Context**: The 2.1.2 betas had Members as a fifth tab. The owner does not want a fifth tab: some of it
+belongs on Home, and the details behind Settings. 2.1.1 has four tabs.
+
+**Decision**:
+- The bottom bar is the one of 2.1.1 again: Home, Transactions, Agent, Settings.
+- The Members page keeps its content. It opens from the Members block on Home ("View Details", or a tap on a
+  person) and from the row "Members" in Settings. No tab is marked while it is open.
+- The back arrow on the page goes one step back in the history, as Android's back button does, so both return
+  to the screen the page was opened from.
+- Adding, renaming and removing people is behind "Add or Edit" on the Members page. It is the sheet that
+  "Manage Members" in Settings opened before. That row is gone: Settings has one row for members.
+
+**Alternatives considered**:
+- *Keep "Manage Members" next to "Members" in Settings*: rejected. The two rows look the same, and nobody can
+  tell which one to tap.
+- *Put add, rename and remove on each person's card*: not done. The card already opens the person's entries.
+
+**Consequences**: Adding a person from Settings takes one tap more than in 2.1.1.
+
 ## [2026-12-20] The store listing and What's new are files in this repository
 
 **Context**: The production release sent no release notes, so Google Play showed developer notes. The
@@ -103,6 +124,8 @@ does not have one. The app can be installed from Android 7.
   the one of Android 14 (`e2e/android/update-webview.sh`). Real phones get a new one from the Play Store.
 
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
+
+**Changed** on 2026-12-20: Members is a page, not a tab. What it says is the same.
 
 **Context**: The owner used the Members tab and could not understand it. It used
 accounting words: fair share, balance, ahead, owes, own pocket, rounding.
@@ -427,6 +450,9 @@ the pot owes. Home also said "Owes ¥5,000" beside a member the pot owes.
   it already lowers their balance on the Members tab.
 
 ## [2026-12-19] Members tab: paid in, equal share and balance from today's rows
+
+**Changed** on 2026-12-20: Members is a page, not a tab, and the bottom bar has four tabs. The calculation is
+the same.
 
 **Context**: The product brief of 2026-12-19 (section 4, roadmap Now 3) asks
 for a Members tab: for each member of the current pot, what they paid in,

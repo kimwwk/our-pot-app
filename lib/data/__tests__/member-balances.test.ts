@@ -2,10 +2,10 @@
  * @jest-environment jsdom
  */
 /**
- * The Members tab: what each member has paid in, their equal share of the
+ * The Members page: what each member has paid in, their equal share of the
  * spending and their balance, worked out from the ledger as it is today.
  *
- * Runs the tab's data code (loadPotBalances, the repositories and
+ * Runs the page's data code (loadPotBalances, the repositories and
  * useMemberBalances) against a real SQLite database with the app's schema, so
  * the rows are the ones the screens write and the pot balance comes from the
  * real triggers. Every test also checks the brief's rule: all balances
@@ -55,7 +55,7 @@ beforeEach(async () => {
     ({ accountId: potId, kittyId } = await createPot(db.asPlugin, { name: 'Home pot', emoji: '🏠', currency: 'JPY' }));
 });
 
-/** A member as Manage Members adds one; `joined` orders who gets leftover yen. */
+/** A member as Add or Edit Members adds one; `joined` orders who gets leftover yen. */
 async function addMember(name: string, joined: string, accountId = potId): Promise<string> {
     const id = `member-${name.toLowerCase()}-${accountId.slice(-4)}`;
     await members.create({
@@ -161,7 +161,7 @@ describe('a yen pot kept by three people', () => {
         const lunch = await add(ken, 'EXPENSE', yen(2_500), 'completed');
 
         const before = await load();
-        // What the tab tells the user to do if the pot already paid it back: set Paid by to The Pot (EditExpenseSheet).
+        // What the page tells the user to do if the pot already paid it back: set Paid by to The Pot (EditExpenseSheet).
         await transactions.update(lunch, { member_id: kittyId });
         const after = await load();
 
@@ -387,7 +387,7 @@ describe('what counts', () => {
     });
 });
 
-describe('the Members tab (useMemberBalances)', () => {
+describe('the Members page (useMemberBalances)', () => {
     it('loads the current pot, and never shows another pot\'s numbers while switching', async () => {
         const mina = await addMember('Mina', '2026-01-01');
         await topUp(mina, yen(10_000));

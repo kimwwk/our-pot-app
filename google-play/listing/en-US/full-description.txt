@@ -11,7 +11,7 @@ How the pot works
 • The home screen shows what's left in the pot, and how much each person has left or needs to put in.
 
 What you get
-• A Members tab with a card for each person: what they put in, what they used, and what they have left or need to put in.
+• A Members page with a card for each person: what they put in, what they used, and what they have left or need to put in.
 • The AI never changes your records without your approval.
 • No bank connection: you enter what you spend, or let the AI draft it.
 • No account or sign-up: open the app and start a pot.

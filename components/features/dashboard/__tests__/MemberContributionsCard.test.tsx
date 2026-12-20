@@ -1,9 +1,9 @@
 /**
- * Home and the Members tab, side by side on the same real SQLite database:
- * what Home says beside each member must agree with the Members tab.
+ * Home and the Members page, side by side on the same real SQLite database:
+ * what Home says beside each member must agree with the Members page.
  *
  * Both say "¥7,000 left" or "Needs to put in ¥2,000", with the same amount.
- * Home adds what is still to be paid back, which the Members tab counts in "Put in".
+ * Home adds what is still to be paid back, which the Members page counts in "Put in".
  */
 import { render, waitFor, within } from '@testing-library/react';
 import { MemberContributionsCard } from '../MemberContributionsCard';
@@ -59,13 +59,13 @@ async function add(entries: Entry[]) {
 /** Both screens as the user sees them. */
 async function openBoth() {
     const home = render(<MemberContributionsCard />).container;
-    const membersTab = render(<MembersPage />).container;
+    const membersPage = render(<MembersPage />).container;
     await within(home).findByText('Mina');
     return {
         /** Everything Home shows in Ken's row. */
         home: within(home).queryByText('Ken')?.closest('.gap-3')?.textContent,
-        membersTab: (await within(membersTab).findByText('Ken')).closest('button')!.textContent!,
-        leftInThePot: within(membersTab).getByText('Left in the pot').parentElement!.textContent!,
+        membersPage: (await within(membersPage).findByText('Ken')).closest('button')!.textContent!,
+        leftInThePot: within(membersPage).getByText('Left in the pot').parentElement!.textContent!,
     };
 }
 
@@ -100,26 +100,26 @@ it.each<[string, Entry[], { line: string; home?: string }]>([
     // ¥0.40 left from before the pot switched to yen, all in Ken's share.
     ['used less than half a yen', [potPaid(0.4)],
         { line: 'Nothing put in yet' }],
-])('says the same as the Members tab: %s', async (_case, entries, expected) => {
+])('says the same as the Members page: %s', async (_case, entries, expected) => {
     await add([['Mina', 'DEPOSIT', 10_000], ...entries]);
 
-    const { home, membersTab } = await openBoth();
+    const { home, membersPage } = await openBoth();
 
     expect(home).toBe(`KeKen${expected.line}${expected.home ?? ''}`);
-    expect(membersTab).toMatch(new RegExp(`^KeKen${expected.line}(Put in|$)`));
+    expect(membersPage).toMatch(new RegExp(`^KeKen${expected.line}(Put in|$)`));
 });
 
-it('shows the cents someone needs to put in, as the Members tab does', async () => {
+it('shows the cents someone needs to put in, as the Members page does', async () => {
     mockApp.account = { id: potId, currency: 'CAD' };
     await add([['Mina', 'DEPOSIT', 100], topUp(10), potPaid(45.5)]);
 
-    const { home, membersTab } = await openBoth();
+    const { home, membersPage } = await openBoth();
 
     expect(home).toBe('KeKenNeeds to put in $12.75');
-    expect(membersTab).toBe('KeKenNeeds to put in $12.75Put in $10.00Used $22.75');
+    expect(membersPage).toBe('KeKenNeeds to put in $12.75Put in $10.00Used $22.75');
 });
 
-it('"Left in the pot" on the Members tab is the total Home shows', async () => {
+it('"Left in the pot" on the Members page is the total Home shows', async () => {
     await add([['Mina', 'DEPOSIT', 10_000], potPaid(6_000), kenPaid(1_500, 'pending_reimbursement'), kenPaid(700, 'completed'), kenPaid(300, 'reimbursed')]);
     const account = (await new AccountRepository(db.asPlugin).getById(potId))!;
     mockApp.account = { ...account, currency: 'JPY' };
@@ -145,14 +145,14 @@ it('updates when the account is reloaded after a change', async () => {
     await waitFor(async () => expect(await ken()).toBe('KeKenNeeds to put in ¥3,000'));
 });
 
-it('leaves out a removed member, whom the Members tab marks as no longer in the pot', async () => {
+it('leaves out a removed member, whom the Members page marks as no longer in the pot', async () => {
     await add([['Mina', 'DEPOSIT', 10_000], kenPaid(7_000, 'pending_reimbursement')]);
     await new MemberRepository(db.asPlugin).softDelete('Ken');
 
-    const { home, membersTab } = await openBoth();
+    const { home, membersPage } = await openBoth();
 
     expect(home).toBeUndefined();
-    expect(membersTab).toContain('No longer in this pot');
+    expect(membersPage).toContain('No longer in this pot');
 });
 
 it('has no button that does nothing', async () => {
@@ -161,4 +161,16 @@ it('has no button that does nothing', async () => {
 
     expect(await home.findByText('Ken')).toBeTruthy();
     expect(home.queryByRole('button')).toBeNull();
+});
+
+it('opens the Members page with a tap on any person, also one who needs to put in', async () => {
+    await add([['Mina', 'DEPOSIT', 10_000], potPaid(6_000)]);
+    const home = render(<MemberContributionsCard />);
+    await home.findByText('Ken');
+
+    const rows = home.getAllByRole('link').map((row) => [row.textContent, row.getAttribute('href')]);
+    expect(rows).toEqual([
+        ['KeKenNeeds to put in ¥3,000', '/members'],
+        ['MiMina¥7,000 left', '/members'],
+    ]);
 });
