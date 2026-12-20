@@ -12,7 +12,7 @@ import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, execute, wrongBalances, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addEntries, fillPot, phoneDay, type Who } from './play-pictures/pot';
-import { putPhoneBack, setUpPhone } from './play-pictures/phone';
+import { cleanStatusBar, putPhoneBack, setWidth } from './play-pictures/phone';
 
 /** For this run of the workflow. The count is in a file: Playwright starts again after a failure. */
 const MAX_REQUESTS = Number(process.env.MAX_AI_REQUESTS ?? 30);
@@ -44,7 +44,8 @@ test.beforeAll(async () => {
     device = await connectDevice();
     await keepWholeLog();
     await device.shell(`cmd alarm set-timezone ${PHONE_TIMEZONE}`);
-    await setUpPhone(device);
+    await setWidth(device, 400);
+    await cleanStatusBar(device);
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
     page = await launch(device);

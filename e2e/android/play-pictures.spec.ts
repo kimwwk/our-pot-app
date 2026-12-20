@@ -5,13 +5,13 @@
  * The pictures are in the run's artifact android-smoke-report-34.
  */
 import fs from 'fs';
-import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
+import { test, expect, type AndroidDevice, type Locator, type Page } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, requiredEnv } from './app';
 import { balanceHeading } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
 import { addOtherPots, fillPot, phoneDay } from './play-pictures/pot';
-import { putPhoneBack, setUpPhone } from './play-pictures/phone';
+import { cleanStatusBar, putPhoneBack, setWidth } from './play-pictures/phone';
 
 const NOTE = 'Groceries 82.40 yesterday';
 
@@ -20,7 +20,7 @@ let device: AndroidDevice;
 test.beforeAll(async () => {
     device = await connectDevice();
     await keepWholeLog();
-    await setUpPhone(device);
+    await cleanStatusBar(device);
 });
 
 test.afterEach(async ({}, testInfo) => {
@@ -34,11 +34,23 @@ test.afterAll(async () => {
 
 async function screenshot(page: Page, name: string) {
     await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
-    await page.waitForTimeout(1_000); // cards slide in, and the clock's shade fades
+    await page.waitForTimeout(1_000); // cards slide in
     fs.writeFileSync(test.info().outputPath(`${name}.png`), await device.screenshot());
 }
 
 const openTab = (page: Page, name: RegExp) => page.getByRole('link', { name }).click();
+
+/** Start the app again, on a screen this many dp wide. */
+async function restart(width: number) {
+    await stop(device);
+    await setWidth(device, width);
+    return launch(device);
+}
+
+/** Scroll until this is just under the status bar, so that the row of modes above it is out of the picture. */
+async function scrollToTop(item: Locator) {
+    await item.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 44));
+}
 
 test('the screenshots for Google Play', async () => {
     await uninstall(device);
@@ -46,16 +58,18 @@ test('the screenshots for Google Play', async () => {
     let page = await launch(device);
     await fillPot(page);
     await addOtherPots(page);
-    await stop(device);
-    page = await launch(device);
 
-    const [groceries] = await query(page, `SELECT c.id FROM categories c JOIN accounts a ON a.id = c.account_id WHERE a.name = 'Home' AND c.name = 'Groceries'`);
+    page = await restart(320);
     await openTab(page, /Agent/);
-    const noteBox = page.getByPlaceholder(/Paste notes/);
-    await noteBox.fill(NOTE);
-    await noteBox.blur();
+    await page.getByPlaceholder(/Paste notes/).fill(NOTE);
+    await page.getByPlaceholder(/Paste notes/).blur();
+    await scrollToTop(page.locator('div.bg-card', { has: page.getByPlaceholder(/Paste notes/) }));
     await screenshot(page, '4-note');
 
+    page = await restart(400);
+    const [groceries] = await query(page, `SELECT c.id FROM categories c JOIN accounts a ON a.id = c.account_id WHERE a.name = 'Home' AND c.name = 'Groceries'`);
+    await openTab(page, /Agent/);
+    await page.getByPlaceholder(/Paste notes/).fill(NOTE);
     await mockAiApi(page, [
         toolCalls({ toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount: 82.4, description: 'Groceries', categoryId: groceries.id, date: await phoneDay(page, 1) } }),
         toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Add grocery expense' } }),
@@ -63,11 +77,15 @@ test('the screenshots for Google Play', async () => {
     ]);
     await page.getByRole('button', { name: /Parse/ }).click();
     await expect(page.getByRole('button', { name: 'check Approve' })).toBeVisible();
+    await scrollToTop(page.locator('div.bg-card', { hasText: 'Original Note' }));
     await screenshot(page, '1-card');
 
     await page.getByRole('button', { name: 'check Approve' }).click();
     await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
     await openTab(page, /Home/);
+    await expect(balanceHeading(page)).toHaveText('$212.70');
+
+    page = await restart(360);
     await expect(balanceHeading(page)).toHaveText('$212.70');
     await screenshot(page, '2-home');
 

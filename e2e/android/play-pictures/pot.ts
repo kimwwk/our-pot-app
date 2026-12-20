@@ -116,13 +116,13 @@ export async function fillPot(page: Page, people: Who[] = ['Alex', 'Sam']) {
     await addEntries(page, ENTRIES);
 }
 
-/** The other pots in the list under "Current Pot". */
+/** The other pots in the list under "Current Pot". Older than the first one: the app opens the newest. */
 export async function addOtherPots(page: Page) {
     const [pot] = await query(page, 'SELECT created_at FROM accounts');
     const today = await phoneDay(page, 0);
     const rows = OTHER_POTS.flatMap(({ name, icon, currency, putIn, spent }, index) => {
         const [potId, kitty] = [ulid(), ulid()];
-        const created = new Date(Date.parse(String(pot.created_at)) + (index + 1) * 60_000).toISOString();
+        const created = new Date(Date.parse(String(pot.created_at)) - (index + 1) * 60_000).toISOString();
         const entry = (type: string, amount: number) => `INSERT INTO transactions (id, account_id, member_id, type, amount, merchant, description, date, created_at, updated_at)
             VALUES (${quote(ulid())}, ${quote(potId)}, ${quote(kitty)}, '${type}', ${cents(amount)}, 'Entry', 'Entry', '${today}', '${created}', '${created}');`;
         return [

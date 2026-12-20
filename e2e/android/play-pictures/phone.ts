@@ -1,23 +1,27 @@
 /** Make the emulator look like a phone in a Google Play picture: a sharp screen and a clean status bar. */
 import type { AndroidDevice } from '@playwright/test';
 
-/** Pixels and density: 360 x 800 dp, the narrowest common phone, so the text in the pictures is large. */
-const SIZE = '1080x2400';
-const DENSITY = '480';
+/** In pixels: the size of a Google Play picture, and the most this emulator can do. */
+const SIZE = '1080x1920';
 
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 
-/** Call before the app starts: Android closes its screen when the size changes. */
-export async function setUpPhone(device: AndroidDevice) {
+/**
+ * Make the screen this many dp wide: the fewer, the larger everything on it. Phones have 360 to 430.
+ * Call before the app starts: Android makes the app's screen again when this changes.
+ */
+export async function setWidth(device: AndroidDevice, dp: number) {
     await device.shell(`wm size ${SIZE}`);
-    await device.shell(`wm density ${DENSITY}`);
+    await device.shell(`wm density ${Math.round(1080 / dp * 160)}`);
+}
+
+export async function cleanStatusBar(device: AndroidDevice) {
     // Android's demo mode: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/docs/demo_mode.md
     await device.shell('settings put global sysui_demo_allowed 1');
     for (const command of [
         'enter',
         'clock -e hhmm 0930',
         'battery -e level 100 -e plugged false',
-        'network -e wifi show -e level 4 -e fully true',
         'network -e mobile show -e level 4 -e datatype none -e fully true',
         'notifications -e visible false',
     ]) await device.shell(`${DEMO} ${command}`);
