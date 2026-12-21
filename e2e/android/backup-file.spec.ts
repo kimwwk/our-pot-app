@@ -36,9 +36,9 @@ async function photograph(name: string) {
     await test.info().attach(name, { body: await device.screenshot(), contentType: 'image/png' });
 }
 
-/** Restore rewrites each pot's balance and updated_at; wrongBalances() checks the balances. */
-function withoutRewrittenFields(rows: Record<string, Row[]>) {
-    return { ...rows, accounts: rows.accounts.map((account) => ({ ...account, balance: undefined, updated_at: undefined })) };
+/** Restore leaves the app's own list of migrations as it is, with the dates of this install. */
+function withoutMigrations(rows: Record<string, Row[]>) {
+    return { ...rows, schema_migrations: [] };
 }
 
 /** Android 10 and older: the app may not write to Documents, so the user picks a place on Android's save screen. */
@@ -112,7 +112,7 @@ test('a backup made in Settings holds every record, and Restore opens it after a
     await photograph('restore-confirm.png');
     await page.getByRole('button', { name: 'Restore Backup' }).click();
     await expect(page.getByText('Database restored successfully!')).toBeVisible();
-    expect(withoutRewrittenFields(await snapshotAll(page))).toEqual(withoutRewrittenFields(original));
+    expect(withoutMigrations(await snapshotAll(page))).toEqual(withoutMigrations(original));
     expect(await wrongBalances(page)).toEqual([]);
 });
 
