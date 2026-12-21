@@ -102,6 +102,7 @@ function checkAmounts(page: Page): Promise<{ problems: string[]; layout: string 
             const node = walker.currentNode as Text;
             const element = node.parentElement;
             if (!element || !longNumber.test(node.data)) continue;
+            if (element.closest('.sr-only')) continue; // for screen readers, not on screen
             // The text an amount is part of, e.g. "-¥12,345,678" split over spans.
             const amount = (element.closest('h1, p, span, div, button')?.textContent ?? node.data).trim().slice(0, 60);
             const range = document.createRange();
@@ -160,15 +161,10 @@ for (const width of WIDTHS) {
                 await page.getByRole('button', { name: /Current Pot/ }).click();
                 await expectAmountsFit(page, testInfo, 'pot switcher');
 
-                await page.goto('/members');
-                const haruto = page.getByRole('button', { name: /Haruto Takahashi/ });
-                await expect(haruto).toBeVisible();
-                await expectAmountsFit(page, testInfo, 'members');
-                await page.getByRole('button', { name: 'How this is worked out' }).click();
-                await page.getByText('The same amount as on Home.').scrollIntoViewIfNeeded();
-                await expectAmountsFit(page, testInfo, 'members, how this is worked out');
-                await haruto.click();
-                await expect(page.getByRole('dialog').getByText('Entries', { exact: true })).toBeInViewport();
+                await page.goto('/settings');
+                await page.getByRole('button', { name: /Manage Members/ }).click();
+                await page.getByText('Haruto Takahashi', { exact: true }).click();
+                await expect(page.getByRole('dialog').getByText('Recent Activity')).toBeInViewport();
                 await expectAmountsFit(page, testInfo, 'member detail');
                 await page.keyboard.press('Escape');
                 if (pot.transactions.some((t) => t.member === 'Yui' && t.owed)) {

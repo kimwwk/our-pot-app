@@ -1,0 +1,99 @@
+/** What the Backup screen says about the file, in each way a backup can end on a phone. */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Toaster } from 'sonner';
+import { BackupAfterRestart } from '../BackupAfterRestart';
+import { BackupSheet } from '../BackupSheet';
+import { onBackupSavedAfterRestart, saveBackupFile, userChoosesBackupPlace, type BackupOutcome } from '@/lib/platform/file-operations';
+
+jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }));
+const mockDb = {};
+jest.mock('@/lib/data/contexts/SQLiteContext', () => ({ useSQLite: () => ({ db: mockDb }) }));
+jest.mock('@/lib/data/export/db-backup-exporter', () => ({
+    exportDatabase: async () => new Uint8Array(),
+    getDatabaseStats: async () => ({ transactionCount: 7, categoryCount: 6, memberCount: 3, accountCount: 1 }),
+    createBackupFilename: () => 'ourpot-backup-20261219-120000.db',
+}));
+jest.mock('@/lib/platform/file-operations', () => ({
+    onBackupSavedAfterRestart: jest.fn(), saveBackupFile: jest.fn(), shareFile: jest.fn(), userChoosesBackupPlace: jest.fn(),
+}));
+
+const UPLOAD = 'If that is Google Drive or a similar app, open it and check that the file has finished uploading.';
+
+beforeEach(() => {
+    localStorage.clear();
+    window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+});
+
+async function createBackup(outcome: BackupOutcome, { choosesPlace = true } = {}) {
+    jest.mocked(userChoosesBackupPlace).mockResolvedValue(choosesPlace);
+    jest.mocked(saveBackupFile).mockResolvedValue(outcome);
+    render(<><BackupSheet isOpen onClose={() => {}} /><Toaster /></>);
+    await screen.findByText(choosesPlace ? /You choose where to save the file/ : /you can share it to Google Drive/);
+    fireEvent.click(screen.getByRole('button', { name: 'Create Backup' }));
+}
+
+it('Android 11 and newer: the backup is made and can be shared', async () => {
+    await createBackup({ saved: { name: 'ourpot-backup-20261219-120000.db', uri: 'file:///Documents/ourpot-backup-20261219-120000.db' } }, { choosesPlace: false });
+
+    await screen.findByText('Backup created successfully');
+    expect(screen.getByText('ourpot-backup-20261219-120000.db')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Share Backup' })).toBeTruthy();
+    expect(screen.queryByText(/the place you chose/)).toBeNull();
+    expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
+});
+
+it('Android 10 and older: the file has the name and the place the user chose', async () => {
+    await createBackup({ saved: { name: 'our money.db', notChecked: false } });
+
+    await screen.findByText('Backup created successfully');
+    expect(screen.getByText('our money.db')).toBeTruthy();
+    expect(screen.getByText(`It is in the place you chose. ${UPLOAD}`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share Backup' })).toBeNull();
+    expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
+});
+
+it('a file that could not be checked is not called created', async () => {
+    await createBackup({ saved: { name: 'our money.db', notChecked: true } });
+
+    await screen.findByText('Backup saved, but not checked');
+    expect(screen.getByText(`The app wrote the whole file to the place you chose, but could not check it there. ${UPLOAD}`)).toBeTruthy();
+    expect(screen.queryByText(/Backup created|✓/)).toBeNull();
+    expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
+});
+
+it('a problem stays on the screen, and is not called a backup', async () => {
+    await createBackup({ problem: 'No backup was made, because the phone is full.' });
+
+    expect((await screen.findByRole('alert')).textContent).toBe('No backup was made, because the phone is full.');
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create Backup' }).disabled).toBe(false));
+    expect(screen.queryByText(/Backup (created|saved)/)).toBeNull();
+    expect(screen.getByText('Never')).toBeTruthy();
+    expect(localStorage.getItem('lastBackupDate')).toBeNull();
+});
+
+describe('when Android closed the app while the save screen was open', () => {
+    function startAgainWith(outcome: BackupOutcome) {
+        jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
+        jest.mocked(onBackupSavedAfterRestart).mockReturnValue(() => {});
+        render(<BackupAfterRestart />);
+        expect(screen.queryByText('Backup Database')).toBeNull();
+        act(() => jest.mocked(onBackupSavedAfterRestart).mock.lastCall![0](outcome));
+    }
+
+    it('says that the backup was made, and changes "Last backup"', async () => {
+        startAgainWith({ saved: { name: 'our money.db', notChecked: false } });
+        await screen.findByText('Backup created successfully');
+        await screen.findByText(`It is in the place you chose. ${UPLOAD}`);
+        expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+        await waitFor(() => expect(screen.queryByText('Backup Database')).toBeNull());
+    });
+
+    it('says that no backup was made', async () => {
+        startAgainWith({ problem: 'No backup was made, because you did not save the file.' });
+        expect((await screen.findByRole('alert')).textContent).toBe('No backup was made, because you did not save the file.');
+        await screen.findByText('Never');
+        expect(localStorage.getItem('lastBackupDate')).toBeNull();
+    });
+});

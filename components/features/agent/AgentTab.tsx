@@ -9,6 +9,7 @@ import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { handleToolCall } from "@/lib/ai/transformation";
 import { ChangeSetRepository } from "@/lib/data/repositories/ChangeSetRepository";
+import type { EntryNow } from "@/lib/data/same-entry";
 import { buildContextAfterDecision, buildErrorContext } from "@/lib/ai/prompts";
 import { potContextBody } from "@/lib/ai/pot-context";
 import { gaveUpAfterToolErrors, shouldResendToAi } from "@/lib/ai/tool-error-rounds";
@@ -151,7 +152,8 @@ export function AgentTab() {
     setInputValue("");
   };
 
-  const handleApprove = async () => {
+  /** `shown`: the entries to change or delete, as the card showed them. */
+  const handleApprove = async (shown: ReadonlyMap<string, EntryNow>) => {
     const currentDb = dbRef.current;
     const currentAccount = accountRef.current;
     const changeSetId = changeSetContext.currentChangeSetId;
@@ -163,7 +165,7 @@ export function AgentTab() {
 
     try {
       const repo = new ChangeSetRepository(currentDb);
-      const result = await repo.applyChangeSet(changeSetId);
+      const result = await repo.applyChangeSet(changeSetId, shown);
 
       if (result.success) {
         changeSetContext.transitionToApproved();
@@ -175,7 +177,11 @@ export function AgentTab() {
             success: true,
             message: buildContextAfterDecision({
               status: "approved",
-              results: { summary: "All changes applied successfully" },
+              results: {
+                summary: result.skipped
+                  ? `${result.skipped} of the changes did nothing, because the transaction was already deleted`
+                  : "All changes applied successfully",
+              },
             }),
           });
           pendingConfirmationResolver.current = null;

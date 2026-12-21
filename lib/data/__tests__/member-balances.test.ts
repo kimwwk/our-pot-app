@@ -2,10 +2,11 @@
  * @jest-environment jsdom
  */
 /**
- * The Members tab: what each member has paid in, their equal share of the
- * spending and their balance, worked out from the ledger as it is today.
+ * The numbers of the Members block on Home: what each member has paid in, their
+ * equal share of the spending and their balance, worked out from the ledger as
+ * it is today.
  *
- * Runs the tab's data code (loadPotBalances, the repositories and
+ * Runs the block's data code (loadPotBalances, the repositories and
  * useMemberBalances) against a real SQLite database with the app's schema, so
  * the rows are the ones the screens write and the pot balance comes from the
  * real triggers. Every test also checks the brief's rule: all balances
@@ -21,7 +22,6 @@ import { MemberRepository } from '@/lib/data/repositories/MemberRepository';
 import { createPot } from '@/lib/data/actions/createPot';
 import { loadPotBalances, splitEqually, type PotBalances } from '@/lib/data/member-balances';
 import { useMemberBalances } from '@/lib/data/hooks/useMemberBalances';
-import { formatDate } from '@/lib/utils/format';
 import type { Account, Transaction } from '@/lib/data/types';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
@@ -161,7 +161,7 @@ describe('a yen pot kept by three people', () => {
         const lunch = await add(ken, 'EXPENSE', yen(2_500), 'completed');
 
         const before = await load();
-        // What the tab tells the user to do if the pot already paid it back: set Paid by to The Pot (EditExpenseSheet).
+        // What to do when the pot already paid it back: set Paid by to The Pot (EditExpenseSheet).
         await transactions.update(lunch, { member_id: kittyId });
         const after = await load();
 
@@ -387,7 +387,7 @@ describe('what counts', () => {
     });
 });
 
-describe('the Members tab (useMemberBalances)', () => {
+describe('the Members block on Home (useMemberBalances)', () => {
     it('loads the current pot, and never shows another pot\'s numbers while switching', async () => {
         const mina = await addMember('Mina', '2026-01-01');
         await topUp(mina, yen(10_000));
@@ -398,7 +398,6 @@ describe('the Members tab (useMemberBalances)', () => {
         const { result, rerender } = renderHook(() => useMemberBalances());
         await waitFor(() => expect(result.current.balances).not.toBeNull());
         expect(byName(result.current.balances!).Mina.paidIn).toBe(yen(10_000));
-        expect(result.current.since).toBe('2026-11-02');
 
         mockAppContext.account = (await accounts.getById(other.accountId))!;
         rerender();
@@ -406,20 +405,6 @@ describe('the Members tab (useMemberBalances)', () => {
         expect(result.current.error).toBe(false); // loading, not failed
         await waitFor(() => expect(result.current.balances).not.toBeNull());
         expect(result.current.balances!.members).toEqual([]);
-        expect(result.current.since).toBeNull();
-    });
-
-    it('gives the day of the oldest entry when its date also has a time', async () => {
-        const mina = await addMember('Mina', '2026-01-01');
-        await topUp(mina, yen(10_000));
-        await add(kittyId, 'EXPENSE', yen(500), 'completed', { date: '2026-10-01T12:00:00.000Z' });
-        mockAppContext.db = db.asPlugin;
-        mockAppContext.account = (await accounts.getById(potId))!;
-
-        const { result } = renderHook(() => useMemberBalances());
-
-        await waitFor(() => expect(result.current.since).toBe('2026-10-01'));
-        expect(formatDate(result.current.since!)).toBe('1 Oct 2026');
     });
 
     it('says so when the pot cannot be read, also when older numbers were up, and recovers on the next read', async () => {

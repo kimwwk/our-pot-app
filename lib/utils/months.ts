@@ -37,15 +37,17 @@ function monthOfStoredDate(stored: string | null): Date | null {
 }
 
 /**
- * Every month from the oldest entry to the newest one, oldest first, always
- * including the month of `today`. With no entries it is just this month.
+ * The months to choose from, oldest first: the six before the month of `today`,
+ * that month and the five after it, and further back or on when an entry is.
  */
 export function monthsToShow(oldest: string | null, newest: string | null, today: Date = new Date()): Date[] {
     const thisMonth = startOfMonth(today);
     const first = monthOfStoredDate(oldest);
     const last = monthOfStoredDate(newest);
-    const from = first && first < thisMonth ? first : thisMonth;
-    const to = last && last > thisMonth ? last : thisMonth;
+    const sixBefore = new Date(thisMonth.getFullYear(), thisMonth.getMonth() - 6, 1);
+    const fiveAfter = new Date(thisMonth.getFullYear(), thisMonth.getMonth() + 5, 1);
+    const from = first && first < sixBefore ? first : sixBefore;
+    const to = last && last > fiveAfter ? last : fiveAfter;
 
     const months: Date[] = [];
     for (let m = from; m <= to; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {

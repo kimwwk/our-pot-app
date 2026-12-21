@@ -1,5 +1,84 @@
 # Architecture & Design Decisions
 
+## [2026-12-20] The design of 2.1.1 is back, and a change that users see needs a reason
+
+**Context**: The 2.1.2 betas changed screens that nobody had asked to change: the members on Home, their
+words, the way to add people, and one person's sheet. The owner thought those screens through for 2.1.1,
+and finds the new ones worse.
+
+**Decision**: 2.1.1 is the design. A difference that users see stays only for a concrete reason: a bug, or
+something the owner asked for.
+- Home shows the members as before: what each one topped up, a bar to compare, and a card marked "Low" with
+  "Needs to top up". The words "Total Balance" and "remaining" are back.
+- The Members page is gone. "Manage Members" in Settings opens the list of people, and a tap there opens the
+  person's sheet with "Contributed", "To Reimburse" and the last five entries.
+- Fixed bugs stay fixed. "Low" means that the balance is below zero (`lib/data/member-balances.ts`), not that
+  the top-ups are under half the average. A member the pot owes reads "To be paid back", not "Owes".
+- The month bar shows six months before this one and five after it, as before, and more when an entry is
+  further away.
+- The list of pots says how many people each pot has, as before. The number is counted in the database when the
+  list opens: 2.1.1 only knew the members of the open pot, and counted The Pot itself as one.
+
+**Alternatives considered**:
+- *Keep the Members page and put only Home back*: rejected. It says the same thing in other words and numbers.
+- *Build 2.1.1's screens again without the fixes*: rejected. Home said that people owed money the pot owed them.
+
+**Consequences**: How the numbers are worked out is no longer explained in the app. A pull request that changes
+how a screen looks says why.
+
+## [2026-12-20] Members is a page that Home and Settings open, not a fifth tab
+
+**Replaced** by "The design of 2.1.1 is back" (2026-12-20): the page is gone. Still true: the bottom bar has four tabs.
+
+**Context**: The 2.1.2 betas had Members as a fifth tab. The owner does not want a fifth tab: some of it
+belongs on Home, and the details behind Settings. 2.1.1 has four tabs.
+
+**Decision**:
+- The bottom bar is the one of 2.1.1 again: Home, Transactions, Agent, Settings.
+- The Members page keeps its content. It opens from the Members block on Home ("View Details", or a tap on a
+  person) and from the row "Members" in Settings. No tab is marked while it is open.
+- The back arrow on the page goes one step back in the history, as Android's back button does, so both return
+  to the screen the page was opened from.
+- Adding, renaming and removing people is behind "Add or Edit" on the Members page. It is the sheet that
+  "Manage Members" in Settings opened before. That row is gone: Settings has one row for members.
+
+**Alternatives considered**:
+- *Keep "Manage Members" next to "Members" in Settings*: rejected. The two rows look the same, and nobody can
+  tell which one to tap.
+- *Put add, rename and remove on each person's card*: not done. The card already opens the person's entries.
+
+**Consequences**: Adding a person from Settings takes one tap more than in 2.1.1.
+
+## [2026-12-20] The store listing and What's new are files in this repository
+
+**Context**: The production release sent no release notes, so Google Play showed developer notes. The
+listing could only be changed by typing and uploading in Play Console, with no record of what was there
+before.
+
+**Decision**: The texts and pictures are in `google-play/`.
+- Release Production sends `google-play/whats-new/X.Y.Z.txt`. It takes it from the `develop` commit that
+  started the run, because the beta's commit may be older than the file. It shows the text before the owner
+  approves.
+- The workflow Play listing compares `google-play/listing` with Google Play, and sends it only after the
+  owner approves. It uses one Play edit, and commits it only if reading it back gives exactly the files.
+- A send fails while Google reviews something else (`ERROR_IF_IN_REVIEW`). Google's own default would
+  [cancel that review](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit), for
+  example the one of a release.
+- `play-status.mjs` and `play-listing.mjs` share `play-api.mjs`, so the code that keeps the key out of the
+  public logs exists once.
+
+**Alternatives considered**:
+- *fastlane supply*: rejected. It can do this, but brings Ruby and many packages into a job that holds the
+  production key.
+- *Send the listing together with the release*: rejected. A listing change would then need a release, and a
+  mistake in one would block the other.
+
+**Consequences**:
+- Every production version needs its What's new file before the release starts.
+- The production key also needs the permission "Manage store presence".
+- Alternative texts of pictures must still be typed in Play Console: the API has no field for them.
+- What was live before is kept for 90 days, as an artifact of the run that replaced it.
+
 ## [2026-12-19] Restore replaces the data in one transaction, and keeps a safety copy for undo
 
 **Context**: A restore replaced the data without keeping a copy, in separate steps: the SQLite
@@ -84,7 +163,49 @@ using it has to be declared to Google on a separate page.
   live version has the advertising ID any more.
 - Showing or measuring ads later means undoing this and declaring it on Google Play first.
 
+## [2026-12-19] On Android 10 and older, the user chooses where a backup goes
+
+**Context**: Making a backup failed on Android 10 and older, in every release so far. The app saves the
+file in the phone's Documents folder. Until Android 10 that needs a storage permission, and the app
+does not have one. The app can be installed from Android 7.
+
+**Decision**:
+- There, "Create Backup" opens Android's own save screen
+  ([`ACTION_CREATE_DOCUMENT`](https://developer.android.com/training/data-storage/shared/documents-files#create-file)).
+  The user picks a folder on the phone or an app such as Google Drive. This needs no permission.
+- The screen says "Backup created" only after the app wrote the whole file, read it back and found the
+  same content. A cloud app may not allow that, or may give the new content only later. Then the screen
+  says that the file was saved but not checked. On the phone itself, other content means a bad file.
+- Without a file the screen says that no backup was made, and why. It only calls a file incomplete, by its
+  name, when the app had started to write to it: another file the user sees may be a good backup.
+- Android can close the app while its save screen is open. Android then still hands the file to the app when
+  it starts again, and the app opens the Backup screen with the result (`BackupAfterRestart.tsx`).
+- Capacitor has no plugin for the save screen, so the app has a small one of its own
+  (`SaveFilePlugin.java`). It copies the file from the app's cache, and the app then deletes that copy.
+- Nothing changes on Android 11 and newer. The file plugin itself tells the app whether it may write to
+  Documents (`userChoosesBackupPlace`).
+
+**Alternatives considered**:
+- *Ask for the storage permission*: rejected. It gives access to all files of the user, for one file.
+- *Write to the cache and open the share screen*: rejected. Android only tells the app which app was
+  picked, not whether that app kept the file. Someone who then cancels in Google Drive would have no
+  backup, and the screen could not say so. A phone may also have no app that saves a shared file.
+  For a file on the phone, the save screen has no such doubt. For a cloud app it has a smaller one, see below.
+- *The app's own folder on the shared storage*: rejected. Android deletes it with the app.
+- *The save screen on every Android version*: not done now. It would be one way instead of two, but it
+  changes what people on Android 11 and newer are used to.
+
+**Consequences**:
+- A cloud app such as Google Drive uploads the file after the app has handed it over
+  ([Android's guide for such apps](https://developer.android.com/guide/topics/providers/create-document-provider)).
+  Our Pot cannot see whether that upload works, so the screen asks the user to check it in that app.
+- A pull request also runs the backup test on Android 10. It does not block merging.
+- The emulator of Android 10 has a WebView from 2019, which cannot run the app. The test first installs
+  the one of Android 14 (`e2e/android/update-webview.sh`). Real phones get a new one from the Play Store.
+
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
+
+**Replaced** by "The design of 2.1.1 is back" (2026-12-20): the page and these words are gone.
 
 **Context**: The owner used the Members tab and could not understand it. It used
 accounting words: fair share, balance, ahead, owes, own pocket, rounding.
@@ -374,9 +495,8 @@ Play services have settled only works until their next update.
 
 ## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
 
-**Replaced** by "Members tab and Home say "left" and "needs to put in"" (2026-12-19). Still
-true: Home and the Members tab share one calculation, and "To be paid back" is not "Pot
-owes".
+**In use again** since "The design of 2.1.1 is back" (2026-12-20). The Members
+tab is gone: where this says "Members tab", read the balance in `lib/data/member-balances.ts`.
 
 **Context**: Home marked a member "Low" when their top-ups were under half the
 average, or less than what they were waiting to be paid back. It ignored their
@@ -409,6 +529,8 @@ the pot owes. Home also said "Owes ¥5,000" beside a member the pot owes.
   it already lowers their balance on the Members tab.
 
 ## [2026-12-19] Members tab: paid in, equal share and balance from today's rows
+
+**Changed** by "The design of 2.1.1 is back" (2026-12-20): the tab is gone. Home uses the same calculation.
 
 **Context**: The product brief of 2026-12-19 (section 4, roadmap Now 3) asks
 for a Members tab: for each member of the current pot, what they paid in,
@@ -484,6 +606,49 @@ fixed at 0 and no way to reach it.
   amount as long as €50,000,000.00 did not fit.
 - The bottom bar has five equal tabs. Below 360px (a 360px phone with a larger
   display size) their names are 10px instead of 11px, so they do not touch.
+
+## [2026-12-19] The proposal card shows the entry itself, and approval writes only what it shows
+
+**Context**: Approval is the app's main promise, but the card showed only the new values of the
+fields that change. An edit read "Transaction, Uncategorized, 5.50", a deletion "Transaction,
+Uncategorized, 0.00", and a new entry had no date. Approval did not look at the entry either. While
+a card waits, the user can change the entry in another tab. In tests with the old code:
+- *Entry changed, then an edit approved*: the AI's value replaced the user's, and nothing said so.
+- *Entry changed, then a deletion approved*: whatever the entry had become was deleted.
+- *Entry deleted, then an edit or a deletion approved*: the deleted row was written, nothing the
+  user can see changed, and the app said "Changes applied successfully".
+
+**Decision**:
+- The card reads each entry from the records when it opens (`lib/data/proposal-review.ts`). An edit
+  shows the entry as it is now and each field that will be different, old and new. A deletion shows
+  the whole entry. Each says in words what will happen: "Will be added", "Will be changed", "Will be
+  deleted". A screen reader gets one sentence for each.
+- If the entry is not what it was when the AI proposed the change, the card says so and starts from
+  the entry as it is now.
+- If the entry is already deleted, or already as the AI wants it, the card says "Nothing will
+  change". With nothing else on the card there is no Approve button, only Close.
+- The button that throws the proposal away is a cross with the word "Reject", not a bin. Under "Will
+  be deleted", a bin looks like the button that deletes the entry.
+- Approve appears once the entries are on screen, and hands `applyChangeSet` the entries as shown.
+  It reads them again just before it writes. If one is different, it writes nothing and the AI is
+  told the entry was modified. A deleted entry is left alone.
+- Approval saves the entry as it was shown in the proposal's `current_data`, if that had changed. So
+  a kept proposal can be read later without looking at what its entries have become.
+- The AI can add, change and delete entries, and add categories. The app refuses anything else, so
+  the card covers no changes to categories, members or pots.
+
+**Alternatives**:
+- *Show the copy saved with the proposal*: rejected. It is out of date as soon as the user edits.
+- *Refuse every entry that changed since*: rejected. The user would have to ask the AI again, which
+  costs another AI call, although the card can simply show the entry as it is.
+- *Refuse the whole proposal when one entry is deleted*: rejected. The AI has no way to take one
+  change to a saved entry out of a proposal.
+
+**Consequences**:
+- No database change. What the AI is told is the same, except when an entry on the card was already
+  deleted: then it hears that this change did nothing.
+- No screen lists past proposals yet. Everything one would need to show is kept, except that a
+  proposal the user threw away is still stored as `pending_approval`, as before.
 
 ## [2026-12-19] The AI cannot reset a proposal the user is deciding on
 
@@ -737,6 +902,8 @@ pot" would need a change to the tool schema in the API.
   is still lost, as before. The AI only acts on the user's next message.
 
 ## [2026-12-18] The activity list loads one month at a time, and the slider reaches the oldest entry
+
+**Changed** by "The design of 2.1.1 is back" (2026-12-20): the slider also shows six months before this one and five after it.
 
 **Context**: The product brief of 2026-12-19 (N-2) found that big pots look
 empty. The Transactions tab loaded the newest 200 rows and filtered them by

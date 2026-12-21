@@ -1,7 +1,19 @@
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { App } from '@capacitor/app';
+import { registerPlugin } from '@capacitor/core';
 import { isNativePlatform } from './platform-detect';
 import { toast } from 'sonner';
+
+/** Android's own "save" screen. What it answers is explained in android/app/src/main/java/com/ourpot/app/SaveFilePlugin.java. */
+const SaveFile = registerPlugin<{
+    save(options: { path: string; name: string }): Promise<SaveFileAnswer>;
+}>('SaveFile');
+type SaveFileAnswer = { name?: string; checked?: boolean } | undefined;
+type SaveFileError = { message?: string; code?: string; data?: { name?: string } };
+
+/** The copy that SaveFile reads. Always the same name, so one that was left behind is replaced. */
+const TEMPORARY_BACKUP = { path: 'backup-to-save.db', directory: Directory.Cache };
 
 /**
  * Convert ArrayBuffer to base64 string
@@ -47,25 +59,48 @@ export function downloadBlobInBrowser(blob: Blob, filename: string): void {
 }
 
 /**
+ * Whether the user has to choose where a backup goes. On Android 10 and older the app may not
+ * write to the phone's Documents folder without a storage permission, and it does not ask for one.
+ */
+export async function userChoosesBackupPlace(): Promise<boolean> {
+    if (!isNativePlatform()) return false;
+    const { publicStorage } = await Filesystem.checkPermissions();
+    return publicStorage !== 'granted';
+}
+
+export interface SavedBackup {
+    /** The name the file was saved under. */
+    name: string;
+    /** The file's address for shareFile(). Missing when the user chose the place. */
+    uri?: string;
+    /** The whole file was written, but the app could not read the same content back from the place the user chose. */
+    notChecked?: boolean;
+}
+
+/** How saving a backup ended. With a problem there is no backup, and the problem is what to tell the user. */
+export type BackupOutcome = { saved: SavedBackup } | { problem: string };
+
+/**
  * Save a backup file to device storage or download in browser
  * @param fileData - The file data as Uint8Array
  * @param filename - The filename to save
- * @returns The file URI (native) or blob URL (web)
  */
 export async function saveBackupFile(
     fileData: Uint8Array,
     filename: string
-): Promise<string> {
+): Promise<BackupOutcome> {
     if (isNativePlatform()) {
+        const base64Data = arrayBufferToBase64(fileData.buffer as ArrayBuffer);
+        if (await userChoosesBackupPlace()) return saveWhereUserChooses(base64Data, filename);
+
         // Native: Use Capacitor Filesystem
         try {
-            const base64Data = arrayBufferToBase64(fileData.buffer as ArrayBuffer);
             const result = await Filesystem.writeFile({
                 path: filename,
                 data: base64Data,
                 directory: Directory.Documents,
             });
-            return result.uri;
+            return { saved: { name: filename, uri: result.uri } };
         } catch (error) {
             console.error('Failed to save backup file:', error);
             throw new Error('Failed to save backup file. Please check storage permissions.');
@@ -75,13 +110,65 @@ export async function saveBackupFile(
         try {
             const blob = new Blob([fileData.buffer as ArrayBuffer], { type: 'application/x-sqlite3' });
             downloadBlobInBrowser(blob, filename);
-            const url = URL.createObjectURL(blob);
-            return url; // Return temp URL
+            return { saved: { name: filename } };
         } catch (error) {
             console.error('Failed to download backup file:', error);
             throw new Error('Failed to download backup file.');
         }
     }
+}
+
+async function saveWhereUserChooses(base64Data: string, filename: string): Promise<BackupOutcome> {
+    try {
+        const { uri } = await Filesystem.writeFile({ ...TEMPORARY_BACKUP, data: base64Data });
+        return outcomeOf(await SaveFile.save({ path: uri, name: filename }));
+    } catch (error) {
+        return problemOf(error as SaveFileError);
+    } finally {
+        await deleteTemporaryBackup();
+    }
+}
+
+/**
+ * Android can close the app while its save screen is open, to free memory. After the user is done there,
+ * Android starts the app again and the file is still saved, but nothing waits for saveBackupFile() any
+ * more. This tells how it ended.
+ * @returns a function that stops listening
+ */
+export function onBackupSavedAfterRestart(listener: (outcome: BackupOutcome) => void): () => void {
+    const listening = App.addListener('appRestoredResult', async ({ pluginId, data, error }) => {
+        if (pluginId !== 'SaveFile') return;
+        await deleteTemporaryBackup();
+        listener(error ? problemOf(error) : outcomeOf(data));
+    });
+    return () => void listening.then((handle) => handle.remove());
+}
+
+async function deleteTemporaryBackup() {
+    await Filesystem.deleteFile(TEMPORARY_BACKUP).catch(() => undefined);
+}
+
+function outcomeOf(answer: SaveFileAnswer): BackupOutcome {
+    if (answer?.name === undefined) return { problem: 'No backup was made, because you did not save the file.' };
+    return { saved: { name: answer.name, notChecked: !answer.checked } };
+}
+
+/** Only call a file incomplete when the app wrote to it: another file the user sees may be a good backup. */
+function problemOf(error: SaveFileError): BackupOutcome {
+    console.error('Failed to save backup file:', error);
+    if (error.code === 'NOT_COMPLETE') {
+        return { problem: `The file "${error.data?.name}" is not a complete backup. Do not use it. Try again, or choose another place.` };
+    }
+    if (error.code === 'NO_APP') {
+        return { problem: 'No backup was made, because this phone has no app to save files with.' };
+    }
+    if (error.code === 'NOT_OPENED') {
+        return { problem: 'No backup was made, because the place you chose did not open the file. Try again, or choose another place.' };
+    }
+    if (/ENOSPC|No space left/.test(error.message ?? '')) {
+        return { problem: 'No backup was made, because the phone is full. Free some space and try again.' };
+    }
+    return { problem: 'No backup was made, because something went wrong in the app. Try again.' };
 }
 
 /**

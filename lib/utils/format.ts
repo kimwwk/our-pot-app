@@ -1,4 +1,4 @@
-import { parseLocalDate } from "@/lib/utils";
+import { isCalendarDate, parseLocalDate } from "@/lib/utils";
 
 /**
  * Money is stored as an integer number of hundredths of the currency's main
@@ -77,6 +77,29 @@ export function formatDate(dateStr: string): string {
         month: 'short',
         year: 'numeric',
     }).format(date);
+}
+
+/**
+ * A stored day for someone checking it: "Today, 19 Dec", "Yesterday, 18 Dec",
+ * "Mon, 14 Dec", and the year when it is not this one. A date an older version
+ * saved wrongly is shown as it is stored.
+ */
+export function formatDayInWords(dateStr: string, now: Date = new Date()): string {
+    const stored = dateStr.split('T')[0];
+    if (!isCalendarDate(stored)) return dateStr || 'No date';
+    const date = parseLocalDate(stored);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // Rounded: a day on which the clocks change has 23 or 25 hours.
+    const daysAgo = Math.round((today.getTime() - date.getTime()) / 86_400_000);
+    const word = daysAgo === 0 ? 'Today'
+        : daysAgo === 1 ? 'Yesterday'
+        : date.toLocaleDateString('en-GB', { weekday: 'short' });
+    const day = date.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    });
+    return `${word}, ${day}`;
 }
 
 export function formatDateTime(dateStr: string): string {

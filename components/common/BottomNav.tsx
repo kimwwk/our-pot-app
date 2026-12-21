@@ -16,11 +16,6 @@ const navItems = [
         icon: "receipt_long",
     },
     {
-        name: "Members",
-        href: "/members",
-        icon: "group",
-    },
-    {
         name: "Agent",
         href: "/agent",
         icon: "smart_toy",
@@ -36,7 +31,7 @@ export function BottomNav() {
     const pathname = usePathname()
 
     return (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-xl border-t border-border px-2 pb-8 pt-4">
+        <nav className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-xl border-t border-border px-6 pb-8 pt-4">
             <div className="flex items-center justify-between max-w-lg mx-auto">
                 {navItems.map((item) => {
                     const isActive = pathname === item.href
@@ -45,11 +40,11 @@ export function BottomNav() {
                         <Link
                             key={item.href}
                             href={item.href}
-                            className="group flex flex-1 min-w-0 flex-col items-center gap-1"
+                            className="group flex flex-col items-center gap-1 min-w-[64px]"
                         >
                             <div
                                 className={cn(
-                                    "flex h-10 w-full max-w-16 items-center justify-center rounded-full transition-colors",
+                                    "flex h-10 w-16 items-center justify-center rounded-full transition-colors",
                                     isActive
                                         ? "bg-primary/10"
                                         : "bg-transparent group-hover:bg-muted"
@@ -69,7 +64,7 @@ export function BottomNav() {
                             </div>
                             <span
                                 className={cn(
-                                    "text-[10px] min-[360px]:text-[11px] transition-colors",
+                                    "text-[11px] transition-colors",
                                     isActive
                                         ? "font-bold text-foreground"
                                         : "font-medium text-muted-foreground group-hover:text-foreground"

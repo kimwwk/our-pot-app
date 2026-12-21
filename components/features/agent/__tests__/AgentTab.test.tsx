@@ -1,6 +1,6 @@
 /**
  * After the user approves an AI proposal, the numbers on screen are the saved
- * ones: Home's "Left in the pot", the pot list in the header and the Members tab.
+ * ones: Home's total and its Members block, and the pot list in the header.
  * Updating them never changes which pot is open.
  *
  * Only the AI's side of the chat is replaced. The Agent tab with its Approve
@@ -10,8 +10,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AgentTab } from '../AgentTab';
 import { KittyBalanceCard } from '@/components/features/dashboard/KittyBalanceCard';
+import { MemberContributionsCard } from '@/components/features/dashboard/MemberContributionsCard';
 import { PotSwitcher } from '@/components/common/PotSwitcher';
-import MembersPage from '@/app/(tabs)/members/page';
 import { AccountProvider } from '@/lib/data/contexts/AccountContext';
 import { ChangeSetProvider } from '@/lib/data/contexts/ChangeSetContext';
 import { AccountRepository } from '@/lib/data/repositories/AccountRepository';
@@ -29,7 +29,6 @@ type ToolOutput = { toolCallId: string; output?: { success: boolean } };
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'web') } }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/components/sheets/PotSheet', () => ({ PotSheet: () => null }));
-jest.mock('@/components/sheets/MemberDetailSheet', () => ({ MemberDetailSheet: () => null }));
 
 const mockChat = {
     onToolCall: jest.fn<Promise<void>, [{ toolCall: ToolCall }]>(),
@@ -93,25 +92,25 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-/** The Agent or Members tab, with Home's balance and the header's pot list beside it, all on the app's contexts. */
-const App = ({ tab }: { tab: 'Agent' | 'Members' }) => (
+/** The Agent tab or Home's Members block, with Home's total and the header's pot list beside it, all on the app's contexts. */
+const App = ({ screen }: { screen: 'Agent' | 'Home' }) => (
     <AccountProvider>
         <ChangeSetProvider>
             <PotSwitcher />
             <KittyBalanceCard />
-            {tab === 'Agent' ? <AgentTab /> : <MembersPage />}
+            {screen === 'Agent' ? <AgentTab /> : <MemberContributionsCard />}
         </ChangeSetProvider>
     </AccountProvider>
 );
 
 /** Opens the app on the Agent tab. */
 async function openApp() {
-    const { rerender } = render(<App tab="Agent" />);
+    const { rerender } = render(<App screen="Agent" />);
     await waitFor(() => expect(homeBalance()).toBe('$55.50'));
-    return { goToMembers: () => rerender(<App tab="Members" />) };
+    return { goHome: () => rerender(<App screen="Home" />) };
 }
 
-const homeBalance = () => screen.getByText('Left in the pot', { selector: 'p' }).parentElement!.querySelector('h1')!.textContent;
+const homeBalance = () => screen.getByText('Total Balance').parentElement!.querySelector('h1')!.textContent;
 
 async function savedBalance() {
     return (await db.query('SELECT balance FROM accounts WHERE id = ?', [potId])).values[0].balance;
@@ -186,8 +185,8 @@ it('shows category icons on the proposal as icons, and never tells the AI how th
 
     const groceries = screen.getByText('Loblaws').closest('.rounded-xl')!;
     expect(groceries.querySelector('svg.lucide-shopping-cart')).not.toBeNull();
-    expect(screen.getByText('Toys').closest('.rounded-xl')?.textContent).toBe('🧸ToysNew Category');
-    expect(screen.getByText('Parking').closest('.rounded-xl')?.textContent).toBe('ParkingNew Category');
+    expect(screen.getByText('Toys').closest('.flex')?.textContent).toBe('🧸ToysNew category');
+    expect(screen.getByText('Parking').closest('.flex')?.textContent).toBe('ParkingNew category');
     expect(document.body.textContent).not.toContain('lucide');
     expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).toContain(groceriesId);
     expect(JSON.stringify(mockChat.addToolOutput.mock.calls)).not.toContain('lucide');
@@ -238,29 +237,28 @@ function holdPots(...ids: string[]) {
     return ids.map((id) => holds.get(id)!.release);
 }
 
-describe('the Members tab', () => {
+describe("Home's Members block", () => {
     beforeEach(async () => {
         await new MemberRepository(db.asPlugin).create({
             id: 'mina', account_id: potId, name: 'Mina', role: 'member', is_kitty: 0, created_at: STAMP, updated_at: STAMP,
         });
     });
 
-    const leftInThePot = () => screen.getByRole('heading', { name: 'Left in the pot' }).parentElement!.textContent;
-    const mina = () => screen.getByText('Mina').closest('button')!.textContent;
+    const mina = () => screen.getByText('Mina').closest('.gap-3')!.textContent;
 
     it('shows the saved numbers after an approval, also when it was opened before the save ended', async () => {
-        const { goToMembers } = await openApp();
+        const { goHome } = await openApp();
         await propose(expense(30, 'Groceries'));
         const finishSaving = holdSave();
 
         approve();
-        goToMembers();
-        await waitFor(() => expect(leftInThePot()).toBe('Left in the pot$55.50'));
-        expect(mina()).toContain('Used $44.50');
+        goHome();
+        // Mina is the only member, so all the spending is hers: 44.50, then 74.50.
+        await waitFor(() => expect(mina()).toBe('MiMinaLow$0.00Needs to top up $44.50'));
+        expect(homeBalance()).toBe('$55.50');
         await finishSaving();
 
-        await waitFor(() => expect(leftInThePot()).toBe('Left in the pot$25.50'));
-        expect(mina()).toContain('Used $74.50');
+        await waitFor(() => expect(mina()).toBe('MiMinaLow$0.00Needs to top up $74.50'));
         expect(homeBalance()).toBe('$25.50');
     });
 });
@@ -332,12 +330,12 @@ describe('a user who switches pots while an approval is being saved stays on the
     });
 
     it('when they left the Agent tab first', async () => {
-        const { goToMembers } = await openApp();
+        const { goHome } = await openApp();
         await propose(expense(30, 'Groceries'));
         const finishSaving = holdSave();
 
         approve();
-        goToMembers();
+        goHome();
         await switchToTrip();
         await tripIsOpen();
         await finishSaving();

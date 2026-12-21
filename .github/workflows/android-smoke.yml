@@ -6,30 +6,58 @@ name: Android smoke test
 # approving an AI proposal saves it once. Also check that the app opens with
 # every record after Android put back its own backup of it, on a reinstall or a
 # new phone. The full list is at the top of e2e/android/smoke.spec.ts.
+#
+# A second job makes and restores a backup file on Android 10, where the app saves
+# it in another way. It is not a required check, so it does not block a pull request.
+# To try that job on another Android version, such as Android 9 (API level 28):
+#   gh workflow run android-smoke.yml --ref develop -f older_api_level=28 -R kimwwk/our-pot-app
+#
+# To run other tests of e2e/android on Android 14, such as the ones that take the
+# screenshots for Google Play:
+#   gh workflow run android-smoke.yml --ref develop -f tests=play-pictures -R kimwwk/our-pot-app
 
 on:
   pull_request:
     branches: [develop, main]
   workflow_dispatch:
+    inputs:
+      older_api_level:
+        description: 'Android version for the backup test, as its API level (29 is Android 10)'
+        default: '29'
+      tests:
+        description: 'Which tests of e2e/android to run on Android 14'
+        default: 'smoke backup-file'
 
 concurrency:
-  group: android-smoke-${{ github.event.pull_request.number || github.ref }}
+  group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, inputs.older_api_level, inputs.tests) }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
-  API_LEVEL: 34
   # Plain Android, without Google Play services: they restart by themselves soon after
   # boot, and Android then closes every app whose WebView is using their fonts.
   IMAGE: default
 
 jobs:
   smoke:
-    name: Emulator smoke test
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Emulator smoke test # a required check: keep the name
+            api_level: '34'
+            tests: ${{ inputs.tests || 'smoke backup-file' }}
+          - name: Backup on an older Android
+            api_level: ${{ inputs.older_api_level || '29' }}
+            tests: backup-file
+    env:
+      API_LEVEL: ${{ matrix.api_level }}
+      TESTS: ${{ matrix.tests }}
 
     steps:
       - name: Checkout code
@@ -63,6 +91,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Cache emulator
+        if: matrix.api_level == '34' # Android 10 does not always survive a restart on another machine
         uses: actions/cache@v6
         id: avd-cache
         with:
@@ -70,6 +99,13 @@ jobs:
             ~/.android/avd/*
             ~/.android/adb*
           key: avd-${{ env.API_LEVEL }}-${{ env.IMAGE }}-x86_64
+
+      - name: Cache the WebView for an older Android
+        if: matrix.api_level != '34'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/our-pot-webview
+          key: webview-${{ hashFiles('e2e/android/update-webview.sh') }}
 
       - name: Create emulator snapshot
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -81,7 +117,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: echo "Emulator snapshot created"
+          script: bash e2e/android/update-webview.sh
 
       - name: Run smoke test on the emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -94,13 +130,15 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: npx playwright test -c e2e/android smoke
+          script: |
+            bash e2e/android/update-webview.sh
+            npx playwright test -c e2e/android $TESTS
 
       - name: Upload test report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: android-smoke-report
+          name: android-smoke-report-${{ matrix.api_level }}
           path: |
             playwright-report/android
             test-results/android

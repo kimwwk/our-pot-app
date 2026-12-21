@@ -1,0 +1,117 @@
+# Compares the Google Play store listing with the files in google-play/listing
+# (check), or sends those files to Google Play (send). Run by hand only. See
+# docs/RELEASING.md.
+# Both modes start with the same read-only check, made with the beta key: it
+# shows the differences and saves everything the listing has now. Only send
+# goes on, and only after the owner approved the play-production deployment.
+name: Play listing (check or send)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check: compare only, changes nothing. send: also replace the listing, after the owner approves.'
+        required: true
+        type: choice
+        options:
+          - check
+          - send
+        default: check
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs before the environment gate so a wrong branch gets a clear message.
+  check-ref:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require develop
+        if: github.ref != 'refs/heads/develop'
+        run: |
+          echo "::error::Play listing runs from develop only. Run this workflow with 'Use workflow from: develop'."
+          exit 1
+
+  check:
+    needs: check-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Release Beta's group, for the same reason as in play-status.yml: opening
+    # an edit ends any other open edit made with the beta key. GitHub keeps one
+    # pending run per group: starting this while a second beta is queued
+    # replaces that beta.
+    concurrency:
+      group: release-beta
+      cancel-in-progress: false
+    # Holds PLAY_BETA_SERVICE_ACCOUNT_JSON; only develop may use it.
+    environment: play-beta
+    outputs:
+      live: ${{ steps.check.outputs.live }}
+      differs: ${{ steps.check.outputs.differs }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      # The key reaches the script only through this step's environment; it is
+      # never echoed or written to a file. The script installs nothing.
+      - name: Compare and save the live listing
+        id: check
+        env:
+          PACKAGE_NAME: com.ourpot.app
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_BETA_SERVICE_ACCOUNT_JSON }}
+        run: node .github/scripts/play-listing.mjs check
+
+      # This is how a change is undone, so send needs this job to succeed.
+      - name: Keep the live listing
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-listing
+          path: live-listing
+          if-no-files-found: error
+          retention-days: 90
+
+  send:
+    needs: check
+    # Nothing to send means nothing to approve.
+    if: inputs.mode == 'send' && needs.check.outputs.differs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Release Production's group (release-production.yml): both use the
+    # production key, so one would end the other's open edit. This waits for a
+    # running release, and a release waits for this.
+    concurrency:
+      group: release-production
+      cancel-in-progress: false
+    # Needs the owner's approval; holds PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON;
+    # only develop may use it.
+    environment: play-production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Send the listing
+        env:
+          PACKAGE_NAME: com.ourpot.app
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON }}
+          EXPECTED_LIVE: ${{ needs.check.outputs.live }}
+        run: node .github/scripts/play-listing.mjs send

@@ -27,6 +27,8 @@ export interface ChangeSetContextData {
    * one, on any of the three, must do nothing.
    */
   takeDecision: (changeSetId: string | null) => boolean;
+  /** Whether the user has decided on this proposal. Its approval may still be being saved. */
+  isDecided: (changeSetId: string | null) => boolean;
 
   // Actions
   addChangeRequest: (key: string, request: Omit<ChangeRequest, "id" | "createdAt" | "executionOrder" | "changesetId">) => void;
@@ -50,6 +52,7 @@ const ChangeSetContext = createContext<ChangeSetContextData>({
   currentChangeSetId: null,
   lastError: null,
   takeDecision: () => false,
+  isDecided: () => false,
   addChangeRequest: () => {},
   removeChangeRequest: () => {},
   resetChangeSet: () => {},
@@ -122,6 +125,7 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     decidedIdRef.current = changeSetId;
     return true;
   }, []);
+  const isDecided = useCallback((changeSetId: string | null) => !!changeSetId && decidedIdRef.current === changeSetId, []);
 
   /**
    * Get next execution order (current value, doesn't increment)
@@ -321,6 +325,7 @@ export const ChangeSetProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         currentChangeSetId,
         lastError,
         takeDecision,
+        isDecided,
         addChangeRequest,
         removeChangeRequest,
         resetChangeSet,

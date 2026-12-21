@@ -42,6 +42,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: npx jest --ci
 
+      # Also checks the files in google-play against Google's limits.
+      - name: Play listing tests
+        if: ${{ !cancelled() }}
+        run: node --test .github/scripts/play-listing.test.mjs
+
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build
