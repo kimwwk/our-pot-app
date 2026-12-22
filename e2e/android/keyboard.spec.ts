@@ -15,9 +15,10 @@ import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 /** In dp. A narrow phone, where the least room is left above the keyboard. */
 const WIDTH = 360;
 
-
 let device: AndroidDevice;
 let page: Page;
+/** Of the page while the keyboard is closed. */
+let fullHeight: number;
 
 test.beforeAll(async () => {
     device = await connectDevice();
@@ -37,6 +38,7 @@ test.beforeAll(async () => {
 
 test.beforeEach(async () => {
     page = await launch(device);
+    fullHeight = await windowHeight();
 });
 
 test.afterEach(async ({}, testInfo) => {
@@ -86,46 +88,67 @@ async function screenshot(name: string) {
 
 const windowHeight = () => page.evaluate(() => window.innerHeight);
 
-async function closeKeyboard() {
-    await device.shell('input keyevent KEYCODE_BACK'); // the first one closes only the keyboard
+async function keyboardIsOpen() {
+    await expect.poll(keyboardTop, { message: 'the keyboard opens' }).toBeDefined();
+}
+
+async function keyboardIsClosed() {
     await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
-    await page.waitForTimeout(1_000);
+    await expect.poll(windowHeight, { message: 'the page is as high as before' }).toBe(fullHeight);
+}
+
+/** Wait until the page keeps its height and the item its place: sheets slide in, and the page scrolls to a box. */
+async function standsStill(item: Locator) {
+    let last = '';
+    let timesTheSame = 0;
+    await expect.poll(async () => {
+        const now = JSON.stringify([await windowHeight(), await placeOnScreen(item)]);
+        timesTheSame = now === last ? timesTheSame + 1 : 0;
+        last = now;
+        return timesTheSame;
+    }, { message: 'the page stands still', intervals: [250] }).toBeGreaterThanOrEqual(3);
 }
 
 async function tap(item: Locator) {
+    await standsStill(item);
     const { x, top, bottom } = await placeOnScreen(item);
     await device.shell(`input tap ${x} ${Math.round((top + bottom) / 2)}`);
+}
+
+async function closeKeyboard() {
+    await device.shell('input keyevent KEYCODE_BACK'); // the first one closes only the keyboard
+    await keyboardIsClosed();
 }
 
 /** Tap the box, and type with the keyboard open. */
 async function typeInto(box: Locator) {
     await tap(box);
-    await expect.poll(keyboardTop, { message: 'the keyboard opens' }).toBeDefined();
+    await keyboardIsOpen();
     await device.shell('input text Milk');
     await expect(box).toHaveValue('Milk');
-    await page.waitForTimeout(1_500); // the keyboard slides in, and the page scrolls
+    await standsStill(box);
 }
 
 /** Type, and check that the box is in sight. Then close the keyboard. */
 async function typeAndCheck(box: Locator, name: string) {
     await box.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(3_000); // sheets slide in, and some boxes open the keyboard by themselves
-    if (await keyboardTop()) await closeKeyboard();
-    const heightBefore = await windowHeight();
+    if (await box.evaluate((element) => element === document.activeElement)) {
+        await keyboardIsOpen(); // by itself, for a box with autofocus
+        await closeKeyboard();
+    }
+    await standsStill(box);
     await screenshot(`${name}-1-closed`);
 
     await typeInto(box);
     await screenshot(`${name}-2-typing`);
 
-    const keyboard = (await keyboardTop())!;
-    const place = await placeOnScreen(box);
-    expect.soft(place.top, `${name}: the top of the box is on the screen`).toBeGreaterThanOrEqual(0);
-    expect.soft(place.bottom, `${name}: the box ends above the keyboard`).toBeLessThanOrEqual(keyboard);
-    expect.soft(await isCoveredByApp(box), `${name}: the app covers the box`).toBe(false);
+    const softly = expect.configure({ soft: true });
+    await softly.poll(async () => (await placeOnScreen(box)).top, { message: `${name}: the top of the box is on the screen` }).toBeGreaterThanOrEqual(0);
+    await softly.poll(async () => (await keyboardTop())! - (await placeOnScreen(box)).bottom, { message: `${name}: the box ends above the keyboard` }).toBeGreaterThanOrEqual(0);
+    await softly.poll(() => isCoveredByApp(box), { message: `${name}: the app covers the box` }).toBe(false);
 
     await closeKeyboard();
-    await expect.poll(windowHeight, { message: 'the page is as high as before' }).toBe(heightBefore);
-    await page.waitForTimeout(500);
+    await standsStill(box);
     await screenshot(`${name}-3-closed-again`);
 }
 
@@ -210,17 +233,15 @@ test('one tap on a button is enough while the keyboard is open', async () => {
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /Manage Members/ }).click();
     await page.getByRole('button', { name: /Add member/i }).click();
-    await page.waitForTimeout(1_000); // the sheet slides in
     await typeInto(page.getByPlaceholder('e.g. Alice'));
     await tap(page.getByRole('dialog').getByRole('button', { name: 'Add Member' }));
     await expect(page.getByRole('dialog')).toBeHidden();
     expect(await query(page, `SELECT name FROM members WHERE name = 'Milk'`)).toHaveLength(1);
-    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
+    await keyboardIsClosed();
     await page.getByRole('button', { name: 'Back', exact: true }).click();
 
     await suggestMilk();
     await page.getByRole('link', { name: /Agent/ }).click();
-    await page.waitForTimeout(1_000);
     await typeInto(page.getByPlaceholder(/Paste notes/));
     const parse = page.getByRole('button', { name: /Parse/ });
     await parse.scrollIntoViewIfNeeded();
