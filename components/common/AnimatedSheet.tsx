@@ -101,7 +101,8 @@ export function AnimatedSheet({
                             "fixed bottom-0 left-0 right-0 bg-background z-[101] flex flex-col",
                             // Above the phone's keyboard there can be too little room for the form between the
                             // heading and the buttons. Then the whole sheet scrolls, and the buttons stay in sight.
-                            "keyboard:overflow-y-auto keyboard:scroll-pb-24 keyboard:*:shrink-0",
+                            // Android scrolls to the line being typed: the space below it also shows a next line.
+                            "keyboard:overflow-y-auto keyboard:scroll-pb-32 keyboard:*:shrink-0",
                             className
                         )}
                         style={{
