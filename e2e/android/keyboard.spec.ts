@@ -15,8 +15,6 @@ import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 /** In dp. A narrow phone, where the least room is left above the keyboard. */
 const WIDTH = 360;
 
-/** Some boxes open the keyboard as soon as they show. The emulator takes this long for it, in ms. */
-const OPENS_BY_ITSELF = 3_000;
 
 let device: AndroidDevice;
 let page: Page;
@@ -24,8 +22,6 @@ let page: Page;
 test.beforeAll(async () => {
     device = await connectDevice();
     await keepWholeLog();
-    // An emulator has a hardware keyboard, and Android then shows none on the screen.
-    await device.shell('settings put secure show_ime_with_hard_keyboard 1');
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
     await setUpScreen(device, WIDTH);
@@ -40,6 +36,7 @@ test.beforeEach(async () => {
 
 test.afterEach(async ({}, testInfo) => {
     await saveDiagnosticsOnFailure(testInfo);
+    await showScreenKeyboard(false);
     await stop(device);
 });
 
@@ -47,6 +44,12 @@ test.afterAll(async () => {
     await putPhoneBack(device);
     await device?.close();
 });
+
+/**
+ * An emulator has a hardware keyboard, and Android then shows none on the screen. Turn it on only while
+ * a test taps like a finger: Playwright's own clicks can miss while the page makes room for the keyboard.
+ */
+const showScreenKeyboard = (on: boolean) => device.shell(`settings put secure show_ime_with_hard_keyboard ${on ? 1 : 0}`);
 
 /** Where the keyboard starts, in pixels from the top of the screen. Undefined while it is closed. */
 async function keyboardTop(): Promise<number | undefined> {
@@ -81,26 +84,30 @@ async function screenshot(name: string) {
 
 const windowHeight = () => page.evaluate(() => window.innerHeight);
 
-async function closeKeyboard() {
-    await device.shell('input keyevent KEYCODE_BACK'); // the first one closes only the keyboard
-    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
-    await page.waitForTimeout(1_000);
+async function tap(item: Locator) {
+    const { x, top, bottom } = await placeOnScreen(item);
+    await device.shell(`input tap ${x} ${Math.round((top + bottom) / 2)}`);
 }
 
-/** Tap the box as a finger does, type, and check that the box is in sight. Then close the keyboard. */
-async function typeAndCheck(box: Locator, name: string) {
-    await box.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(OPENS_BY_ITSELF); // sheets slide in
-    if (await keyboardTop()) await closeKeyboard();
-    const heightBefore = await windowHeight();
-    await screenshot(`${name}-1-closed`);
-
-    const { x, top, bottom } = await placeOnScreen(box);
-    await device.shell(`input tap ${x} ${Math.round((top + bottom) / 2)}`);
+/** Tap the box, and type with the keyboard open. */
+async function typeInto(box: Locator) {
+    await box.blur(); // some boxes have the focus from the start
+    await showScreenKeyboard(true);
+    await tap(box);
     await expect.poll(keyboardTop, { message: 'the keyboard opens' }).toBeDefined();
     await device.shell('input text Milk');
     await expect(box).toHaveValue('Milk');
     await page.waitForTimeout(1_500); // the keyboard slides in, and the page scrolls
+}
+
+/** Type, and check that the box is in sight. Then close the keyboard. */
+async function typeAndCheck(box: Locator, name: string) {
+    await box.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(1_000); // sheets slide in
+    const heightBefore = await windowHeight();
+    await screenshot(`${name}-1-closed`);
+
+    await typeInto(box);
     await screenshot(`${name}-2-typing`);
 
     const keyboard = (await keyboardTop())!;
@@ -109,17 +116,16 @@ async function typeAndCheck(box: Locator, name: string) {
     expect.soft(place.bottom, `${name}: the box ends above the keyboard`).toBeLessThanOrEqual(keyboard);
     expect.soft(await isCoveredByApp(box), `${name}: the app covers the box`).toBe(false);
 
-    await closeKeyboard();
+    await device.shell('input keyevent KEYCODE_BACK'); // closes only the keyboard
+    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
     await expect.poll(windowHeight, { message: 'the page is as high as before' }).toBe(heightBefore);
     await page.waitForTimeout(500);
     await screenshot(`${name}-3-closed-again`);
+    await showScreenKeyboard(false);
 }
 
-test('the note for the AI, and the changes asked of it', async () => {
-    await page.getByRole('link', { name: /Agent/ }).click();
-    const note = page.getByPlaceholder(/Paste notes/);
-    await typeAndCheck(note, 'ai-note');
-
+/** The AI's answer to the next note. */
+async function suggestMilk() {
     const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
     await mockAiApi(page, [
         toolCalls({ toolName: 'getCategories', input: {} }),
@@ -127,6 +133,14 @@ test('the note for the AI, and the changes asked of it', async () => {
         toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Add milk', description: 'One expense, paid from the pot.' } }),
         text('Done.'),
     ]);
+}
+
+test('the note for the AI, and the changes asked of it', async () => {
+    await page.getByRole('link', { name: /Agent/ }).click();
+    const note = page.getByPlaceholder(/Paste notes/);
+    await typeAndCheck(note, 'ai-note');
+
+    await suggestMilk();
     await page.getByRole('button', { name: /Parse/ }).click();
     await page.getByRole('button', { name: /Request Changes/ }).click();
     await typeAndCheck(page.getByPlaceholder(/Tell the AI what to change/), 'ai-changes');
@@ -187,4 +201,26 @@ test('the name of a new pot', async () => {
     await page.getByRole('button', { name: /Current Pot/i }).click();
     await page.getByRole('button', { name: /Create New Pot/ }).click();
     await typeAndCheck(page.getByPlaceholder('e.g. Household Expenses'), 'pot-name');
+});
+
+test('one tap on a button is enough while the keyboard is open', async () => {
+    await page.getByRole('link', { name: /Settings/ }).click();
+    await page.getByRole('button', { name: /Manage Members/ }).click();
+    await page.getByRole('button', { name: /Add member/i }).click();
+    await page.waitForTimeout(1_000); // the sheet slides in
+    await typeInto(page.getByPlaceholder('e.g. Alice'));
+    await tap(page.getByRole('dialog').getByRole('button', { name: 'Add Member' }));
+    await expect(page.getByRole('dialog')).toBeHidden();
+    expect(await query(page, `SELECT name FROM members WHERE name = 'Milk'`)).toHaveLength(1);
+    await page.getByRole('button', { name: 'Back' }).click();
+
+    await showScreenKeyboard(false);
+    await suggestMilk();
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await page.waitForTimeout(1_000);
+    await typeInto(page.getByPlaceholder(/Paste notes/));
+    const parse = page.getByRole('button', { name: /Parse/ });
+    await parse.scrollIntoViewIfNeeded();
+    await tap(parse);
+    await expect(page.getByRole('button', { name: /Request Changes/ })).toBeVisible();
 });
