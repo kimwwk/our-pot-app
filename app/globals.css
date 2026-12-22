@@ -2,6 +2,8 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+/* While the phone's keyboard is open: MainActivity.java sets this on the html element. */
+@custom-variant keyboard ([data-keyboard] &);
 
 @theme inline {
   --color-background: var(--background);

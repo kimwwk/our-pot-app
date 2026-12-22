@@ -15,6 +15,9 @@ import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 /** In dp. A narrow phone, where the least room is left above the keyboard. */
 const WIDTH = 360;
 
+/** Some boxes open the keyboard as soon as they show. The emulator takes this long for it, in ms. */
+const OPENS_BY_ITSELF = 3_000;
+
 let device: AndroidDevice;
 let page: Page;
 
@@ -78,10 +81,17 @@ async function screenshot(name: string) {
 
 const windowHeight = () => page.evaluate(() => window.innerHeight);
 
+async function closeKeyboard() {
+    await device.shell('input keyevent KEYCODE_BACK'); // the first one closes only the keyboard
+    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
+    await page.waitForTimeout(1_000);
+}
+
 /** Tap the box as a finger does, type, and check that the box is in sight. Then close the keyboard. */
 async function typeAndCheck(box: Locator, name: string) {
     await box.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1_000); // sheets slide in
+    await page.waitForTimeout(OPENS_BY_ITSELF); // sheets slide in
+    if (await keyboardTop()) await closeKeyboard();
     const heightBefore = await windowHeight();
     await screenshot(`${name}-1-closed`);
 
@@ -99,8 +109,7 @@ async function typeAndCheck(box: Locator, name: string) {
     expect.soft(place.bottom, `${name}: the box ends above the keyboard`).toBeLessThanOrEqual(keyboard);
     expect.soft(await isCoveredByApp(box), `${name}: the app covers the box`).toBe(false);
 
-    await device.shell('input keyevent KEYCODE_BACK'); // closes only the keyboard
-    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
+    await closeKeyboard();
     await expect.poll(windowHeight, { message: 'the page is as high as before' }).toBe(heightBefore);
     await page.waitForTimeout(500);
     await screenshot(`${name}-3-closed-again`);
@@ -165,4 +174,17 @@ test('the name of a new member', async () => {
     await page.getByRole('button', { name: /Manage Members/ }).click();
     await page.getByRole('button', { name: /Add member/i }).click();
     await typeAndCheck(page.getByPlaceholder('e.g. Alice'), 'member-name');
+});
+
+test('the name of a new category', async () => {
+    await page.getByRole('link', { name: /Settings/ }).click();
+    await page.getByRole('button', { name: /Categories/ }).click();
+    await page.getByRole('button', { name: /Add category/i }).click();
+    await typeAndCheck(page.getByPlaceholder('e.g. Groceries'), 'category-name');
+});
+
+test('the name of a new pot', async () => {
+    await page.getByRole('button', { name: /Current Pot/i }).click();
+    await page.getByRole('button', { name: /Create New Pot/ }).click();
+    await typeAndCheck(page.getByPlaceholder('e.g. Household Expenses'), 'pot-name');
 });
