@@ -1,5 +1,26 @@
 # Architecture & Design Decisions
 
+## [2026-12-22] The page ends where the phone's keyboard starts
+
+**Context**: The keyboard covered the text box in use (BUG-001). The app draws behind the status bar: the
+status bar plugin asks for it, and since Android 15 every app does. Android then no longer makes the page
+smaller for the keyboard. Capacitor 8 does that itself only on Android 15 and newer, and only for a page with
+`viewport-fit=cover`.
+
+**Decision**: `MainActivity` makes the page end above the keyboard, on every Android version. The bottom bar is
+hidden while the keyboard is open. It was behind the keyboard before, and would now cover the text box. A sheet scrolls
+as a whole while the keyboard is open, or a narrow phone has no room left for the form.
+
+**Alternatives considered**:
+- *`viewport-fit=cover`*: rejected. It moves the header down while the keyboard is closed, and does nothing
+  before Android 15.
+- *`overlaysWebView: false`*: rejected. It changes how the top of every screen looks, and does nothing since
+  Android 15.
+- *The Capacitor Keyboard plugin*: rejected. One more dependency for the few lines this takes.
+
+**Consequences**: A bar at the bottom of a screen needs the same rule as `BottomNav` (`keyboard:hidden`). `e2e/android/keyboard.spec.ts`
+checks the text boxes with the real keyboard on Android 10, 14 and 16.
+
 ## [2026-12-20] The design of 2.1.1 is back, and a change that users see needs a reason
 
 **Context**: The 2.1.2 betas changed screens that nobody had asked to change: the members on Home, their
