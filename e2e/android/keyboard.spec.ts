@@ -12,6 +12,9 @@ import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 import { addExpense } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 
+/** In dp. A narrow phone, where the least room is left above the keyboard. */
+const WIDTH = 360;
+
 let device: AndroidDevice;
 let page: Page;
 
@@ -22,7 +25,10 @@ test.beforeAll(async () => {
     await device.shell('settings put secure show_ime_with_hard_keyboard 1');
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
-    await setUpScreen(device, 411);
+    await setUpScreen(device, WIDTH);
+    // The emulator of Android 10 has a smaller screen than asked for.
+    const pixels = (await device.screenshot()).readUInt32BE(16); // the width in a PNG's header
+    await device.shell(`wm density ${Math.round(pixels / WIDTH * 160)}`);
 });
 
 test.beforeEach(async () => {
@@ -43,12 +49,8 @@ test.afterAll(async () => {
 async function keyboardTop(): Promise<number | undefined> {
     const shown = (await device.shell('dumpsys input_method')).toString().includes('mInputShown=true');
     if (!shown) return undefined;
-    const windows = (await device.shell('dumpsys window')).toString();
-    const source = /type=ime frame=\[\d+,(\d+)\]\[\d+,\d+\] visible=true/.exec(windows);
-    if (source) return Number(source[1]);
-    // Before Android 14: the part of the keyboard's window that can be touched.
-    const keyboard = windows.split(/^\s*Window #\d+ /m).find((part) => /^Window\{\S+ u\d+ InputMethod\}/.test(part));
-    const touchable = /touchable region=SkRegion\(\(\d+,(\d+),/.exec(keyboard ?? '');
+    const keyboard = (await device.shell('dumpsys window -a InputMethod')).toString();
+    const touchable = /touchable region=SkRegion\(\(\d+,(\d+),/.exec(keyboard);
     return touchable ? Number(touchable[1]) : undefined;
 }
 
@@ -121,13 +123,20 @@ test('the note for the AI, and the changes asked of it', async () => {
     await typeAndCheck(page.getByPlaceholder(/Tell the AI what to change/), 'ai-changes');
 });
 
-test('the merchant of an expense', async () => {
+/** The form starts with the app's own number pad over it. */
+async function openExpenseForm() {
     await page.getByRole('button', { name: /Expense/ }).click();
+    await page.getByRole('button', { name: '4', exact: true }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+}
+
+test('the merchant of an expense', async () => {
+    await openExpenseForm();
     await typeAndCheck(page.getByPlaceholder('Where did you spend?'), 'expense-merchant');
 });
 
 test('the note of an expense', async () => {
-    await page.getByRole('button', { name: /Expense/ }).click();
+    await openExpenseForm();
     await page.getByRole('button', { name: 'More options' }).click();
     await typeAndCheck(page.getByPlaceholder('Add details...'), 'expense-note');
 });
