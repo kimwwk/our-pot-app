@@ -54,7 +54,7 @@
 /* Stitch Design System - Light Mode */
 :root {
   --radius: 0.625rem;
-  --background: #f6f8f6;
+  --background: #f6f8f6; /* also in MainActivity.java */
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -92,7 +92,7 @@
 
 /* Stitch Design System - Dark Mode (Default) */
 .dark {
-  --background: #0c1610;
+  --background: #0c1610; /* also in MainActivity.java */
   --foreground: #ffffff;
   --card: #15231c;
   --card-foreground: #ffffff;
