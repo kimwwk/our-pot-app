@@ -25,6 +25,8 @@ public class MainActivity extends BridgeActivity {
      */
     private WindowInsetsCompat endAboveKeyboard(View content, WindowInsetsCompat insets) {
         int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        // With a physical keyboard there is only an empty strip behind the phone's navigation bar.
+        if (keyboard <= insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom) keyboard = 0;
         content.setPadding(0, 0, 0, keyboard);
         if (keyboardOpen != keyboard > 0) {
             keyboardOpen = keyboard > 0;
