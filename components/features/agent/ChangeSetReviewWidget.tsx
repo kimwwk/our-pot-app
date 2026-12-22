@@ -6,84 +6,50 @@ import { Button } from "@/components/ui/button";
 import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
-import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
-import { formatCurrency } from "@/lib/utils/format";
-import { cn } from "@/lib/utils";
+import { reviewProposal, type ProposalReview } from "@/lib/data/proposal-review";
+import { ProposedChange } from "./ProposedChange";
 
 interface ChangeSetReviewWidgetProps {
-  onApprove: () => void;
+  /** Called with the entries to change or delete as the card shows them. */
+  onApprove: (shown: ProposalReview["shown"]) => void;
   onReject: (feedback?: string) => void;
   onDiscard: () => void;
   onModifyRequest: (message: string) => void;
 }
 
-interface ParsedChange {
-  id: string;
-  operation: string;
-  entity: string;
-  proposedData: any;
-  currentData: any;
-  categoryName?: string;
-  currentCategoryName?: string;
-}
-
-// Map category names to icons
-const getCategoryIcon = (categoryName?: string): string => {
-  const iconMap: Record<string, string> = {
-    "Food & Drink": "restaurant",
-    "Groceries": "shopping_cart",
-    "Transport": "local_taxi",
-    "Entertainment": "local_bar",
-    "Shopping": "shopping_bag",
-    "Bills": "receipt_long",
-    "Health": "medical_services",
-    "Travel": "flight",
-  };
-  return iconMap[categoryName || ""] || "payments";
-};
-
 export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModifyRequest }: ChangeSetReviewWidgetProps) {
-  const { getBufferAsArray, metadata } = useChangeSet();
+  const { getBufferAsArray, metadata, currentChangeSetId, isDecided } = useChangeSet();
   const { db } = useSQLite();
   const { account } = useAccount();
   const [isExpanded, setIsExpanded] = useState(true);
   const [showModifyInput, setShowModifyInput] = useState(false);
   const [modifyMessage, setModifyMessage] = useState("");
-  const [parsedChanges, setParsedChanges] = useState<ParsedChange[]>([]);
+  const [review, setReview] = useState<ProposalReview | null>(null);
+  const [failedToRead, setFailedToRead] = useState(false);
 
   const changes = useMemo(() => getBufferAsArray(), [getBufferAsArray]);
 
-  // Parse changes and look up category names
+  const openPotId = account?.id;
+
+  // What the card shows comes from the phone's own records, not from what the AI says.
   useEffect(() => {
-    async function parseChanges() {
-      if (!db || !account) return;
-
-      const categoryRepo = new CategoryRepository(db);
-      const categories = await categoryRepo.getAllByAccount(account.id);
-      const categoryMap = new Map(categories.map(c => [c.id, c.name]));
-
-      const parsed = changes.map(change => {
-        const proposedData = change.proposedData;
-        const currentData = change.currentData;
-        const categoryName = proposedData?.category_id ? categoryMap.get(proposedData.category_id as string) : undefined;
-        const currentCategoryName = currentData?.category_id ? categoryMap.get(currentData.category_id as string) : undefined;
-
-        return {
-          id: change.id,
-          operation: change.operationType,
-          entity: change.entityType,
-          proposedData,
-          currentData,
-          categoryName,
-          currentCategoryName,
-        };
+    if (!db || !openPotId) return;
+    // The buffer can change again before the records are read: show only the latest.
+    let stale = false;
+    reviewProposal(db, changes, openPotId, { decided: isDecided(currentChangeSetId) })
+      .then((result) => {
+        if (stale) return;
+        setReview(result);
+        setFailedToRead(false);
+      })
+      .catch((error) => {
+        console.error("Failed to read the records for the proposal", error);
+        if (!stale) setFailedToRead(true);
       });
-
-      setParsedChanges(parsed);
-    }
-
-    parseChanges();
-  }, [changes, db, account]);
+    return () => {
+      stale = true;
+    };
+  }, [changes, db, openPotId, currentChangeSetId, isDecided]);
 
   if (changes.length === 0) return null;
 
@@ -95,9 +61,8 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
     }
   };
 
-  // Separate transactions and categories
-  const transactions = parsedChanges.filter(c => c.entity === "transaction");
-  const categories = parsedChanges.filter(c => c.entity === "category");
+  // Each entry is already deleted, or already as the AI wants it.
+  const nothingToApprove = !!review && review.changes.every((change) => change.outcome === "nothing");
 
   return (
     <motion.div
@@ -113,14 +78,16 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/20 text-primary">
           <span className="material-symbols-outlined">auto_awesome</span>
         </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <p className="font-bold text-foreground text-sm">{metadata?.title || "AI Proposal"}</p>
-            <span className="text-[10px] px-2 py-0.5 rounded-md bg-primary text-primary-foreground font-bold">
-              {parsedChanges.length} {parsedChanges.length === 1 ? 'change' : 'changes'}
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className="min-w-0 break-words font-bold text-foreground text-sm">{metadata?.title || "AI Proposal"}</p>
+            <span className="shrink-0 whitespace-nowrap text-[10px] px-2 py-0.5 rounded-md bg-primary text-primary-foreground font-bold">
+              {changes.length} {changes.length === 1 ? 'change' : 'changes'}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground">Review and approve to apply</p>
+          <p className="text-xs text-muted-foreground">
+            {nothingToApprove ? "There is nothing left to approve" : "Review and approve to apply"}
+          </p>
         </div>
         <motion.div animate={{ rotate: isExpanded ? 180 : 0 }}>
           <span className="material-symbols-outlined text-muted-foreground">keyboard_arrow_down</span>
@@ -144,64 +111,19 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
               </div>
             )}
 
-            {/* Categories to Create */}
-            {categories.length > 0 && (
-              <div className="px-4 pb-3">
-                <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider mb-2 pl-1">
-                  Categories to Create
-                </h4>
-                <div className="space-y-2">
-                  {categories.map((change) => (
-                    <div key={change.id} className="bg-muted/30 rounded-xl p-3 flex items-center gap-3 border border-border">
-                      <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-sm">new_label</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <span className="text-sm font-bold text-foreground">{change.proposedData?.name}</span>
-                        <p className="text-[10px] text-muted-foreground">New Category</p>
-                      </div>
-                    </div>
+            <div className="px-4 pb-3">
+              {failedToRead ? (
+                <p role="alert" className="text-sm font-medium text-foreground">
+                  Couldn&apos;t read your records, so you can&apos;t approve this now. Leave this tab and open it again.
+                </p>
+              ) : (
+                <ul role="list" aria-label="What will happen if you approve" className="space-y-2">
+                  {review?.changes.map((change, index) => (
+                    <ProposedChange key={change.id} change={change} index={index} />
                   ))}
-                </div>
-              </div>
-            )}
-
-            {/* Transactions */}
-            {transactions.length > 0 && (
-              <div className="px-4 pb-3">
-                <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider mb-2 pl-1">
-                  Transactions
-                </h4>
-                <div className="space-y-2">
-                  {transactions.map((change, index) => (
-                    <motion.div
-                      key={change.id}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: index * 0.05 }}
-                      className="bg-muted/30 rounded-xl p-3 flex items-center justify-between border border-border"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center shrink-0">
-                          <span className="material-symbols-outlined text-sm">{getCategoryIcon(change.categoryName)}</span>
-                        </div>
-                        <div>
-                          <div className="font-semibold text-sm text-foreground">
-                            {change.proposedData?.description || change.proposedData?.merchant || "Transaction"}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground">
-                            {change.categoryName || "Uncategorized"}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-primary font-bold text-sm">
-                        {formatCurrency(change.proposedData?.amount || 0, account?.currency || "GBP")}
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            )}
+                </ul>
+              )}
+            </div>
 
             {/* Modify input */}
             <AnimatePresence mode="wait">
@@ -249,32 +171,44 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
             {/* Action buttons - Previous structure */}
             <div className="p-4 border-t border-border space-y-2">
               <div className="flex gap-2">
-                <Button
-                  className="flex-1 h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
-                  onClick={onApprove}
-                >
-                  <span className="material-symbols-outlined mr-2 text-sm">check</span>
-                  Approve
-                </Button>
+                {nothingToApprove ? (
+                  <Button variant="secondary" className="flex-1 h-11 rounded-xl font-bold" onClick={onDiscard}>
+                    Close
+                  </Button>
+                ) : review && !failedToRead && (
+                  // Only with the entries on screen: nobody can approve what they do not see.
+                  <Button
+                    className="flex-1 h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold"
+                    onClick={() => onApprove(review.shown)}
+                  >
+                    <span className="material-symbols-outlined mr-2 text-sm">check</span>
+                    Approve
+                  </Button>
+                )}
               </div>
 
-              <div className="flex gap-2">
+              {/* With very large text Reject goes to a line of its own. */}
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 <Button
                   variant="ghost"
-                  className="flex-1 h-9 rounded-lg text-muted-foreground text-sm"
+                  className="flex-1 min-w-min shrink h-auto min-h-9 p-1 whitespace-normal rounded-lg text-muted-foreground text-sm"
                   onClick={() => setShowModifyInput(true)}
                 >
-                  <span className="material-symbols-outlined mr-1.5 text-sm">chat_bubble</span>
+                  <span className="material-symbols-outlined">chat_bubble</span>
                   Request Changes
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-9 w-9 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                  onClick={onDiscard}
-                >
-                  <span className="material-symbols-outlined text-sm">delete</span>
-                </Button>
+                {!nothingToApprove && (
+                  // Not a bin: under "Will be deleted" that looks like it deletes the entry.
+                  <Button
+                    variant="ghost"
+                    aria-label="Reject this suggestion"
+                    className="h-auto min-h-9 p-1 rounded-lg text-muted-foreground text-sm"
+                    onClick={onDiscard}
+                  >
+                    <span className="material-symbols-outlined">close</span>
+                    Reject
+                  </Button>
+                )}
               </div>
             </div>
           </motion.div>

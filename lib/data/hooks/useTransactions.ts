@@ -21,8 +21,8 @@ export function useTransactions(filters?: TransactionFilters) {
             const repo = new TransactionRepository(db);
             const data = await repo.getAllByAccount(account.id, filters);
             setTransactions(data);
-        } catch (err: any) {
-            setError(err);
+        } catch (err) {
+            setError(err as Error);
         } finally {
             setIsLoading(false);
         }

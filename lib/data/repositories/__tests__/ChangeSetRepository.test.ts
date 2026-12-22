@@ -1,6 +1,6 @@
 import { ChangeSetRepository } from '../ChangeSetRepository';
 import { ChangeSet, ChangeRequest } from '../../types';
-import { SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { SQLiteDBConnection, type capSQLiteValues } from '@capacitor-community/sqlite';
 
 // Mock ulid to return predictable IDs
 jest.mock('ulid', () => ({
@@ -17,7 +17,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       query: jest.fn(),
       run: jest.fn(),
       executeSet: jest.fn(),
-    } as any;
+    } as unknown as jest.Mocked<SQLiteDBConnection>;
 
     repository = new ChangeSetRepository(mockDb);
 
@@ -64,18 +64,18 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       // Mock getById to return the changeset
       mockDb.query.mockResolvedValueOnce({
         values: [mockChangeset],
-      } as any);
+      });
 
       // Mock getRequests to return the change requests
       mockDb.query.mockResolvedValueOnce({
         values: mockRequests,
-      } as any);
+      });
 
       // Mock executeNonQuery for status update to 'executing'
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
 
       // Mock executeSet for batch execution
-      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } } as any);
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
 
       // Act
       await repository.applyChangeSet(changesetId);
@@ -95,7 +95,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // 3. Verify status was updated to 'executing' before batch execution
       expect(mockDb.run).toHaveBeenCalledWith(
-        'UPDATE changesets SET status = \'executing\' WHERE id = ?',
+        'UPDATE changesets SET status = \'executing\' WHERE id = ? AND status = \'pending_approval\'',
         [changesetId]
       );
 
@@ -143,6 +143,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
           operation_type: 'update',
           entity_type: 'transaction',
           entity_id: 'tx-1',
+          current_data: JSON.stringify({ id: 'tx-1', amount: 2000, deleted_at: null }),
           proposed_data: JSON.stringify({ id: 'tx-1', category_id: 'cat-1', amount: 3000 }),
           execution_order: 2,
           created_at: '2026-01-31T10:00:00Z',
@@ -159,10 +160,11 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
-      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 4 } } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests })
+        .mockResolvedValueOnce({ values: [{ id: 'tx-1', amount: 2000, deleted_at: null }] }); // the entry it changes
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 4 } });
 
       // Act
       await repository.applyChangeSet(changesetId);
@@ -195,14 +197,14 @@ describe('ChangeSetRepository.applyChangeSet', () => {
         const changesetId = `changeset-${status}`;
         const mockChangeset: ChangeSet = {
           id: changesetId,
-          status: status as any,
+          status: status as ChangeSet['status'],
           source: 'ai',
           proposed_at: '2026-01-31T10:00:00Z',
         };
 
         mockDb.query.mockResolvedValueOnce({
           values: [mockChangeset],
-        } as any);
+        });
 
         // Act - BUG-012: Now returns { success: false, error } instead of throwing
         const result = await repository.applyChangeSet(changesetId);
@@ -228,7 +230,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       // Mock getById to return null (no changeset found)
       mockDb.query.mockResolvedValueOnce({
         values: [],
-      } as any);
+      });
 
       // Act - BUG-012: Now returns { success: false, error } instead of throwing
       const result = await repository.applyChangeSet(changesetId);
@@ -259,12 +261,12 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       // Mock getById to return changeset
       mockDb.query.mockResolvedValueOnce({
         values: [mockChangeset],
-      } as any);
+      });
 
       // Mock getRequests to return empty array
       mockDb.query.mockResolvedValueOnce({
         values: [],
-      } as any);
+      });
 
       // Act - BUG-012: Now returns { success: false, error } instead of throwing
       const result = await repository.applyChangeSet(changesetId);
@@ -291,8 +293,8 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       };
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: null } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: null } as unknown as capSQLiteValues);
 
       // Act - BUG-012: Now returns { success: false, error } instead of throwing
       const result = await repository.applyChangeSet(changesetId);
@@ -329,12 +331,12 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
       // Mock status update to 'executing' succeeds
       mockDb.run
-        .mockResolvedValueOnce({ changes: { changes: 1 } } as any);
+        .mockResolvedValueOnce({ changes: { changes: 1 } });
 
       // Mock executeSet to throw error (batch execution fails)
       const batchError = new Error('Foreign key constraint violation');
@@ -342,7 +344,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Mock status update to 'execution_failed' succeeds
       mockDb.run
-        .mockResolvedValueOnce({ changes: { changes: 1 } } as any);
+        .mockResolvedValueOnce({ changes: { changes: 1 } });
 
       // Act - BUG-012: Now returns { success: false, error } instead of throwing
       const result = await repository.applyChangeSet(changesetId);
@@ -357,7 +359,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Verify status was updated to 'executing' before batch
       expect(mockDb.run).toHaveBeenNthCalledWith(1,
-        'UPDATE changesets SET status = \'executing\' WHERE id = ?',
+        'UPDATE changesets SET status = \'executing\' WHERE id = ? AND status = \'pending_approval\'',
         [changesetId]
       );
 
@@ -366,7 +368,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Verify status was updated to 'execution_failed' after error
       expect(mockDb.run).toHaveBeenNthCalledWith(2,
-        'UPDATE changesets SET status = \'execution_failed\', reviewed_at = ? WHERE id = ?',
+        'UPDATE changesets SET status = \'execution_failed\', reviewed_at = ? WHERE id = ? AND status = \'executing\'',
         expect.arrayContaining([expect.any(String), changesetId])
       );
 
@@ -398,12 +400,12 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
       mockDb.executeSet.mockRejectedValueOnce(new Error('Batch failed'));
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
 
       // Act - BUG-012: Now returns { success: false, error } instead of throwing
       const result = await repository.applyChangeSet(changesetId);
@@ -442,11 +444,11 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
       // Status update to 'executing' succeeds
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
 
       // Batch execution fails
       const batchError = new Error('Batch execution failed');
@@ -497,24 +499,24 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
       let executeSetCalled = false;
       let statusWasExecutingBeforeBatch = false;
 
       // Mock executeNonQuery to track when 'executing' status is set
-      mockDb.run.mockImplementation(async (statement: string, values?: any[]) => {
+      mockDb.run.mockImplementation(async (statement: string, values?: unknown[]) => {
         if (statement.includes('status = \'executing\'')) {
           statusWasExecutingBeforeBatch = !executeSetCalled;
         }
-        return { changes: { changes: 1 } } as any;
+        return { changes: { changes: 1 } };
       });
 
       // Mock executeSet to track when batch execution happens
       mockDb.executeSet.mockImplementation(async () => {
         executeSetCalled = true;
-        return { changes: { changes: 2 } } as any;
+        return { changes: { changes: 2 } };
       });
 
       // Act
@@ -548,11 +550,11 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
-      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
 
       // Act
       await repository.applyChangeSet(changesetId);
@@ -566,7 +568,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
 
       // Step 2: Transition to executing
       expect(mockDb.run).toHaveBeenCalledWith(
-        'UPDATE changesets SET status = \'executing\' WHERE id = ?',
+        'UPDATE changesets SET status = \'executing\' WHERE id = ? AND status = \'pending_approval\'',
         [changesetId]
       );
 
@@ -605,11 +607,11 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
-      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
 
       // Act
       await repository.applyChangeSet(changesetId);
@@ -621,6 +623,50 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       // Should use generated ULID instead of temp ID
       expect(insertStatement.values).toContain('test-ulid-12345');
       expect(insertStatement.values).not.toContain('temp-tx-123');
+    });
+
+    it('keeps the ULID of an AI proposal, so its temp- id still leads to the row', async () => {
+      const changesetId = 'kept-id-test';
+      mockDb.query
+        .mockResolvedValueOnce({ values: [{ id: changesetId, status: 'pending_approval', source: 'ai', proposed_at: '2026-01-31T10:00:00Z' }] })
+        .mockResolvedValueOnce({ values: [{
+          id: 'req-1', changeset_id: changesetId, operation_type: 'create', entity_type: 'transaction',
+          proposed_data: JSON.stringify({ id: 'temp-01ARZ3NDEKTSV4RRFFQ69G5FAV', amount: 5000, description: 'Test' }),
+          execution_order: 1, created_at: '2026-01-31T10:00:00Z',
+        }] });
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
+
+      await repository.applyChangeSet(changesetId);
+
+      const [insertStatement] = mockDb.executeSet.mock.calls[0][0];
+      expect(insertStatement.values[0]).toBe('01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    });
+
+    it('points an expense at a category proposed in the same changeset', async () => {
+      const changesetId = 'category-ref-test';
+      mockDb.query
+        .mockResolvedValueOnce({ values: [{ id: changesetId, status: 'pending_approval', source: 'ai', proposed_at: '2026-01-31T10:00:00Z' }] })
+        .mockResolvedValueOnce({ values: [
+          {
+            id: 'req-1', changeset_id: changesetId, operation_type: 'create', entity_type: 'category',
+            proposed_data: JSON.stringify({ id: 'temp-cat-1', name: 'Kids' }),
+            execution_order: 1, created_at: '2026-01-31T10:00:00Z',
+          },
+          {
+            id: 'req-2', changeset_id: changesetId, operation_type: 'create', entity_type: 'transaction',
+            proposed_data: JSON.stringify({ id: 'temp-01ARZ3NDEKTSV4RRFFQ69G5FAV', category_id: 'temp-cat-1', amount: 1200 }),
+            execution_order: 2, created_at: '2026-01-31T10:00:00Z',
+          },
+        ] });
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 3 } });
+
+      await repository.applyChangeSet(changesetId);
+
+      const [categoryInsert, expenseInsert] = mockDb.executeSet.mock.calls[0][0];
+      expect(categoryInsert.values).toEqual(['test-ulid-12345', 'Kids']);
+      expect(expenseInsert.values).toEqual(['01ARZ3NDEKTSV4RRFFQ69G5FAV', 'test-ulid-12345', 1200]);
     });
 
     it('should handle update operations correctly', async () => {
@@ -640,6 +686,7 @@ describe('ChangeSetRepository.applyChangeSet', () => {
           operation_type: 'update',
           entity_type: 'transaction',
           entity_id: 'tx-existing',
+          current_data: JSON.stringify({ id: 'tx-existing', amount: 5000, deleted_at: null }),
           proposed_data: JSON.stringify({
             id: 'tx-existing',
             amount: 7500,
@@ -651,11 +698,12 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests })
+        .mockResolvedValueOnce({ values: [{ id: 'tx-existing', amount: 5000, deleted_at: null }] }); // the entry it changes
 
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
-      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
 
       // Act
       await repository.applyChangeSet(changesetId);
@@ -694,11 +742,11 @@ describe('ChangeSetRepository.applyChangeSet', () => {
       ];
 
       mockDb.query
-        .mockResolvedValueOnce({ values: [mockChangeset] } as any)
-        .mockResolvedValueOnce({ values: mockRequests } as any);
+        .mockResolvedValueOnce({ values: [mockChangeset] })
+        .mockResolvedValueOnce({ values: mockRequests });
 
-      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } } as any);
-      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } } as any);
+      mockDb.run.mockResolvedValueOnce({ changes: { changes: 1 } });
+      mockDb.executeSet.mockResolvedValueOnce({ changes: { changes: 2 } });
 
       // Act
       await repository.applyChangeSet(changesetId);

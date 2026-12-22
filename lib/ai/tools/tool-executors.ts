@@ -8,17 +8,22 @@
  */
 
 import { ulid } from "ulid";
+import type { SQLiteDBConnection } from "@capacitor-community/sqlite";
 import { CategoryRepository } from "@/lib/data/repositories/CategoryRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
-import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
-import { validateTransactionProposal, validateCategoryProposal } from "../validation";
+import { TransactionRepository, type TransactionFilters } from "@/lib/data/repositories/TransactionRepository";
+import { validateAndConvertAmount, validateDate, validateTransactionProposal, validateCategoryProposal, type ValidationError } from "../validation";
+import type { ChangeRequest } from "../types";
+import type { Member } from "@/lib/data/types";
 import { getTodayDateString } from "@/lib/utils";
+import { statusForNewExpense } from "@/lib/data/expense-status";
+import { ProposalClosedError } from "../proposal-closed";
 
 // ============================================================================
 // READ TOOL EXECUTORS
 // ============================================================================
 
-export async function executeGetCategories(db: any, accountId: string) {
+export async function executeGetCategories(db: SQLiteDBConnection, accountId: string) {
   const repo = new CategoryRepository(db);
   const categories = await repo.getAllByAccount(accountId);
 
@@ -27,28 +32,34 @@ export async function executeGetCategories(db: any, accountId: string) {
     categories: categories.map((c) => ({
       id: c.id,
       name: c.name,
-      icon: c.icon,
       color: c.color,
     })),
   };
 }
 
-export async function executeGetMembers(db: any, accountId: string) {
+export async function executeGetMembers(db: SQLiteDBConnection, accountId: string) {
   const repo = new MemberRepository(db);
   const members = await repo.getHumanMembersByAccount(accountId);
+  // The pot is listed too: changing an expense to "the pot paid" needs its id.
+  const pot = await repo.getKittyMember(accountId);
 
   return {
     success: true,
-    members: members.map((m) => ({
-      id: m.id,
-      name: m.name,
-      role: m.role,
-    })),
+    members: [
+      ...members.map((m) => ({
+        id: m.id,
+        name: m.name,
+        role: m.role,
+        isPot: false,
+      })),
+      ...(pot ? [{ id: pot.id, name: "The Pot", isPot: true }] : []),
+    ],
+    note: 'To record that the pot paid, use the id of "The Pot" as memberId.',
   };
 }
 
 export async function executeSearchTransactions(
-  db: any,
+  db: SQLiteDBConnection,
   accountId: string,
   params: {
     query?: string;
@@ -62,7 +73,7 @@ export async function executeSearchTransactions(
 ) {
   const repo = new TransactionRepository(db);
 
-  const filters: any = {
+  const filters: TransactionFilters & { accountId: string } = {
     accountId,
     limit: params.limit || 20,
   };
@@ -100,7 +111,7 @@ export async function executeSearchTransactions(
 // HELPER: Get Kitty Member
 // ============================================================================
 
-export async function getKittyMemberId(db: any, accountId: string): Promise<string> {
+export async function getKittyMemberId(db: SQLiteDBConnection, accountId: string): Promise<string> {
   const repo = new MemberRepository(db);
   const kitty = await repo.getKittyMember(accountId);
 
@@ -117,11 +128,64 @@ export async function getKittyMemberId(db: any, accountId: string): Promise<stri
 
 // Executor result types
 export type ExecutorResult =
-  | { success: true; enrichedToolInput: Record<string, unknown>; [key: string]: any }
-  | { success: false; error?: string; errors?: any[] };
+  | { success: true; enrichedToolInput: Record<string, unknown>; [key: string]: unknown }
+  | { success: false; error?: string; errors?: ValidationError[] };
+
+/** The member who paid, if they are a live member of this pot (the pot itself included). */
+async function findPayer(db: SQLiteDBConnection, accountId: string, memberId: string): Promise<Member | null> {
+  const payer = await new MemberRepository(db).getById(memberId);
+  return payer && payer.account_id === accountId && !payer.deleted_at ? payer : null;
+}
+
+function unknownPayer(memberId: string, operation: "create" | "update"): ExecutorResult {
+  // On an update, leaving memberId out keeps the payer: it does not mean the pot paid.
+  const potPaid = operation === "create"
+    ? "or leave memberId out if the pot paid"
+    : 'and if the pot paid, use the id of "The Pot" from getMembers()';
+  return {
+    success: false,
+    errors: [{
+      error: "BUSINESS_RULE_VIOLATION",
+      field: "memberId",
+      message: `No member with id "${memberId}" in this pot. Use getMembers() to find member IDs, ${potPaid}.`,
+    }],
+  };
+}
+
+/** What approving means for whoever paid, in words for the AI. */
+function describePayer(payer: Member): string {
+  return payer.is_kitty
+    ? "Paid from the pot."
+    : `Paid by ${payer.name}: once approved, the pot owes ${payer.name} this amount until it is reimbursed.`;
+}
+
+/**
+ * What a new payer means for an expense already in the ledger, in words for the
+ * AI. Its status is kept, so a change from the pot to a person does not make the
+ * pot owe them: the AI must not tell the user otherwise.
+ */
+async function describeKeptStatus(db: SQLiteDBConnection, transactionId: string, payer: Member): Promise<string> {
+  const row = await new TransactionRepository(db).getById(transactionId);
+  // Only an expense can be owed to whoever paid it; a deposit has nothing to say.
+  if (!row || row.type !== "EXPENSE") return "";
+  if (row.status === "pending_reimbursement") {
+    return payer.is_kitty
+      ? " Its status is unchanged: it is still marked as waiting to be reimbursed."
+      : ` Its status is unchanged: it is still waiting to be reimbursed, so once approved the pot owes ${payer.name} this amount.`;
+  }
+  if (row.status === "reimbursed") return " Its status is unchanged: it was already reimbursed.";
+  return payer.is_kitty
+    ? " Paid from the pot."
+    : ` Its status is unchanged, so it is not counted as owed to ${payer.name}: approving this does not make the pot owe ${payer.name} anything.`;
+}
+
+/** A transaction still in the proposal: created only when the user approves it. */
+function isPendingProposal(transactionId: string): boolean {
+  return transactionId.startsWith("temp-");
+}
 
 export async function executeCreateTransactionChangeRequest(
-  db: any,
+  db: SQLiteDBConnection,
   accountId: string,
   params: {
     type: "EXPENSE";
@@ -131,7 +195,8 @@ export async function executeCreateTransactionChangeRequest(
     categoryId: string;
     memberId?: string;
     date?: string;
-  }
+  },
+  currency?: string
 ): Promise<ExecutorResult> {
   // BUSINESS LOGIC: Validate
   const validation = validateTransactionProposal({
@@ -142,7 +207,7 @@ export async function executeCreateTransactionChangeRequest(
     categoryId: params.categoryId,
     memberId: params.memberId,
     date: params.date,
-  });
+  }, currency);
   if (!validation.valid) {
     return { success: false, errors: validation.errors };
   }
@@ -150,9 +215,11 @@ export async function executeCreateTransactionChangeRequest(
 
   // BUSINESS LOGIC: Apply defaults
   const memberId = converted.memberId || (await getKittyMemberId(db, accountId));
+  const payer = await findPayer(db, accountId, memberId);
+  if (!payer) return unknownPayer(memberId, "create");
   const date = converted.date || getTodayDateString();
-  // Use "temp-" prefix for new proposals so they can be identified for buffer removal
-  // Temp IDs will be replaced with real ULIDs at execution time
+  // Use "temp-" prefix for new proposals so they can be identified for buffer removal.
+  // On approval the row keeps the ULID without the prefix (lib/data/proposal-ids.ts).
   const entityId = `temp-${ulid()}`;
 
   // BUSINESS LOGIC: Build enriched tool input (database format)
@@ -168,6 +235,8 @@ export async function executeCreateTransactionChangeRequest(
     merchant: converted.merchant || null,
     description: converted.description,
     date,
+    // Same as hand entry: paid by a person means the pot owes them.
+    status: statusForNewExpense(payer),
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
     deleted_at: null,
@@ -176,15 +245,15 @@ export async function executeCreateTransactionChangeRequest(
   return {
     success: true,
     enrichedToolInput,
-    message: `Added transaction proposal to changeset. Use entityId "${entityId}" to modify or remove this proposal.`,
+    message: `Added transaction proposal to changeset. ${describePayer(payer)} Use entityId "${entityId}" to modify or remove this proposal.`,
     entityId,
     amount: params.amount,
   };
 }
 
 export async function executeUpdateTransactionChangeRequest(
-  _db: any,
-  _accountId: string,
+  db: SQLiteDBConnection,
+  accountId: string,
   params: {
     transactionId: string;
     amount?: number;
@@ -193,31 +262,51 @@ export async function executeUpdateTransactionChangeRequest(
     categoryId?: string;
     memberId?: string;
     date?: string;
-  }
+  },
+  currency?: string
 ): Promise<ExecutorResult> {
+  if (params.date !== undefined) validateDate(params.date);
+
   // BUSINESS LOGIC: Build enriched tool input (only changed fields in database format)
   const enrichedToolInput: Record<string, unknown> = {
     transactionId: params.transactionId, // For extractEntityId to find
   };
 
-  if (params.amount !== undefined) enrichedToolInput.amount = Math.round(params.amount * 100); // Convert to cents
+  if (params.amount !== undefined) enrichedToolInput.amount = validateAndConvertAmount(params.amount, currency); // Convert to cents
   if (params.merchant !== undefined) enrichedToolInput.merchant = params.merchant;
   if (params.description !== undefined) enrichedToolInput.description = params.description;
   if (params.categoryId !== undefined) enrichedToolInput.category_id = params.categoryId;
-  if (params.memberId !== undefined) enrichedToolInput.member_id = params.memberId;
   if (params.date !== undefined) enrichedToolInput.date = params.date;
+
+  const pending = isPendingProposal(params.transactionId);
+  let paidBy = "";
+  if (params.memberId !== undefined) {
+    const payer = await findPayer(db, accountId, params.memberId);
+    if (!payer) return unknownPayer(params.memberId, "update");
+    enrichedToolInput.member_id = params.memberId;
+    if (pending) {
+      // Not written yet: it is created with the new payer's status, as hand entry would.
+      enrichedToolInput.status = statusForNewExpense(payer);
+      paidBy = ` ${describePayer(payer)}`;
+    } else {
+      // An expense already in the ledger keeps its status, as Edit Expense does.
+      paidBy = await describeKeptStatus(db, params.transactionId, payer);
+    }
+  }
   enrichedToolInput.updated_at = new Date().toISOString();
 
   return {
     success: true,
     enrichedToolInput,
-    message: `Added update proposal to changeset (will be applied after approval)`,
+    message: pending
+      ? `Changed the proposed transaction "${params.transactionId}"; it is still one new transaction, added only when the user approves.${paidBy}`
+      : `Added update proposal to changeset (will be applied after approval).${paidBy}`,
     transactionId: params.transactionId
   };
 }
 
 export async function executeDeleteTransactionChangeRequest(
-  _db: any,
+  _db: SQLiteDBConnection,
   _accountId: string,
   params: {
     transactionId: string;
@@ -237,7 +326,7 @@ export async function executeDeleteTransactionChangeRequest(
 }
 
 export async function executeCreateCategoryChangeRequest(
-  _db: any,
+  _db: SQLiteDBConnection,
   accountId: string,
   params: {
     name: string;
@@ -291,9 +380,9 @@ export interface ChangeSetConfirmationActions {
     title: string;
     description?: string;
     toolCallId?: string;
-  }, db: any) => Promise<string>;
-  clearBuffer: () => void;
-  getBufferAsArray: () => any[];
+  }, db: SQLiteDBConnection) => Promise<string>;
+  resetChangeSet: () => void;
+  getBufferAsArray: () => ChangeRequest[];
 }
 
 export async function executeConfirmChangeSet(
@@ -303,7 +392,7 @@ export async function executeConfirmChangeSet(
     description?: string;
   },
   toolCallId: string | undefined,
-  db: any // Database instance
+  db: SQLiteDBConnection // Database instance
 ) {
   // Check if there are changes
   const buffer = changeSetActions.getBufferAsArray();
@@ -341,6 +430,10 @@ export async function executeConfirmChangeSet(
       status: "pending_approval",
     };
   } catch (error) {
+    // Refused because the user is deciding, or has just decided: the reason as it is.
+    if (error instanceof ProposalClosedError) {
+      return { success: false, error: error.message };
+    }
     console.error("Failed to persist changeset:", error);
     return {
       success: false,
@@ -350,7 +443,8 @@ export async function executeConfirmChangeSet(
 }
 
 export async function executeResetChangeSet(changeSetActions: ChangeSetConfirmationActions) {
-  changeSetActions.clearBuffer();
+  // Throws while the user is deciding on a proposal; the caller tells the AI why.
+  changeSetActions.resetChangeSet();
 
   return {
     success: true,

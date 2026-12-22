@@ -1,0 +1,44 @@
+/**
+ * User actions in the app's screens, shared by the web and Android end-to-end tests.
+ */
+import { expect, type Page } from '@playwright/test';
+
+/** Add an expense from the home screen, the way a person does it. */
+export async function addExpense(page: Page, expense: { amount: string; merchant: string; category: string }) {
+    await page.getByRole('button', { name: /Expense/ }).click();
+    for (const key of expense.amount) {
+        await page.getByRole('button', { name: key, exact: true }).click();
+    }
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('textbox', { name: 'Where did you spend?' }).fill(expense.merchant);
+    await page.getByRole('button', { name: /Category/ }).click();
+    await page.getByRole('button', { name: new RegExp(expense.category) }).click();
+    await expect(page.getByRole('button', { name: new RegExp(`Category.*${expense.category}`) })).toBeVisible();
+    await page.getByRole('button', { name: 'Save Expense' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+}
+
+/** The balance shown at the top of the home screen. */
+export function balanceHeading(page: Page) {
+    return page.getByRole('main').getByRole('heading', { level: 1 });
+}
+
+/** A backup file: its path, or its content when the app runs on a phone that cannot see this computer's files. */
+type BackupFile = string | { name: string; mimeType: string; buffer: Buffer };
+
+/** Open Restore in Settings and pick a file. */
+export async function chooseBackupFile(page: Page, file: BackupFile) {
+    await page.getByRole('link', { name: /Settings/ }).click();
+    await page.getByRole('button', { name: /Restore from Backup/ }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: /Select Backup File/ }).click();
+    await (await chooser).setFiles(file);
+}
+
+/** Restore a backup in Settings, and wait until the app says it is restored. */
+export async function restoreBackup(page: Page, file: BackupFile) {
+    await chooseBackupFile(page, file);
+    await page.getByText('I understand this will replace my current data').click();
+    await page.getByRole('button', { name: 'Restore Backup' }).click();
+    await expect(page.getByText('Database restored successfully!')).toBeVisible();
+}

@@ -1,5 +1,8 @@
 import { ulid } from "ulid";
 import { BaseRepository } from "./BaseRepository";
+import { TransactionRepository } from "./TransactionRepository";
+import { ledgerIdOfProposal } from "../proposal-ids";
+import { isGone, sameEntry, type EntryNow } from "../same-entry";
 import { ChangeSet, ChangeRequest } from "../types";
 import { classifyError } from "@/lib/ai/errorClassification";
 import type { ExecutionError } from "@/lib/ai/types";
@@ -37,7 +40,7 @@ export class ChangeSetRepository extends BaseRepository {
         try {
             // Use executeSet for batch operations instead of manual transaction management
             // Capacitor SQLite handles atomicity internally for executeSet
-            const statements: { statement: string; values: any[] }[] = [];
+            const statements: { statement: string; values: unknown[] }[] = [];
 
             // Insert changeset
             statements.push({
@@ -101,7 +104,15 @@ export class ChangeSetRepository extends BaseRepository {
     // BUG-011 FIX: Ensures atomicity by setting intermediate 'executing' state
     // before batch execution, preventing orphaned changesets in 'pending_approval'
     // BUG-012 FIX: Returns classified ExecutionError for AI recovery strategies
-    async applyChangeSet(id: string): Promise<{ success: true } | { success: false; error: ExecutionError }> {
+    //
+    // `shown` holds the entries to change or delete as the user saw them on the card, by id.
+    // If one is different by now, nothing is written. An entry not in it counts as seen the
+    // way it was when the AI proposed the change. An entry that was already deleted is left
+    // alone and counted in `skipped`.
+    async applyChangeSet(
+        id: string,
+        shown?: ReadonlyMap<string, EntryNow>
+    ): Promise<{ success: true; skipped?: number } | { success: false; error: ExecutionError }> {
         // Step 1: Validate changeset exists and is in correct state
         const changeset = await this.getById(id);
         if (!changeset) {
@@ -127,17 +138,77 @@ export class ChangeSetRepository extends BaseRepository {
 
         // Step 2: Transition to 'executing' state BEFORE batch execution
         // This prevents orphaned changesets - if batch fails, status is 'executing' not 'pending_approval'
-        await this.executeNonQuery(
-            `UPDATE changesets SET status = 'executing' WHERE id = ?`,
+        // Only from 'pending_approval': another save of it may have started since it was read above.
+        const marked = await this.executeNonQuery(
+            `UPDATE changesets SET status = 'executing' WHERE id = ? AND status = 'pending_approval'`,
             [id]
         );
+        if (!marked?.changes) {
+            return {
+                success: false,
+                error: classifyError(new Error(`Changeset ${id} is already being applied, so it was not applied again`)),
+            };
+        }
 
         try {
             // Step 3: Build all SQL statements for batch execution
-            const statements: { statement: string; values: any[] }[] = [];
+            const statements: { statement: string; values: unknown[] }[] = [];
 
-            for (const req of requests) {
+            // New categories (and other records an expense points at) are written
+            // first. A change keeps its place in the order when it is changed again,
+            // so an expense drafted before the category it was moved into comes
+            // earlier, and inserting it first would fail its foreign key.
+            const writtenFirst = (req: ChangeRequest) => req.operation_type === 'create' && req.entity_type !== 'transaction';
+            const ordered = [
+                ...requests.filter(writtenFirst),
+                ...requests.filter((req) => !writtenFirst(req)),
+            ];
+
+            // The id each proposed record gets in the ledger. A proposal made by the AI
+            // keeps its ULID, so its temp- id still leads to it after approval.
+            const ledgerIds = new Map<string, string>();
+            for (const req of ordered) {
+                const proposedId = req.operation_type === 'create' && req.proposed_data ? JSON.parse(req.proposed_data).id : null;
+                if (typeof proposedId === 'string' && proposedId.startsWith('temp-')) {
+                    ledgerIds.set(proposedId, ledgerIdOfProposal(proposedId) ?? ulid());
+                }
+            }
+            // An expense in a category proposed in the same changeset points at the
+            // category's temp- id: point it at the category's ledger id instead.
+            const toLedgerId = (value: unknown) =>
+                typeof value === 'string' && value.startsWith('temp-')
+                    ? ledgerIds.get(value) ?? ledgerIdOfProposal(value) ?? value
+                    : value;
+
+            const ledger = new TransactionRepository(this.db);
+            let skipped = 0;
+
+            for (const req of ordered) {
+                if (req.entity_type === 'transaction' && req.operation_type !== 'create') {
+                    const entryId = req.entity_id ?? '';
+                    const now = await ledger.getById(entryId);
+                    const proposedOn: EntryNow = req.current_data ? JSON.parse(req.current_data) : null;
+                    const seen = shown?.has(entryId) ? shown.get(entryId)! : proposedOn ?? now;
+                    if (!sameEntry(seen, now)) {
+                        throw new Error('A transaction was modified after the user saw it, so nothing was written');
+                    }
+                    // Keep with the proposal what the user decided on, not an older version of it.
+                    if (now && !sameEntry(proposedOn, now)) {
+                        statements.push({
+                            statement: `UPDATE change_requests SET current_data = ? WHERE id = ?`,
+                            values: [JSON.stringify(now), req.id]
+                        });
+                    }
+                    if (isGone(now)) {
+                        skipped++;
+                        continue;
+                    }
+                }
+
                 const data = req.proposed_data ? JSON.parse(req.proposed_data) : {};
+                for (const key of Object.keys(data)) {
+                    if (key === 'id' || key.endsWith('_id')) data[key] = toLedgerId(data[key]);
+                }
 
                 // SECURITY: Validate entity type before any SQL construction
                 const validEntityTypes = ['transaction', 'category', 'member', 'account'];
@@ -150,10 +221,7 @@ export class ChangeSetRepository extends BaseRepository {
 
                 switch (req.operation_type) {
                     case 'create':
-                        // Replace temp IDs with real ULIDs before inserting
-                        if (data.id && typeof data.id === 'string' && data.id.startsWith('temp-')) {
-                            data.id = ulid();
-                        }
+                        // Temp IDs were replaced with ledger IDs above.
                         // SECURITY: Validate column names before building SQL
                         const createColumns = Object.keys(data);
                         this.validateColumns(req.entity_type, createColumns);
@@ -189,6 +257,10 @@ export class ChangeSetRepository extends BaseRepository {
                 }
             }
 
+            if (skipped === ordered.length) {
+                throw new Error('The transactions to change were not found: they are already deleted');
+            }
+
             // Step 4: Update changeset status to approved (included in batch for atomicity)
             statements.push({
                 statement: `UPDATE changesets SET status = 'approved', reviewed_at = ? WHERE id = ?`,
@@ -199,7 +271,7 @@ export class ChangeSetRepository extends BaseRepository {
             // Capacitor SQLite handles transaction management internally
             await this.db.executeSet(statements);
 
-            return { success: true };
+            return skipped ? { success: true, skipped } : { success: true };
 
         } catch (error) {
             console.error(`Failed to apply changeset ${id}`, error);
@@ -212,10 +284,11 @@ export class ChangeSetRepository extends BaseRepository {
             });
 
             // Step 6: Mark as failed - changeset is already in 'executing' state,
-            // so even if this fails, it won't be orphaned in 'pending_approval'
+            // so even if this fails, it won't be orphaned in 'pending_approval'.
+            // Only from 'executing', so a record that says 'approved' stays so.
             try {
                 await this.executeNonQuery(
-                    `UPDATE changesets SET status = 'execution_failed', reviewed_at = ? WHERE id = ?`,
+                    `UPDATE changesets SET status = 'execution_failed', reviewed_at = ? WHERE id = ? AND status = 'executing'`,
                     [new Date().toISOString(), id]
                 );
             } catch (updateError) {

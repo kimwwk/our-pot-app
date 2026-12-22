@@ -1,4 +1,4 @@
-import { SQLiteDBConnection } from '@capacitor-community/sqlite';
+import { SQLiteDBConnection, JsonSQLite } from '@capacitor-community/sqlite';
 
 /**
  * Create a backup filename with timestamp
@@ -71,12 +71,12 @@ export async function exportDatabase(db: SQLiteDBConnection): Promise<Uint8Array
         console.log('[DEBUG EXPORT] exportToJson top-level keys:', Object.keys(jsonExport));
 
         // Check members table in export
-        const exportData: any = jsonExport.export || jsonExport;
-        const membersTable = exportData.tables?.find((t: any) => t.name === 'members');
+        const exportData = (jsonExport.export || jsonExport) as JsonSQLite;
+        const membersTable = exportData.tables?.find((t) => t.name === 'members');
         if (membersTable) {
             console.log('[DEBUG EXPORT] Members table in export:', {
                 rowCount: membersTable.values?.length || 0,
-                schema: membersTable.schema?.map((s: any) => s.column)
+                schema: membersTable.schema?.map((s) => s.column)
             });
             console.log('[DEBUG EXPORT] Exported member rows:', membersTable.values);
         } else {

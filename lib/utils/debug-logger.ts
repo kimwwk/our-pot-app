@@ -11,7 +11,7 @@ const originalConsoleWarn = console.warn;
 let isLogging = false;
 
 // Override console methods to capture logs
-console.log = (...args: any[]) => {
+console.log = (...args: unknown[]) => {
     if (!isLogging) {
         isLogging = true;
         const message = args.map(arg =>
@@ -33,7 +33,7 @@ console.log = (...args: any[]) => {
     originalConsoleLog.apply(console, args);
 };
 
-console.error = (...args: any[]) => {
+console.error = (...args: unknown[]) => {
     if (!isLogging) {
         isLogging = true;
         const message = args.map(arg =>
@@ -54,7 +54,7 @@ console.error = (...args: any[]) => {
     originalConsoleError.apply(console, args);
 };
 
-console.warn = (...args: any[]) => {
+console.warn = (...args: unknown[]) => {
     if (!isLogging) {
         isLogging = true;
         const message = args.map(arg =>

@@ -2,12 +2,14 @@
 
 import { useState } from "react"
 import { ChevronRight, Check } from "lucide-react"
+import { CategoryIcon } from "@/components/common/IconTile"
 import { cn } from "@/lib/utils"
 
 export interface CategoryPickerCategory {
     id: string
     name: string
     icon?: string
+    color?: string
 }
 
 interface CategoryPickerProps {
@@ -45,7 +47,7 @@ export function CategoryPicker({
                     <span className="text-xs text-muted-foreground block mb-1">Category</span>
                     {selectedCategory ? (
                         <span className="text-base font-medium flex items-center gap-2">
-                            <span>{selectedCategory.icon || '📦'}</span>
+                            <CategoryIcon icon={selectedCategory.icon} color={selectedCategory.color} size={24} />
                             {selectedCategory.name}
                         </span>
                     ) : (
@@ -64,12 +66,12 @@ export function CategoryPicker({
                             className={cn(
                                 "flex flex-col items-center gap-2 p-4 rounded-xl transition-all active:scale-95",
                                 selectedCategoryId === cat.id
-                                    ? "bg-foreground text-background"
+                                    ? "bg-primary/10 ring-2 ring-primary"
                                     : "bg-muted/40 hover:bg-muted/60"
                             )}
                             type="button"
                         >
-                            <span className="text-2xl">{cat.icon || '📦'}</span>
+                            <CategoryIcon icon={cat.icon} color={cat.color} size={40} />
                             <span className="text-xs font-medium text-center leading-tight">{cat.name}</span>
                             {selectedCategoryId === cat.id && (
                                 <Check className="h-4 w-4 absolute top-2 right-2" />

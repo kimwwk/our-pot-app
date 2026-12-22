@@ -17,6 +17,16 @@ export const migrations = [
     }
 ];
 
+/**
+ * Up to 2.1.1 a migration and the record that it ran were saved in two steps. A phone that
+ * closed the app between them has migration 2's column but no record of it, and adding the
+ * column again fails on every start.
+ */
+async function hasNoteColumn(db: SQLiteDBConnection): Promise<boolean> {
+    const columns = await db.query('PRAGMA table_info(transactions)');
+    return (columns.values ?? []).some((column) => column.name === 'note');
+}
+
 export async function runMigrations(db: SQLiteDBConnection) {
     console.log('Running migrations...');
 
@@ -41,19 +51,25 @@ export async function runMigrations(db: SQLiteDBConnection) {
         if (migration.version > currentVersion) {
             console.log(`Applying migration ${migration.version}: ${migration.description}`);
             try {
+                const alreadyApplied = migration.version === 2 && await hasNoteColumn(db);
+                // The record is part of the migration's own transaction: if the app is closed
+                // half way, the next start finds either both or neither.
+                const record = `INSERT INTO schema_migrations (version, description) VALUES (${migration.version}, '${migration.description.replace(/'/g, "''")}');`;
+                const sql = alreadyApplied ? record : `${migration.up}\n${record}`;
+
                 if (isWeb) {
                     // Web: use execute() which handles multiple statements
-                    await db.execute(migration.up);
+                    await db.execute(sql, true);
                 } else {
                     // Mobile: use executeSet() with Statement Array Definition (SAD)
                     // Smart SQL parsing that handles BEGIN...END blocks in triggers
-                    const cleanedSql = migration.up
+                    const cleanedSql = sql
                         .split('\n')
                         .map(line => line.trim())
                         .filter(line => !line.startsWith('--') && line.length > 0)
                         .join('\n');
 
-                    const statements: { statement: string; values: any[] }[] = [];
+                    const statements: { statement: string; values: unknown[] }[] = [];
                     let currentStatement = '';
                     let insideBeginEnd = false;
 
@@ -94,16 +110,12 @@ export async function runMigrations(db: SQLiteDBConnection) {
                     }
 
                     if (statements.length > 0) {
-                        await db.executeSet(statements, false);
+                        await db.executeSet(statements, true);
                     }
                 }
 
-                await db.run(
-                    'INSERT INTO schema_migrations (version, description) VALUES (?, ?)',
-                    [migration.version, migration.description]
-                );
                 console.log(`Migration ${migration.version} applied successfully`);
-            } catch (error: any) {
+            } catch (error) {
                 console.error(`Failed to apply migration ${migration.version}:`, error);
                 throw error;
             }

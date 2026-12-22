@@ -1,22 +1,35 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { formatCurrency } from "@/lib/utils/format";
-import { useMembers } from "@/lib/data/hooks/useMembers";
-import { PotSheet } from "@/components/sheets/PotSheet";
+import { PotIcon } from "@/components/common/IconTile";
+import { PotSheet, type PotInput } from "@/components/sheets/PotSheet";
 import { createPot } from "@/lib/data/actions/createPot";
+import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
+import { DEFAULT_POT_ICON } from "@/lib/constants/icon-sets";
 import { toast } from "sonner";
 
 export function PotSwitcher() {
     const { account, accounts, switchAccount } = useAccount();
     const { db } = useSQLite();
-    const { members } = useMembers();
     const [isOpen, setIsOpen] = useState(false);
     const [showPotSheet, setShowPotSheet] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
+    /** People in each pot, by pot id. Null until they are read, and when they cannot be. */
+    const [peopleByPot, setPeopleByPot] = useState<Map<string, number> | null>(null);
+
+    // Read each time the list opens, so it follows every change to the members of any pot.
+    useEffect(() => {
+        if (!isOpen || !db) return;
+        let current = true;
+        new MemberRepository(db).countPeopleByPot()
+            .then((counts) => { if (current) setPeopleByPot(counts); })
+            .catch((error) => console.error("Failed to count the members of the pots:", error));
+        return () => { current = false; };
+    }, [isOpen, db]);
 
     if (!account) return null;
 
@@ -25,12 +38,12 @@ export function PotSwitcher() {
         setIsOpen(false);
     };
 
-    const handleCreatePot = async (data: { name: string; emoji: string; currency: string }) => {
+    const handleCreatePot = async (data: PotInput) => {
         if (!db) return;
 
         setIsCreating(true);
         try {
-            const result = await createPot(db, data);
+            const result = await createPot(db, { ...data, emoji: data.emoji ?? DEFAULT_POT_ICON });
 
             // Switch to the new pot
             await switchAccount(result.accountId);
@@ -54,14 +67,13 @@ export function PotSwitcher() {
     return (
         <div className="relative">
             <button
-                onClick={() => setIsOpen(!isOpen)}
+                onClick={() => {
+                    if (!isOpen) setPeopleByPot(null); // no old number while the new one is read
+                    setIsOpen(!isOpen);
+                }}
                 className="flex items-center gap-3 rounded-full bg-card pl-2 pr-4 py-1.5 ring-1 ring-border active:scale-95 transition-all hover:ring-primary/30 group"
             >
-                <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                    <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-                        savings
-                    </span>
-                </div>
+                <PotIcon icon={account.emoji} size={32} />
                 <div className="flex flex-col items-start">
                     <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider leading-none mb-0.5">
                         Current Pot
@@ -106,8 +118,8 @@ export function PotSwitcher() {
                                 </p>
 
                                 {accounts.map((pot) => {
-                                    const memberCount = members.filter(m => m.account_id === pot.id).length;
                                     const isActive = pot.id === account.id;
+                                    const people = peopleByPot && (peopleByPot.get(pot.id) ?? 0);
 
                                     return (
                                         <button
@@ -119,15 +131,12 @@ export function PotSwitcher() {
                                                     : "hover:bg-muted"
                                             }`}
                                         >
-                                            <div className={`h-10 w-10 rounded-full flex items-center justify-center text-lg ${
-                                                isActive ? "bg-primary text-primary-foreground" : "bg-muted"
-                                            }`}>
-                                                {pot.emoji}
-                                            </div>
-                                            <div className="flex-1 text-left">
-                                                <p className="font-bold text-sm text-foreground">{pot.name}</p>
+                                            <PotIcon icon={pot.emoji} size={40} />
+                                            <div className="flex-1 min-w-0 text-left">
+                                                <p className="font-bold text-sm text-foreground truncate">{pot.name}</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    {formatCurrency(pot.balance, pot.currency)} · {memberCount} members
+                                                    <span className="whitespace-nowrap">{formatCurrency(pot.balance, pot.currency)}</span>
+                                                    {people !== null && ` · ${people} ${people === 1 ? "member" : "members"}`}
                                                 </p>
                                             </div>
                                             {isActive && (

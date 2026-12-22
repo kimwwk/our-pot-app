@@ -1,8 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Wallet } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { CategoryIcon } from "@/components/common/IconTile"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
 import { AmountInputOverlay } from "@/components/common/AmountInputOverlay"
 import { CategoryPickerOverlay } from "@/components/common/CategoryPickerOverlay"
@@ -21,19 +21,21 @@ import {
 import { useCategories } from "@/lib/data/hooks/useCategories"
 import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
-import { getTodayDateString } from "@/lib/utils"
+import { getTodayDateString, isCalendarDate } from "@/lib/utils"
+
+export interface NewExpense {
+    description: string
+    amount: number
+    categoryId: string
+    memberId: string
+    date: string
+    note?: string
+}
 
 interface AddExpenseSheetProps {
     isOpen: boolean
     onClose: () => void
-    onSubmit: (expense: {
-        description: string
-        amount: number
-        categoryId: string
-        memberId: string
-        date: string
-        note?: string
-    }) => void
+    onSubmit: (expense: NewExpense) => void
 }
 
 type OverlayType = "amount" | "category" | "payer" | null
@@ -95,7 +97,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
 
     const handleSubmit = () => {
         const amountNum = parseFloat(amount)
-        if (amountNum > 0 && selectedCategory) {
+        if (amountNum > 0 && selectedCategory && isCalendarDate(date)) {
             const finalMemberId = memberId || kittyMember?.id
 
             if (!finalMemberId) {
@@ -116,11 +118,12 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
         }
     }
 
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory && isCalendarDate(date)
 
     // Validation errors
     const categoryError = showValidationErrors && !selectedCategory ? "Please select a category" : undefined
     const amountError = showValidationErrors && (!amount || parseFloat(amount) <= 0) ? "Please enter an amount" : undefined
+    const dateError = showValidationErrors && !isCalendarDate(date) ? "Please pick a date" : undefined
 
     const handleAttemptSubmit = () => {
         setShowValidationErrors(true)
@@ -134,12 +137,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
         }
     }
 
-    const getCurrencySymbol = (curr?: string) => {
-        const symbols: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" }
-        return symbols[curr || "GBP"] || curr || "£"
-    }
-
-    const currencySymbol = getCurrencySymbol(account?.currency)
+    const currency = account?.currency || "GBP"
     const hasDetails = !!note || date !== getTodayDateString()
 
     return (
@@ -148,7 +146,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                 {/* Amount Hero - Tappable, updates live when numpad is open */}
                 <AmountHero
                     amount={amount}
-                    currencySymbol={currencySymbol}
+                    currency={currency}
                     onTap={() => setActiveOverlay("amount")}
                 />
 
@@ -170,7 +168,8 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                         />
                         <FormDivider />
                         <FormFieldButton
-                            icon={<span className="text-xl">{selectedCategoryData?.icon || '📦'}</span>}
+                            icon={<CategoryIcon icon={selectedCategoryData?.icon} color={selectedCategoryData?.color} size={40} />}
+                            iconClassName="bg-transparent"
                             label="Category"
                             value={selectedCategoryData?.name}
                             placeholder="Select category"
@@ -180,16 +179,10 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                         />
                         <FormDivider />
                         <FormFieldButton
+                            iconClassName="bg-transparent"
                             icon={
-                                selectedPayerData?.is_kitty ? (
-                                    <Wallet className="h-5 w-5 text-primary" />
-                                ) : selectedPayerData ? (
-                                    <Avatar className="h-7 w-7">
-                                        <AvatarImage src={selectedPayerData.avatar_url} />
-                                        <AvatarFallback className="text-[10px]">
-                                            {selectedPayerData.name[0]}
-                                        </AvatarFallback>
-                                    </Avatar>
+                                selectedPayerData ? (
+                                    <MemberAvatar member={selectedPayerData} size={40} />
                                 ) : (
                                     <div className="w-7 h-7 rounded-full bg-muted" />
                                 )
@@ -228,7 +221,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                     submitLabel="Save Expense"
                     canSubmit={!!canSubmit}
                     onAttemptSubmit={handleAttemptSubmit}
-                    errorMessage={showValidationErrors && !canSubmit ? (categoryError || amountError) : undefined}
+                    errorMessage={showValidationErrors && !canSubmit ? (categoryError || amountError || dateError) : undefined}
                 />
             </AnimatedSheet>
 
@@ -238,7 +231,7 @@ export function AddExpenseSheet({ isOpen, onClose, onSubmit }: AddExpenseSheetPr
                 onClose={() => setActiveOverlay(null)}
                 amount={amount}
                 onAmountChange={setAmount}
-                currencySymbol={currencySymbol}
+                currency={currency}
             />
 
             <CategoryPickerOverlay

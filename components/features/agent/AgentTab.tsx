@@ -3,13 +3,16 @@
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, lastAssistantMessageIsCompleteWithToolCalls } from "ai";
+import { DefaultChatTransport } from "ai";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useChangeSet } from "@/lib/data/contexts/ChangeSetContext";
 import { handleToolCall } from "@/lib/ai/transformation";
 import { ChangeSetRepository } from "@/lib/data/repositories/ChangeSetRepository";
+import type { EntryNow } from "@/lib/data/same-entry";
 import { buildContextAfterDecision, buildErrorContext } from "@/lib/ai/prompts";
+import { potContextBody } from "@/lib/ai/pot-context";
+import { gaveUpAfterToolErrors, shouldResendToAi } from "@/lib/ai/tool-error-rounds";
 import { ChangeSetReviewWidget } from "./ChangeSetReviewWidget";
 import { AgentStateIndicator, deriveAgentState } from "./AgentStateIndicator";
 import { toast } from "sonner";
@@ -32,7 +35,7 @@ const trySayingSuggestions = [
 
 export function AgentTab() {
   const { db, isInitialized } = useSQLite();
-  const { account } = useAccount();
+  const { account, reloadAccount } = useAccount();
   const changeSetContext = useChangeSet();
 
   const dbRef = useRef(db);
@@ -47,22 +50,29 @@ export function AgentTab() {
     changeSetContextRef.current = changeSetContext;
   }, [db, account, isInitialized, changeSetContext]);
 
-  const pendingConfirmationResolver = useRef<((result: any) => void) | null>(null);
+  const pendingConfirmationResolver = useRef<((result: unknown) => void) | null>(null);
 
   const [activeMode, setActiveMode] = useState<AgentMode>("direct");
   const [inputValue, setInputValue] = useState("");
   const [lastSubmittedInput, setLastSubmittedInput] = useState("");
 
   const {
+    messages,
     sendMessage,
     addToolOutput,
     status,
     error,
   } = useChat({
+    // The body is added to every request, automatic resends after tool outputs
+    // included, and names the pot open at that moment.
+    // eslint-disable-next-line react-hooks/refs -- the ref is read when a request is sent, not during render
     transport: new DefaultChatTransport({
       api: process.env.NEXT_PUBLIC_BACKEND_URL + "/api/chat",
+      body: () => potContextBody(accountRef.current),
     }),
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    // Tool results go back to the AI on their own, until its tool calls have
+    // failed a few rounds in a row: each resend is another paid AI call.
+    sendAutomaticallyWhen: shouldResendToAi,
     async onToolCall({ toolCall }) {
       const currentDb = dbRef.current;
       const currentAccount = accountRef.current;
@@ -83,11 +93,12 @@ export function AgentTab() {
         {
           db: currentDb,
           accountId: currentAccount.id,
+          currency: currentAccount.currency,
           changeSetActions: {
             addChangeRequest: changeSetContextRef.current.addChangeRequest,
             removeChangeRequest: changeSetContextRef.current.removeChangeRequest,
             transitionToPendingApproval: changeSetContextRef.current.transitionToPendingApproval,
-            clearBuffer: changeSetContextRef.current.clearBuffer,
+            resetChangeSet: changeSetContextRef.current.resetChangeSet,
             getBufferAsArray: changeSetContextRef.current.getBufferAsArray,
           },
         }
@@ -107,7 +118,7 @@ export function AgentTab() {
           errorText: result.errorText,
         });
       } else if (result.type === 'pause') {
-        pendingConfirmationResolver.current = (resultData: any) => {
+        pendingConfirmationResolver.current = (resultData: unknown) => {
           addToolOutput({
             tool: toolCall.toolName,
             toolCallId: toolCall.toolCallId,
@@ -141,26 +152,36 @@ export function AgentTab() {
     setInputValue("");
   };
 
-  const handleApprove = async () => {
+  /** `shown`: the entries to change or delete, as the card showed them. */
+  const handleApprove = async (shown: ReadonlyMap<string, EntryNow>) => {
     const currentDb = dbRef.current;
     const currentAccount = accountRef.current;
+    const changeSetId = changeSetContext.currentChangeSetId;
 
-    if (!currentDb || !currentAccount || !changeSetContext.currentChangeSetId) {
+    if (!currentDb || !currentAccount || !changeSetId) {
       return;
     }
+    if (!changeSetContext.takeDecision(changeSetId)) return;
 
     try {
       const repo = new ChangeSetRepository(currentDb);
-      const result = await repo.applyChangeSet(changeSetContext.currentChangeSetId);
+      const result = await repo.applyChangeSet(changeSetId, shown);
 
       if (result.success) {
         changeSetContext.transitionToApproved();
+        // Home and the pot list show the account's balance. Not awaited: the
+        // changes are saved whether or not this works.
+        reloadAccount().catch((err) => console.error("Failed to reload the account", err));
         if (pendingConfirmationResolver.current) {
           pendingConfirmationResolver.current({
             success: true,
             message: buildContextAfterDecision({
               status: "approved",
-              results: { summary: "All changes applied successfully" },
+              results: {
+                summary: result.skipped
+                  ? `${result.skipped} of the changes did nothing, because the transaction was already deleted`
+                  : "All changes applied successfully",
+              },
             }),
           });
           pendingConfirmationResolver.current = null;
@@ -188,6 +209,8 @@ export function AgentTab() {
   };
 
   const handleReject = (feedback?: string) => {
+    if (!changeSetContext.takeDecision(changeSetContext.currentChangeSetId)) return;
+
     if (pendingConfirmationResolver.current) {
       pendingConfirmationResolver.current({
         success: false,
@@ -204,6 +227,8 @@ export function AgentTab() {
   };
 
   const handleDiscard = () => {
+    if (!changeSetContext.takeDecision(changeSetContext.currentChangeSetId)) return;
+
     changeSetContext.transitionToRejected();
     if (pendingConfirmationResolver.current) {
       pendingConfirmationResolver.current({
@@ -216,6 +241,7 @@ export function AgentTab() {
   };
 
   const isProcessing = status === "submitted" || status === "streaming";
+  const gaveUp = status === "ready" && gaveUpAfterToolErrors(messages);
 
   if (!isInitialized || !account) {
     return (
@@ -302,7 +328,7 @@ export function AgentTab() {
               </div>
               <div className="bg-muted/50 rounded-2xl rounded-bl-sm p-4 max-w-[85%]">
                 <p className="text-sm text-foreground">
-                  Hi! I'm ready to help you log expenses. Just tell me what you spent and I'll organize it for you.
+                  Hi! I&apos;m ready to help you log expenses. Just tell me what you spent and I&apos;ll organize it for you.
                 </p>
               </div>
             </div>
@@ -352,7 +378,7 @@ export function AgentTab() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider mb-0.5">Original Note</p>
-                <p className="text-sm text-foreground truncate font-medium">"{lastSubmittedInput}"</p>
+                <p className="text-sm text-foreground truncate font-medium">&quot;{lastSubmittedInput}&quot;</p>
               </div>
               <button
                 onClick={() => {
@@ -433,11 +459,27 @@ export function AgentTab() {
           )}
 
       {/* Agent State Indicator */}
-      <AgentStateIndicator
-        chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
-        changeSetStatus={changeSetContext.status}
-        lastError={changeSetContext.lastError}
-      />
+      {!gaveUp && (
+        <AgentStateIndicator
+          chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
+          changeSetStatus={changeSetContext.status}
+          lastError={changeSetContext.lastError}
+        />
+      )}
+
+      {/* The AI's tool calls kept failing and the app stopped resending */}
+      {gaveUp && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          role="status"
+          className="rounded-xl bg-destructive/10 border border-destructive/20 p-4"
+        >
+          <p className="text-sm text-destructive font-medium">
+            Couldn&apos;t draft that, try rephrasing
+          </p>
+        </motion.div>
+      )}
 
       {/* Error display */}
       {error && (
@@ -463,7 +505,7 @@ export function AgentTab() {
       )}
 
       {/* Simple empty state hint */}
-      {agentState === "idle" && (
+      {agentState === "idle" && !gaveUp && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

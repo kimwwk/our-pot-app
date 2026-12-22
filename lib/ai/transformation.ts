@@ -9,11 +9,18 @@
  */
 
 import { ulid } from 'ulid';
+import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import type {
   ChangeRequest,
+  ChangeSetMetadata,
   OperationType,
   EntityType,
 } from './types';
+import type { ExecutorResult } from './tools/tool-executors';
+import { ledgerIdOfProposal } from '@/lib/data/proposal-ids';
+
+/** A change request before the ChangeSet context gives it an id and an order. */
+type NewChangeRequest = Omit<ChangeRequest, 'id' | 'createdAt' | 'executionOrder' | 'changesetId'>;
 
 // ============================================================================
 // Tool Name Parsing
@@ -214,7 +221,7 @@ export function makeBufferKeyFromRequest(request: ChangeRequest): string {
  * This provides the "before" snapshot for the ChangeRequest
  */
 async function fetchCurrentData(
-  db: any,
+  db: SQLiteDBConnection,
   entityType: EntityType,
   entityId: string
 ): Promise<Record<string, unknown> | null> {
@@ -260,19 +267,97 @@ function isTempId(entityId: string | null): boolean {
 }
 
 /**
+ * What the buffer keeps when a change request arrives for a key: the request
+ * to store, or null to leave the buffer as it is.
+ *
+ * An update adds to what is already there: to a proposed create (it stays one
+ * new record) or to an earlier update of the same row ("it was 30", then "Ken
+ * paid"). A removal wins over a later update. The ChangeSet context runs this
+ * inside its state update, so it sees every earlier request, also those made
+ * in the same AI step before React has rendered them.
+ */
+export function mergeChangeRequest(
+  existing: ChangeRequest | undefined,
+  incoming: NewChangeRequest
+): NewChangeRequest | null {
+  if (incoming.operationType !== 'update') return incoming;
+  if (!existing) {
+    // A draft that is no longer in the proposal: there is no row to update.
+    return isTempId(incoming.entityId) ? null : incoming;
+  }
+  if (existing.operationType === 'delete') return null;
+  return {
+    operationType: existing.operationType,
+    entityType: existing.entityType,
+    entityId: existing.entityId,
+    // The row as it was for the latest suggestion: the card compares it with the row as it is now.
+    currentData: incoming.currentData ?? existing.currentData,
+    proposedData: { ...existing.proposedData, ...incoming.proposedData },
+  };
+}
+
+/**
+ * The ledger row a transaction proposal became once approved, when the AI
+ * still uses the proposal's temp- id. After approval the AI is told only that
+ * the changes were applied, so that temp- id is the only id it knows.
+ */
+async function approvedTransactionId(
+  db: SQLiteDBConnection,
+  accountId: string,
+  transactionId: unknown
+): Promise<string | null> {
+  if (typeof transactionId !== 'string') return null;
+  const ledgerId = ledgerIdOfProposal(transactionId);
+  if (!ledgerId) return null;
+  const { TransactionRepository } = await import('@/lib/data/repositories/TransactionRepository');
+  const row = await new TransactionRepository(db).getById(ledgerId);
+  return row && row.account_id === accountId && !row.deleted_at ? ledgerId : null;
+}
+
+/**
  * Helper to add a change request to the buffer using transformation layer
  */
 async function addToBuffer(
   changeSetActions: {
-    addChangeRequest: (key: string, request: any) => void;
+    addChangeRequest: (key: string, request: NewChangeRequest) => void;
     removeChangeRequest: (key: string) => void;
-    getBufferAsArray?: () => any[];
+    getBufferAsArray: () => ChangeRequest[];
   },
   entityType: EntityType,
   operation: OperationType,
   enrichedToolInput: Record<string, unknown>,
-  db: any
+  db: SQLiteDBConnection
 ) {
+  // Handle update with temp ID - change the proposed create instead. There is no
+  // row with a temp ID to update: an update in its place would write nothing.
+  if (operation === 'update') {
+    const entityId = extractEntityId(entityType, operation, enrichedToolInput);
+    if (entityId && isTempId(entityId)) {
+      const key = makeBufferKey(entityType, entityId);
+      const proposed = changeSetActions.getBufferAsArray().find(
+        (request) => request.operationType === 'create' && makeBufferKeyFromRequest(request) === key
+      );
+      if (!proposed) {
+        // Never point the AI at creating it again by itself: if the user approved it, that adds it twice.
+        const finder = entityType === 'category' ? 'getCategories()' : 'searchTransactions()';
+        throw new Error(
+          `There is no proposed ${entityType} "${entityId}" in this changeset, so nothing was changed. ` +
+          `If the user already approved it, it is in the ledger under another id: find it with ${finder} and change that id. ` +
+          `If it was rejected or removed, ask the user before proposing it again.`
+        );
+      }
+      // Merged into the proposed create by the context (mergeChangeRequest).
+      changeSetActions.addChangeRequest(key, {
+        operationType: 'update',
+        entityType,
+        entityId,
+        currentData: null,
+        proposedData: buildProposedData(entityType, operation, enrichedToolInput),
+      });
+      return;
+    }
+  }
+
   // Handle delete with temp ID - remove from buffer instead of creating delete operation
   if (operation === 'delete') {
     const entityId = extractEntityId(entityType, operation, enrichedToolInput);
@@ -303,13 +388,28 @@ async function addToBuffer(
   );
 
   // For buffer key: use entityId (for updates/deletes) or proposedData.id (for creates)
-  const keyId = changeRequest.entityId || (changeRequest.proposedData as any)?.id;
+  const keyId = changeRequest.entityId || (changeRequest.proposedData?.id as string | null);
   const key = makeBufferKey(entityType, keyId);
 
+  // A change to a row this proposal removes would be dropped (mergeChangeRequest
+  // keeps the removal): say so instead of reporting success.
+  if (operation === 'update') {
+    const removal = changeSetActions.getBufferAsArray().find(
+      (request) => request.operationType === 'delete' && makeBufferKeyFromRequest(request) === key
+    );
+    if (removal) {
+      throw new Error(
+        `${entityType} "${changeRequest.entityId}" is already proposed for removal in this changeset, so this change was not added. ` +
+        `If the user wants to keep it after all, start the proposal again with resetChangeSet().`
+      );
+    }
+  }
+
+  // A second change to the same row is added to the first by the context (mergeChangeRequest).
   changeSetActions.addChangeRequest(key, changeRequest);
 
   // Get buffer state after adding
-  const bufferSize = changeSetActions.getBufferAsArray?.().length ?? '?';
+  const bufferSize = changeSetActions.getBufferAsArray().length;
 
   // Log the final prepared ChangeRequest
   console.log('✅ [ChangeRequest] Added to buffer', {
@@ -351,14 +451,16 @@ export async function handleToolCall(
   toolName: string,
   args: unknown,
   context: {
-    db: any;
+    db: SQLiteDBConnection;
     accountId: string;
+    /** The pot's currency; AI amounts may not have more decimals than it uses. Defaults to GBP. */
+    currency?: string;
     changeSetActions: {
-      addChangeRequest: (key: string, request: any) => void;
+      addChangeRequest: (key: string, request: NewChangeRequest) => void;
       removeChangeRequest: (key: string) => void;
-      transitionToPendingApproval: (metadata: any, db: any) => Promise<string>;
-      clearBuffer: () => void;
-      getBufferAsArray: () => any[];
+      transitionToPendingApproval: (metadata: ChangeSetMetadata, db: SQLiteDBConnection) => Promise<string>;
+      resetChangeSet: () => void;
+      getBufferAsArray: () => ChangeRequest[];
     };
   }
 ): Promise<ToolHandlerResult> {
@@ -370,32 +472,41 @@ export async function handleToolCall(
     if (toolName.endsWith('ChangeRequest')) {
       const { entity, operation } = parseChangeRequestToolName(toolName);
 
+      // A change to an approved proposal by its old temp- id changes the row it became.
+      let toolArgs = args as Record<string, unknown>;
+      const approvedId = entity === 'transaction' && operation !== 'create'
+        ? await approvedTransactionId(context.db, context.accountId, toolArgs?.transactionId)
+        : null;
+      if (approvedId) toolArgs = { ...toolArgs, transactionId: approvedId };
+
       // Route to appropriate executor based on entity and operation
-      let result: any;
+      let result: ExecutorResult;
 
       if (entity === 'transaction' && operation === 'create') {
         result = await executors.executeCreateTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          args as Parameters<typeof executors.executeCreateTransactionChangeRequest>[2],
+          context.currency
         );
       } else if (entity === 'transaction' && operation === 'update') {
         result = await executors.executeUpdateTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          toolArgs as Parameters<typeof executors.executeUpdateTransactionChangeRequest>[2],
+          context.currency
         );
       } else if (entity === 'transaction' && operation === 'delete') {
         result = await executors.executeDeleteTransactionChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          toolArgs as Parameters<typeof executors.executeDeleteTransactionChangeRequest>[2]
         );
       } else if (entity === 'category' && operation === 'create') {
         result = await executors.executeCreateCategoryChangeRequest(
           context.db,
           context.accountId,
-          args as any
+          args as Parameters<typeof executors.executeCreateCategoryChangeRequest>[2]
         );
       } else {
         return { type: 'error', errorText: `Unsupported changeset tool: ${toolName}` };
@@ -415,6 +526,10 @@ export async function handleToolCall(
         context.db
       );
 
+      if (approvedId) {
+        const told = `"${String((args as Record<string, unknown>).transactionId)}" was approved and is now transaction "${approvedId}" in the ledger; use that id from now on.`;
+        return { type: 'success', output: { ...result, message: `${told} ${String(result.message ?? '')}`.trim() } };
+      }
       return { type: 'success', output: result };
     }
 
@@ -433,7 +548,7 @@ export async function handleToolCall(
       const result = await executors.executeSearchTransactions(
         context.db,
         context.accountId,
-        args as any
+        args as Parameters<typeof executors.executeSearchTransactions>[2]
       );
       return { type: 'success', output: result };
     }
@@ -455,7 +570,7 @@ export async function handleToolCall(
 
       const result = await executors.executeConfirmChangeSet(
         context.changeSetActions,
-        args as any,
+        args as Parameters<typeof executors.executeConfirmChangeSet>[1],
         undefined, // toolCallId will be set by caller
         context.db
       );

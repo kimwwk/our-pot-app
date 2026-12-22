@@ -16,13 +16,15 @@ import {
     FormTextArea,
     SheetActions
 } from "@/components/common/sheet"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { useMembers } from "@/lib/data/hooks/useMembers"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { Transaction } from "@/lib/data/types"
 import { toast } from "sonner"
+import { isCalendarDate } from "@/lib/utils"
+import { formatCurrency, parseCurrency, toAmountInput, toStoredAmount } from "@/lib/utils/format"
 
 interface EditContributionSheetProps {
     transactionId: string | null
@@ -36,6 +38,7 @@ type OverlayType = "amount" | "member" | null
 export function EditContributionSheet({ transactionId, isOpen, onClose, onSuccess }: EditContributionSheetProps) {
     const { members } = useMembers()
     const { account, reloadAccount } = useAccount()
+    const currency = account?.currency || "GBP"
     const { db } = useSQLite()
 
     const [transaction, setTransaction] = useState<Transaction | null>(null)
@@ -69,7 +72,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                 const data = await repo.getById(transactionId)
                 if (data) {
                     setTransaction(data)
-                    setAmount((data.amount / 100).toString())
+                    setAmount(toAmountInput(data.amount, currency))
                     setSelectedMemberId(data.member_id)
                     setDate(data.date)
                     // Don't pre-fill note with auto-generated description
@@ -88,7 +91,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
         }
 
         fetchTransaction()
-    }, [db, transactionId, isOpen, onClose])
+    }, [db, transactionId, isOpen, onClose, currency])
 
     const handleQuickAmount = (value: number) => {
         setAmount(value.toString())
@@ -106,10 +109,20 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
             return
         }
 
+        if (!isCalendarDate(date)) {
+            toast.error("Please pick a date")
+            return
+        }
+
         setIsSaving(true)
         try {
             const repo = new TransactionRepository(db)
-            const amountInCents = Math.round(amountNum * 100)
+            // An amount the user did not change is saved exactly as stored. A yen
+            // amount stored with a fraction shows rounded, and saving that rounded
+            // number would change it without anyone noticing.
+            const amountInCents = amount === toAmountInput(transaction.amount, currency)
+                ? transaction.amount
+                : toStoredAmount(amountNum, currency)
 
             await repo.update(transaction.id, {
                 member_id: selectedMemberId,
@@ -155,13 +168,9 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
         }
     }
 
-    const getCurrencySymbol = (currency?: string) => {
-        const symbols: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" }
-        return symbols[currency || "GBP"] || currency || "£"
-    }
-
-    const currencySymbol = getCurrencySymbol(account?.currency)
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedMemberId && isCalendarDate(date)
+    // Once loaded: a contribution saved with a blank date by an older version needs one now.
+    const dateMissing = !!transaction && !isCalendarDate(date)
 
     return (
         <>
@@ -175,7 +184,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                         {/* Amount Hero - Tappable */}
                         <AmountHero
                             amount={amount}
-                            currencySymbol={currencySymbol}
+                            currency={currency}
                             onTap={() => setActiveOverlay("amount")}
                         />
 
@@ -183,8 +192,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                         <div className="flex-1 overflow-y-auto px-4">
                             {/* Quick Amount Buttons */}
                             <QuickAmountButtons
-                                amounts={[50, 100, 200, 500]}
-                                currencySymbol={currencySymbol}
+                                currency={currency}
                                 onSelect={handleQuickAmount}
                                 selectedAmount={parseFloat(amount) || undefined}
                                 className="mb-4"
@@ -193,14 +201,10 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                             {/* Main Fields Card */}
                             <FormCard>
                                 <FormFieldButton
+                                    iconClassName="bg-transparent"
                                     icon={
                                         selectedMember ? (
-                                            <Avatar className="h-7 w-7">
-                                                <AvatarImage src={selectedMember.avatar_url} />
-                                                <AvatarFallback className="text-[10px]">
-                                                    {selectedMember.name[0]}
-                                                </AvatarFallback>
-                                            </Avatar>
+                                            <MemberAvatar member={selectedMember} size={40} />
                                         ) : (
                                             <div className="w-7 h-7 rounded-full bg-muted" />
                                         )
@@ -213,7 +217,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                             </FormCard>
 
                             {/* Optional Details with Delete */}
-                            <CollapsibleSection title="More options">
+                            <CollapsibleSection title="More options" forceExpanded={dateMissing}>
                                 <FormDateInput label="Date" value={date} onChange={setDate} />
                                 <FormDivider />
                                 <FormTextArea
@@ -244,10 +248,11 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                         <SheetActions
                             onCancel={onClose}
                             onSubmit={handleUpdate}
-                            submitLabel={amount ? `Save ${currencySymbol}${amount}` : "Save Changes"}
+                            submitLabel={amount ? `Save ${formatCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Save Changes"}
                             canSubmit={!!canSubmit}
                             isSubmitting={isSaving}
                             submittingLabel="Saving..."
+                            errorMessage={dateMissing ? "Please pick a date" : undefined}
                         />
                     </>
                 )}
@@ -259,7 +264,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                 onClose={() => setActiveOverlay(null)}
                 amount={amount}
                 onAmountChange={setAmount}
-                currencySymbol={currencySymbol}
+                currency={currency}
             />
 
             <MemberPickerOverlay

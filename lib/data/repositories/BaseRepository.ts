@@ -8,7 +8,7 @@ export class BaseRepository {
     }
 
     // Execute a query that returns multiple rows
-    protected async executeQuery<T>(statement: string, values?: any[]): Promise<T[]> {
+    protected async executeQuery<T>(statement: string, values?: unknown[]): Promise<T[]> {
         try {
             const result = await this.db.query(statement, values);
             return (result.values as T[]) || [];
@@ -19,14 +19,14 @@ export class BaseRepository {
     }
 
     // Execute a query that returns a single row
-    protected async executeSingle<T>(statement: string, values?: any[]): Promise<T | null> {
+    protected async executeSingle<T>(statement: string, values?: unknown[]): Promise<T | null> {
         const results = await this.executeQuery<T>(statement, values);
         return results.length > 0 ? results[0] : null;
     }
 
     // Execute a non-query command (INSERT, UPDATE, DELETE)
     // Returns the changes count or lastId
-    protected async executeNonQuery(statement: string, values?: any[]) {
+    protected async executeNonQuery(statement: string, values?: unknown[]) {
         try {
             const result = await this.db.run(statement, values);
             return result.changes;

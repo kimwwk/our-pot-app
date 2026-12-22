@@ -5,7 +5,7 @@ import { KittyBalanceCard } from "@/components/features/dashboard/KittyBalanceCa
 import { QuickActions } from "@/components/features/dashboard/QuickActions";
 import { SpendingInsightCard } from "@/components/features/dashboard/SpendingInsightCard";
 import { MemberContributionsCard } from "@/components/features/dashboard/MemberContributionsCard";
-import { AddExpenseSheet } from "@/components/sheets/AddExpenseSheet";
+import { AddExpenseSheet, type NewExpense } from "@/components/sheets/AddExpenseSheet";
 import { AddContributeSheet } from "@/components/sheets/AddContributeSheet";
 import { EditExpenseSheet } from "@/components/sheets/EditExpenseSheet";
 import { EditContributionSheet } from "@/components/sheets/EditContributionSheet";
@@ -13,7 +13,9 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
+import { statusForNewExpense } from "@/lib/data/expense-status";
 import { generateId } from "@/lib/utils/ulid";
+import { toStoredAmount } from "@/lib/utils/format";
 import { toast } from "sonner";
 import { TransactionList } from "@/components/features/transactions/TransactionList";
 import { useTransactions } from "@/lib/data/hooks/useTransactions";
@@ -33,16 +35,16 @@ export default function HomePage() {
         return transactions.find(t => t.id === editingTransactionId);
     }, [editingTransactionId, transactions]);
 
-    const handleAddExpense = async (data: any) => {
+    const handleAddExpense = async (data: NewExpense) => {
         if (!db || !account) return;
 
         try {
             const transactionRepo = new TransactionRepository(db);
             const memberRepo = new MemberRepository(db);
 
-            const cents = Math.round(data.amount * 100);
+            const cents = toStoredAmount(data.amount, account.currency);
             const member = await memberRepo.getById(data.memberId);
-            const status = member?.is_kitty ? 'completed' : 'pending_reimbursement';
+            const status = statusForNewExpense(member);
 
             await transactionRepo.create({
                 id: generateId(),

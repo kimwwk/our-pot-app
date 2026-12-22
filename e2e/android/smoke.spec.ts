@@ -1,0 +1,331 @@
+/**
+ * Smoke test of the real Android app on every pull request.
+ *
+ * Fresh install, add an expense through the UI, kill and relaunch the app,
+ * and check the expense and the balance are still there. Then check that the
+ * native backup format (the plugin's JSON export, which the app's backup and
+ * restore use) brings back every record, and that Restore in Settings does so
+ * a second time on the same phone too. Then approve an AI proposal, with the
+ * AI API mocked, and check it is saved once by the native database plugin. Then
+ * check that the privacy policy link in Settings leaves the app for the phone's
+ * browser. Then check that a first start that was cut off is finished by the next
+ * one. Then check that a first start does not make the encrypted settings file that
+ * kept the app from opening after a reinstall, and that the app opens with every
+ * record after Android put back its own backup. Then check what the app says when its
+ * database cannot be opened.
+ */
+import { test, expect, type AndroidDevice } from '@playwright/test';
+import { callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
+import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { addExpense, balanceHeading, restoreBackup } from '../ui';
+import { mockAiApi, toolCalls, text } from '../web/ai-mock';
+import { exportAndReimport, makeBackupFile } from './backup';
+import { backUpWithAndroid, deleteAndroidBackup, leaveOldEncryptedSettings, readAndroidBackup, ENCRYPTED_SETTINGS } from './android-backup';
+import { addHousehold } from './household';
+import { findLostData } from '../../lib/data/__tests__/helpers/snapshot';
+import { PRIVACY_POLICY_URL } from '../../lib/constants/links';
+
+let device: AndroidDevice;
+
+test.beforeAll(async () => {
+    device = await connectDevice();
+    await keepWholeLog();
+});
+
+test.afterEach(async ({}, testInfo) => {
+    await saveDiagnosticsOnFailure(testInfo);
+});
+
+test.afterAll(async () => {
+    await device?.close();
+});
+
+/** Each test starts from a fresh install, so it does not depend on another test. */
+async function freshInstall() {
+    await deleteAndroidBackup(device); // one left by a test that failed would be put back
+    await uninstall(device);
+    await install(device, requiredEnv('CANDIDATE_APK'));
+}
+
+/** Restore rewrites each pot's balance and updated_at; compare those separately. */
+function withoutRewrittenFields(rows: Record<string, Row[]>) {
+    return { ...rows, accounts: rows.accounts.map((account) => ({ ...account, balance: undefined, updated_at: undefined })) };
+}
+
+/**
+ * How many times a link to this site was handed to Android. Capacitor hands over a link to
+ * another host as a VIEW intent, which the system logs
+ * ("START u0 {act=android.intent.action.VIEW dat=https://host/...}").
+ */
+async function countViewIntents(url: string) {
+    const log = (await device.shell("logcat -d -b system 'ActivityTaskManager:I' '*:S'")).toString();
+    return log.split('\n')
+        .filter((line) => line.includes('act=android.intent.action.VIEW') && line.includes(`dat=https://${new URL(url).host}`))
+        .length;
+}
+
+test('an expense added by hand is still there after the app restarts', async () => {
+    await freshInstall();
+    let page = await launch(device);
+    await expect(balanceHeading(page)).toHaveText(/0\.00/);
+
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+
+    await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+    await expect(page.getByText('Corner Store')).toBeVisible();
+    const stored = await query(page, 'SELECT id, amount, merchant, category_id, member_id, status, date FROM transactions');
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ amount: 1234, merchant: 'Corner Store', status: 'completed' });
+
+    await stop(device);
+    page = await launch(device);
+
+    await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+    await expect(page.getByText('Corner Store')).toBeVisible();
+    expect(await query(page, 'SELECT id, amount, merchant, category_id, member_id, status, date FROM transactions')).toEqual(stored);
+    expect(await wrongBalances(page)).toEqual([]);
+});
+
+test('the native backup format brings back every record', async () => {
+    await freshInstall();
+    let page = await launch(device);
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Groceries' });
+    await stop(device);
+    page = await launch(device);
+    const original = await snapshotAll(page);
+
+    const { rows: restored, recalculatedBalances } = await exportAndReimport(page);
+
+    expect(findLostData(withoutRewrittenFields(original), withoutRewrittenFields(restored))).toEqual([]);
+    for (const table of Object.keys(original)) {
+        expect(restored[table], table).toHaveLength(original[table].length);
+    }
+    expect(recalculatedBalances).toEqual(original.accounts.map(({ id, balance }) => ({ id, balance })));
+});
+
+test('restoring twice on the same phone brings back what each backup holds', async () => {
+    await freshInstall();
+    let page = await launch(device);
+    const backUp = async () => ({ file: await makeBackupFile(page), rows: await snapshotAll(page) });
+
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    const firstBackup = await backUp();
+    await addExpense(page, { amount: '5', merchant: 'Bakery', category: 'Groceries' });
+    await addHousehold(page);
+    const secondBackup = await backUp();
+    await addExpense(page, { amount: '7', merchant: 'In no backup', category: 'Groceries' });
+
+    for (const [name, backup] of Object.entries({ firstBackup, secondBackup })) {
+        await test.step(`restore ${name}`, async () => {
+            await stop(device);
+            page = await launch(device);
+            await restoreBackup(page, backup.file);
+
+            const restored = await snapshotAll(page);
+            expect(restored.transactions.map((row) => row.description)).toEqual(backup.rows.transactions.map((row) => row.description));
+            expect(withoutRewrittenFields(restored)).toEqual(withoutRewrittenFields(backup.rows));
+            expect(await wrongBalances(page)).toEqual([]);
+        });
+    }
+
+    await stop(device);
+    page = await launch(device);
+    await expect(balanceHeading(page)).toHaveText(/-.*17\.34/);
+    await expect(page.getByText('Bakery')).toBeVisible();
+});
+
+test('an AI proposal is saved once when Approve is tapped twice, and Home shows the new balance', async () => {
+    await freshInstall();
+    const page = await launch(device);
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    await mockAiApi(page, [
+        toolCalls({
+            toolName: 'createTransactionChangeRequest',
+            input: { type: 'EXPENSE', amount: 45.5, merchant: 'Loblaws', description: 'Loblaws', categoryId: groceries.id },
+        }),
+        toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Groceries' } }),
+        text('Added the groceries.'),
+    ]);
+    await page.getByRole('link', { name: /Agent/ }).click();
+    await page.getByPlaceholder(/Paste notes/).fill('Groceries 45.50 at Loblaws');
+    await page.getByRole('button', { name: /Parse/ }).click();
+
+    await page.getByRole('button', { name: 'check Approve' }).evaluate((button: HTMLButtonElement) => {
+        button.click();
+        button.click();
+    });
+
+    // Shown again once the proposal is approved and cleared, so after anything the second tap did.
+    await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+    expect(await query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Loblaws', amount: 4550 }]);
+    expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
+    expect(await wrongBalances(page)).toEqual([]);
+    await page.getByRole('link', { name: /Home/ }).click();
+    await expect(balanceHeading(page)).toHaveText(/-.*45\.50/);
+});
+
+test('an edit and a deletion by the AI write what the card shows, and Home shows the new balance', async () => {
+    await freshInstall();
+    const page = await launch(device);
+    await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+    const entries = () => query(page, 'SELECT * FROM transactions');
+    const [added] = await entries();
+
+    /** The AI suggests one change to the expense. The card says this, and the user approves. */
+    const approve = async (toolName: string, input: Record<string, unknown>, card: RegExp) => {
+        await mockAiApi(page, [
+            toolCalls({ toolName, input: { transactionId: added.id, ...input } }),
+            toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Corner Store' } }),
+            text('Done.'),
+        ]);
+        await page.getByRole('link', { name: /Agent/ }).click();
+        await page.getByPlaceholder(/Paste notes/).fill('Corner Store');
+        await page.getByRole('button', { name: /Parse/ }).click();
+
+        await expect(page.getByRole('list', { name: 'What will happen if you approve' })).toContainText(card);
+        await page.getByRole('button', { name: 'Reject this suggestion' }).evaluate((button) => button.scrollIntoView({ block: 'center' }));
+        await page.waitForTimeout(500); // the card slides in
+        await test.info().attach(`${toolName}.png`, { body: await device.screenshot(), contentType: 'image/png' });
+
+        await page.getByRole('button', { name: 'check Approve' }).click();
+        await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+        expect(await wrongBalances(page)).toEqual([]);
+        await page.getByRole('link', { name: /Home/ }).click();
+    };
+
+    await approve('updateTransactionChangeRequest', { amount: 20 }, /Will be changed: Corner Store, \D*12\.34, Today .*, Groceries, .*; amount from \D*12\.34 to \D*20\.00\./);
+    const edited = { ...added, amount: 2000, updated_at: expect.any(String) };
+    expect(await entries()).toEqual([edited]);
+    await expect(balanceHeading(page)).toHaveText(/^-\D*20\.00$/);
+
+    await approve('deleteTransactionChangeRequest', {}, /Will be deleted: Corner Store, \D*20\.00, Today .*, Groceries, /);
+    expect(await entries()).toEqual([{ ...edited, deleted_at: expect.any(String) }]);
+    await expect(balanceHeading(page)).toHaveText(/^\D*0\.00$/);
+});
+
+test('the privacy policy in Settings opens in the phone\'s browser', async () => {
+    await freshInstall();
+    const page = await launch(device);
+    await page.getByRole('link', { name: /Settings/ }).click();
+    const privacyPolicy = page.getByRole('link', { name: /Privacy Policy/ });
+    await expect(privacyPolicy).toHaveAttribute('href', PRIVACY_POLICY_URL);
+
+    // Tap the middle of the row with the mouse, clear of the bottom bar. locator.click()
+    // would wait for the WebView to finish navigating, which never happens: Capacitor
+    // cancels the navigation and hands the address to Android.
+    await privacyPolicy.evaluate((link) => link.scrollIntoView({ block: 'center' }));
+    await privacyPolicy.click({ trial: true }); // waits until the row is still and nothing covers it
+    const row = await privacyPolicy.boundingBox();
+    if (!row) throw new Error('the privacy policy row is not on screen');
+    const before = await countViewIntents(PRIVACY_POLICY_URL);
+    await page.mouse.click(row.x + row.width / 2, row.y + row.height / 2);
+
+    await expect.poll(() => countViewIntents(PRIVACY_POLICY_URL), { message: 'no VIEW intent for the privacy policy', timeout: 20_000 })
+        .toBeGreaterThan(before);
+    // The app itself stays on Settings: the page did not load inside its WebView.
+    expect(new URL(page.url()).pathname).toMatch(/^\/settings/);
+});
+
+test('a first start that was cut off is finished by the next one', async () => {
+    await freshInstall();
+    let page = await launch(device);
+    const restart = async () => {
+        await stop(device);
+        page = await launch(device);
+    };
+    /** The starting data, without the ids: rows written again get new ones. */
+    const startingData = async () => ({
+        pots: await query(page, 'SELECT * FROM accounts'),
+        members: await query(page, 'SELECT name, role, is_kitty, email, created_at, updated_at, deleted_at FROM members'),
+        categories: await query(page, 'SELECT name, icon, color, created_at, updated_at, deleted_at FROM categories ORDER BY rowid'),
+    });
+    const schema = await readSchema(page);
+    const complete = await startingData();
+    expect(complete.members).toHaveLength(1);
+    expect(complete.categories).toHaveLength(6);
+
+    await test.step('the plugin undoes a whole set, table changes included, when it does not reach the end', async () => {
+        const set = [
+            'PRAGMA foreign_keys = ON;',
+            'CREATE TABLE half_done (id TEXT);',
+            'ALTER TABLE transactions ADD COLUMN half_done TEXT;',
+            'INSERT INTO schema_migrations (version) VALUES (99);',
+            'INSERT INTO no_such_table (id) VALUES (1);',
+        ].map((statement) => ({ statement, values: [] }));
+        await expect(callSqlite(page, 'executeSet', { database: 'ourpot_db', set, transaction: true, readonly: false, returnMode: 'no' }))
+            .rejects.toThrow(/no_such_table/);
+        expect(await readSchema(page)).toEqual(schema);
+        expect(await query(page, 'SELECT version FROM schema_migrations ORDER BY version')).toEqual([{ version: 1 }, { version: 2 }]);
+        expect(await query(page, 'PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }]);
+    });
+
+    await test.step('migration 2 ran but was not recorded', async () => {
+        await execute(page, 'DELETE FROM schema_migrations WHERE version = 2;');
+        await restart();
+        expect(await query(page, 'SELECT version FROM schema_migrations ORDER BY version')).toEqual([{ version: 1 }, { version: 2 }]);
+        expect(await readSchema(page)).toEqual(schema);
+        expect(await startingData()).toEqual(complete);
+    });
+
+    await test.step('only the first three categories were written', async () => {
+        await execute(page, `DELETE FROM categories WHERE name IN ('Entertainment', 'Utilities', 'Dining Out');`);
+        await restart();
+        expect(await startingData()).toEqual(complete);
+    });
+
+    await test.step('only the pot was written', async () => {
+        await execute(page, 'DELETE FROM categories;\nDELETE FROM members;');
+        await restart();
+        expect(await startingData()).toEqual(complete);
+    });
+});
+
+test('a first start makes no encrypted settings file', async () => {
+    await freshInstall();
+    await launch(device);
+
+    const files = await listAppFiles(device);
+    expect(files).toContain('./databases/ourpot_dbSQLite.db');
+    // The plugin makes it when androidIsEncryption is on in capacitor.config.ts (docs/decisions.md).
+    expect(files).not.toContain(`./shared_prefs/${ENCRYPTED_SETTINGS}`);
+});
+
+// Not proven here: that Android treated the second one as a transfer, and not as another cloud
+// backup. It does not report which of the two it made.
+for (const way of ['cloud backup', 'phone-to-phone transfer'] as const) {
+    test(`Android's own ${way} brings back every record on the next install`, async () => {
+        await freshInstall();
+        let page = await launch(device);
+        await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+        await addHousehold(page);
+        const original = await snapshotAll(page);
+        await leaveOldEncryptedSettings(device);
+
+        await backUpWithAndroid(device, way);
+        const backup = await readAndroidBackup(device);
+        expect(backup.includes('ourpot_dbSQLite.db'), 'the backup holds the database').toBe(true);
+        expect(backup.includes(ENCRYPTED_SETTINGS), 'the backup holds the encrypted settings file').toBe(false);
+
+        await uninstall(device);
+        await install(device, requiredEnv('CANDIDATE_APK'));
+        page = await launch(device);
+
+        await expect(balanceHeading(page)).toHaveText(/-.*12\.34/);
+        expect(await snapshotAll(page)).toEqual(original);
+        expect(await wrongBalances(page)).toEqual([]);
+    });
+}
+
+test('the app says so when its database cannot be opened', async ({}, testInfo) => {
+    await freshInstall();
+    let page = await launch(device);
+    // Starting fails without this table. Its rows stay in the database.
+    await execute(page, 'ALTER TABLE accounts RENAME TO accounts_renamed;');
+    await stop(device);
+
+    page = await launch(device, (candidate) => candidate.getByText("Our Pot couldn't open your data. Close the app and open it again. Don't uninstall the app: that deletes your records."));
+
+    await expect(balanceHeading(page)).toBeHidden();
+    await testInfo.attach('database-cannot-open.png', { body: await device.screenshot(), contentType: 'image/png' });
+});

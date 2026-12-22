@@ -1,8 +1,9 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Loader2, Trash2, Wallet } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Loader2, Trash2 } from "lucide-react"
+import { CategoryIcon } from "@/components/common/IconTile"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
 import { AmountInputOverlay } from "@/components/common/AmountInputOverlay"
 import { CategoryPickerOverlay } from "@/components/common/CategoryPickerOverlay"
@@ -25,6 +26,8 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository"
 import { Transaction } from "@/lib/data/types"
 import { toast } from "sonner"
+import { parseCurrency, toAmountInput } from "@/lib/utils/format"
+import { isCalendarDate } from "@/lib/utils"
 
 interface EditExpenseSheetProps {
     transactionId: string | null
@@ -39,6 +42,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
     const { categories } = useCategories()
     const { members } = useMembers()
     const { account, reloadAccount } = useAccount()
+    const currency = account?.currency || "GBP"
     const { db } = useSQLite()
 
     const [transaction, setTransaction] = useState<Transaction | null>(null)
@@ -76,7 +80,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                 if (data) {
                     setTransaction(data)
                     setMerchant(data.description)
-                    setAmount((Math.abs(data.amount) / 100).toString())
+                    setAmount(toAmountInput(data.amount, currency))
                     setSelectedCategory(data.category_id || "")
                     setMemberId(data.member_id)
                     setDate(data.date)
@@ -95,15 +99,24 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         }
 
         fetchTransaction()
-    }, [db, transactionId, isOpen, onClose])
+    }, [db, transactionId, isOpen, onClose, currency])
 
     const handleUpdate = async () => {
         if (!db || !account || !transaction || !merchant || !amount || !selectedCategory) return
+        if (!isCalendarDate(date)) {
+            toast.error("Please pick a date")
+            return
+        }
 
         setIsSaving(true)
         try {
             const repo = new TransactionRepository(db)
-            const cents = Math.round(parseFloat(amount) * 100)
+            // An amount the user did not change is saved exactly as stored. A yen
+            // amount stored with a fraction shows rounded, and saving that rounded
+            // number would change it without anyone noticing.
+            const cents = amount === toAmountInput(transaction.amount, currency)
+                ? transaction.amount
+                : parseCurrency(amount, currency)
 
             await repo.update(transaction.id, {
                 member_id: memberId,
@@ -112,7 +125,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                 amount: Math.abs(cents),
                 description: merchant,
                 note: note || undefined,
-                date: date || transaction.date,
+                date,
             })
 
             toast.success("Expense updated")
@@ -150,7 +163,9 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         }
     }
 
-    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory
+    const canSubmit = amount && parseFloat(amount) > 0 && selectedCategory && isCalendarDate(date)
+    // Once loaded: an expense saved with a bad date by an older version needs one now.
+    const dateMissing = !!transaction && !isCalendarDate(date)
 
     // Validation errors
     const categoryError = showValidationErrors && !selectedCategory ? "Please select a category" : undefined
@@ -168,12 +183,6 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
         }
     }
 
-    const getCurrencySymbol = (curr?: string) => {
-        const symbols: Record<string, string> = { GBP: "£", USD: "$", EUR: "€" }
-        return symbols[curr || "GBP"] || curr || "£"
-    }
-
-    const currencySymbol = getCurrencySymbol(account?.currency)
 
     return (
         <>
@@ -187,7 +196,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                         {/* Amount Hero - Tappable, updates live when numpad is open */}
                         <AmountHero
                             amount={amount}
-                            currencySymbol={currencySymbol}
+                            currency={currency}
                             onTap={() => setActiveOverlay("amount")}
                         />
 
@@ -203,7 +212,8 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                                 />
                                 <FormDivider />
                                 <FormFieldButton
-                                    icon={<span className="text-xl">{selectedCategoryData?.icon || '📦'}</span>}
+                                    icon={<CategoryIcon icon={selectedCategoryData?.icon} color={selectedCategoryData?.color} size={40} />}
+                                    iconClassName="bg-transparent"
                                     label="Category"
                                     value={selectedCategoryData?.name}
                                     placeholder="Select category"
@@ -213,16 +223,10 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                                 />
                                 <FormDivider />
                                 <FormFieldButton
+                                    iconClassName="bg-transparent"
                                     icon={
-                                        selectedPayerData?.is_kitty ? (
-                                            <Wallet className="h-5 w-5 text-primary" />
-                                        ) : selectedPayerData ? (
-                                            <Avatar className="h-7 w-7">
-                                                <AvatarImage src={selectedPayerData.avatar_url} />
-                                                <AvatarFallback className="text-[10px]">
-                                                    {selectedPayerData.name[0]}
-                                                </AvatarFallback>
-                                            </Avatar>
+                                        selectedPayerData ? (
+                                            <MemberAvatar member={selectedPayerData} size={40} />
                                         ) : (
                                             <div className="w-7 h-7 rounded-full bg-muted" />
                                         )
@@ -242,7 +246,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                             </FormCard>
 
                             {/* Optional Details Section (Date, Note & Delete) */}
-                            <CollapsibleSection title="More options">
+                            <CollapsibleSection title="More options" forceExpanded={dateMissing}>
                                 <FormDateInput label="Date" value={date} onChange={setDate} />
                                 <FormDivider />
                                 <FormTextArea
@@ -278,7 +282,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                             isSubmitting={isSaving}
                             submittingLabel="Saving..."
                             onAttemptSubmit={handleAttemptSubmit}
-                            errorMessage={showValidationErrors && !canSubmit ? (categoryError || amountError) : undefined}
+                            errorMessage={dateMissing ? "Please pick a date" : showValidationErrors && !canSubmit ? (categoryError || amountError) : undefined}
                         />
                     </>
                 )}
@@ -290,7 +294,7 @@ export function EditExpenseSheet({ transactionId, isOpen, onClose, onSuccess }: 
                 onClose={() => setActiveOverlay(null)}
                 amount={amount}
                 onAmountChange={setAmount}
-                currencySymbol={currencySymbol}
+                currency={currency}
             />
 
             <CategoryPickerOverlay

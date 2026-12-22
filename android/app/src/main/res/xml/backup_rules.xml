@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android leaves out of its own backups and phone-to-phone transfers, on Android 11 and
+     older. Keep it the same as data_extraction_rules.xml.
+     sqlite_encrypted_shared_prefs.xml: made by versions up to 2.1.2-beta.6. Its key never leaves
+     the phone and goes when the app is uninstalled, so the file cannot be read on another phone,
+     or on the same one after a reinstall. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="sqlite_encrypted_shared_prefs.xml" />
+</full-backup-content>

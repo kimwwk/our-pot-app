@@ -1,15 +1,15 @@
 "use client"
 
 import { motion, AnimatePresence } from "framer-motion"
-import { Check, Wallet } from "lucide-react"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Check } from "lucide-react"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { cn } from "@/lib/utils"
 
 export interface MemberPickerMember {
     id: string
     name: string
-    avatar_url?: string
-    is_kitty?: boolean | 0 | 1
+    is_kitty: boolean | 0 | 1
+    position: number
 }
 
 interface MemberPickerOverlayProps {
@@ -125,19 +125,7 @@ export function MemberPickerOverlay({
                                     )}
                                     type="button"
                                 >
-                                    <div className={cn(
-                                        "h-12 w-12 rounded-full flex items-center justify-center",
-                                        selectedMemberId === kittyMember.id
-                                            ? "bg-primary/15"
-                                            : "bg-muted/60"
-                                    )}>
-                                        <Wallet className={cn(
-                                            "h-6 w-6",
-                                            selectedMemberId === kittyMember.id
-                                                ? "text-primary"
-                                                : "text-muted-foreground"
-                                        )} />
-                                    </div>
+                                    <MemberAvatar member={kittyMember} size={48} />
                                     <div className="flex-1 text-left">
                                         <p className="text-base font-semibold">{potLabel}</p>
                                         <p className="text-sm text-muted-foreground">{potDescription}</p>
@@ -169,12 +157,7 @@ export function MemberPickerOverlay({
                                             )}
                                             type="button"
                                         >
-                                            <Avatar className="h-12 w-12">
-                                                <AvatarImage src={member.avatar_url} />
-                                                <AvatarFallback className="text-sm font-medium">
-                                                    {member.name.slice(0, 2).toUpperCase()}
-                                                </AvatarFallback>
-                                            </Avatar>
+                                            <MemberAvatar member={member} size={48} />
                                             <div className="flex-1 text-left">
                                                 <p className="text-base font-semibold">{member.name}</p>
                                                 {memberDescription && (

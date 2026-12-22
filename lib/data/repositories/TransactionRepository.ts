@@ -11,11 +11,19 @@ export interface TransactionFilters {
     offset?: number;
 }
 
+/** The sum of a pot's live transactions that share a payer, type and status. */
+export interface PayerTotal {
+    member_id: string;
+    type: string;
+    status: string;
+    total: number;
+}
+
 export class TransactionRepository extends BaseRepository {
 
     async getAllByAccount(accountId: string, filters?: TransactionFilters): Promise<Transaction[]> {
         let query = `SELECT * FROM transactions WHERE account_id = ? AND deleted_at IS NULL`;
-        const params: any[] = [accountId];
+        const params: unknown[] = [accountId];
 
         if (filters) {
             if (filters.startDate) {
@@ -55,6 +63,37 @@ export class TransactionRepository extends BaseRepository {
         return this.executeQuery<Transaction>(query, params);
     }
 
+    /**
+     * The pot's live transactions dated from `start` (inclusive) to `end`
+     * (exclusive), newest first. Dates are YYYY-MM-DD, compared as text.
+     */
+    async getInDateRange(accountId: string, start: string, end: string): Promise<Transaction[]> {
+        return this.executeQuery<Transaction>(
+            `SELECT * FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL
+             AND date >= ? AND date < ?
+             ORDER BY date DESC, created_at DESC`,
+            [accountId, start, end]
+        );
+    }
+
+    /**
+     * The dates of the pot's oldest and newest live transactions, null when it
+     * has none. Rows whose date is not YYYY-MM-DD are left out: a blank date
+     * sorts before every real one and would hide the whole history.
+     */
+    async getDateRange(accountId: string): Promise<{ oldest: string | null; newest: string | null }> {
+        const row = await this.executeSingle<{ oldest: string | null; newest: string | null }>(
+            `SELECT MIN(date) AS oldest, MAX(date) AS newest
+             FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL
+             AND date GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]*'
+             AND substr(date, 6, 2) BETWEEN '01' AND '12'`,
+            [accountId]
+        );
+        return { oldest: row?.oldest ?? null, newest: row?.newest ?? null };
+    }
+
     async getById(id: string): Promise<Transaction | null> {
         return this.executeSingle<Transaction>(
             `SELECT * FROM transactions WHERE id = ?`,
@@ -79,7 +118,7 @@ export class TransactionRepository extends BaseRepository {
 
         const values = Object.keys(changes)
             .filter(key => key !== 'id')
-            .map(key => (changes as any)[key]);
+            .map(key => (changes as Record<string, unknown>)[key]);
 
         const now = new Date().toISOString();
 
@@ -155,6 +194,17 @@ export class TransactionRepository extends BaseRepository {
         return result?.total || 0;
     }
 
+    /** The pot's live transactions summed by payer, type and status (for member balances). */
+    async getTotalsByPayer(accountId: string): Promise<PayerTotal[]> {
+        return this.executeQuery<PayerTotal>(
+            `SELECT member_id, type, status, SUM(amount) AS total
+             FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL
+             GROUP BY member_id, type, status`,
+            [accountId]
+        );
+    }
+
     // TODO: Optimize this method - currently fetches all transactions to calculate stats
     // Consider adding indexes or caching for better performance at scale
     async getPotLevelStats(accountId: string): Promise<{
@@ -187,22 +237,5 @@ export class TransactionRepository extends BaseRepository {
             firstTransactionDate: dateRange?.min_date || null,
             lastTransactionDate: dateRange?.max_date || null,
         };
-    }
-
-    async getMemberContributions(accountId: string): Promise<Array<{
-        memberId: string;
-        totalContributed: number;
-    }>> {
-        return this.executeQuery<{ memberId: string; totalContributed: number }>(
-            `SELECT
-                member_id as memberId,
-                COALESCE(SUM(amount), 0) as totalContributed
-             FROM transactions
-             WHERE account_id = ?
-             AND type = 'DEPOSIT'
-             AND deleted_at IS NULL
-             GROUP BY member_id`,
-            [accountId]
-        );
     }
 }

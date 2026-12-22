@@ -1,21 +1,27 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemberContributions } from "@/lib/data/hooks/useMemberContributions";
+import { useMemberBalances } from "@/lib/data/hooks/useMemberBalances";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
+import { shown } from "@/lib/data/member-balances";
 import { formatCurrency } from "@/lib/utils/format";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
+import { MemberAvatar } from "@/components/common/MemberAvatar";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Users } from "lucide-react";
 
 export function MemberContributionsCard() {
     const router = useRouter();
-    const { members, isLoading } = useMemberContributions();
+    const { balances, error } = useMemberBalances();
     const { account } = useAccount();
     const currency = account?.currency || "GBP";
 
-    if (isLoading) {
+    if (error) {
+        return <p className="px-1 text-sm text-muted-foreground">The members could not be loaded. Try again in a moment.</p>;
+    }
+
+    if (!balances) {
         return (
             <div className="bg-card rounded-2xl p-4 border border-border">
                 <div className="animate-pulse space-y-3">
@@ -26,6 +32,16 @@ export function MemberContributionsCard() {
             </div>
         );
     }
+
+    const members = balances.members
+        .filter((entry) => !entry.removed)
+        .map((entry) => ({
+            ...entry.member,
+            totalContributed: entry.paidIn - entry.ownPocket, // top-ups
+            pendingReimbursement: entry.toBePaidBack,
+            balance: shown(entry.balance, currency), // a minus is what they need to top up
+        }))
+        .sort((a, b) => b.totalContributed - a.totalContributed);
 
     if (members.length === 0) {
         return (
@@ -41,8 +57,8 @@ export function MemberContributionsCard() {
         );
     }
 
-    const lowFundsMembers = members.filter(m => m.isLowOnFunds);
-    const healthyMembers = members.filter(m => !m.isLowOnFunds);
+    const lowFundsMembers = members.filter(m => m.balance < 0);
+    const healthyMembers = members.filter(m => m.balance >= 0);
     const maxContribution = Math.max(...members.map(m => m.totalContributed), 1);
 
     return (
@@ -60,41 +76,31 @@ export function MemberContributionsCard() {
                     <div className="absolute left-0 top-0 bottom-0 w-1 bg-warning group-hover:w-1.5 transition-all" />
 
                     <div className="flex items-center gap-3">
-                        {/* Avatar */}
-                        <div className="h-10 w-10 rounded-full bg-warning/10 flex items-center justify-center text-warning font-bold shrink-0">
-                            {member.name.charAt(0).toUpperCase()}
-                        </div>
+                        <MemberAvatar member={member} size={40} />
 
-                        {/* Info */}
+                        {/* Info: the name gives way so the amounts always show in full */}
                         <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between mb-1">
-                                <div className="flex items-center gap-2">
-                                    <span className="text-sm font-bold text-foreground truncate">
-                                        {member.name}
-                                    </span>
-                                    <span className="text-[10px] font-bold text-warning bg-warning/10 px-1.5 py-0.5 rounded uppercase">
-                                        Low
-                                    </span>
-                                </div>
-                                <span className={cn(
-                                    "text-sm font-bold",
-                                    member.balance < 0 ? "text-destructive" : "text-warning"
-                                )}>
-                                    {member.balance < 0 ? "-" : ""}{formatCurrency(Math.abs(member.balance), currency)}
+                            <div className="flex items-center gap-2 mb-1">
+                                <span className="text-sm font-bold text-foreground truncate">
+                                    {member.name}
+                                </span>
+                                <span className="shrink-0 text-[10px] font-bold text-warning bg-warning/10 px-1.5 py-0.5 rounded uppercase">
+                                    Low
+                                </span>
+                                <span className="ml-auto shrink-0 whitespace-nowrap text-sm font-bold text-primary">
+                                    {formatCurrency(member.totalContributed, currency)}
                                 </span>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                {member.pendingReimbursement > 0
-                                    ? `${member.pendingDescription || `Owes ${formatCurrency(member.pendingReimbursement, currency)}`}`
-                                    : "Needs to top up"
-                                }
+                                Needs to top up <span className="whitespace-nowrap text-sm font-bold text-warning">{formatCurrency(-member.balance, currency)}</span>
                             </p>
+                            {/* What they owe the pot already takes this into account */}
+                            {member.pendingReimbursement > 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    After taking off <span className="whitespace-nowrap">{formatCurrency(member.pendingReimbursement, currency)}</span> they paid
+                                </p>
+                            )}
                         </div>
-
-                        {/* Action button */}
-                        <button className="h-8 px-3 rounded-lg bg-surface-lighter hover:bg-muted text-[10px] font-bold text-foreground transition-colors border border-border uppercase tracking-wide shrink-0">
-                            Nudge
-                        </button>
                     </div>
                 </motion.div>
             ))}
@@ -116,18 +122,15 @@ export function MemberContributionsCard() {
                                     index !== healthyMembers.length - 1 && "border-b border-border"
                                 )}
                             >
-                                {/* Avatar */}
-                                <div className="h-9 w-9 rounded-full bg-primary/20 flex items-center justify-center text-primary text-sm font-bold shrink-0">
-                                    {member.name.charAt(0).toUpperCase()}
-                                </div>
+                                <MemberAvatar member={member} size={36} />
 
                                 {/* Name and Progress */}
                                 <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between mb-1">
+                                    <div className="flex items-center justify-between gap-2 mb-1">
                                         <span className="text-sm font-semibold text-foreground truncate">
                                             {member.name}
                                         </span>
-                                        <span className="text-sm font-bold text-primary">
+                                        <span className="shrink-0 whitespace-nowrap text-sm font-bold text-primary">
                                             {formatCurrency(member.totalContributed, currency)}
                                         </span>
                                     </div>
@@ -141,8 +144,8 @@ export function MemberContributionsCard() {
                                             />
                                         </div>
                                         {member.pendingReimbursement > 0 && (
-                                            <span className="text-[10px] text-warning font-medium shrink-0">
-                                                Owes {formatCurrency(member.pendingReimbursement, currency)}
+                                            <span className="text-[10px] text-warning font-medium shrink-0 whitespace-nowrap">
+                                                To be paid back {formatCurrency(member.pendingReimbursement, currency)}
                                             </span>
                                         )}
                                     </div>

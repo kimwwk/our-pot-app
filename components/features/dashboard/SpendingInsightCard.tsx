@@ -4,6 +4,7 @@ import { usePotStats } from "@/lib/data/hooks/usePotStats";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { formatCurrency } from "@/lib/utils/format";
 import { parseLocalDate } from "@/lib/utils";
+import { FitText } from "@/components/common/FitText";
 
 export function SpendingInsightCard() {
     const { stats, isLoading } = usePotStats();
@@ -59,26 +60,30 @@ export function SpendingInsightCard() {
                     </div>
                     <div className="px-2.5 py-1 rounded-lg bg-surface-lighter border border-border">
                         <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wide">
-                            Daily Avg{" "}
-                            <span className="text-foreground ml-1">
+                            <span className="whitespace-nowrap">Daily Avg</span>{" "}
+                            <span className="text-foreground ml-1 whitespace-nowrap">
                                 {isLoading ? "--" : formatCurrency(dailyAvg, currency)}
                             </span>
                         </span>
                     </div>
                 </div>
 
-                <div className="flex items-end justify-between mb-2">
-                    <div>
+                <div className="flex items-end justify-between gap-3 mb-2">
+                    <div className="flex-1 min-w-0">
                         <span className="text-xs text-muted-foreground block mb-1">Total Spent</span>
-                        <span className="text-xl font-bold text-destructive">
-                            {isLoading ? "--" : `-${formatCurrency(stats.totalSpent, currency)}`}
-                        </span>
+                        <FitText
+                            text={isLoading ? "--" : `-${formatCurrency(stats.totalSpent, currency)}`}
+                            maxPx={20}
+                            className="leading-7 font-bold text-destructive"
+                        />
                     </div>
-                    <div className="text-right">
+                    <div className="flex-1 min-w-0 text-right">
                         <span className="text-xs text-muted-foreground block mb-1">Total Funded</span>
-                        <span className="text-sm font-bold text-primary">
-                            {isLoading ? "--" : `+${formatCurrency(stats.totalFunded, currency)}`}
-                        </span>
+                        <FitText
+                            text={isLoading ? "--" : `+${formatCurrency(stats.totalFunded, currency)}`}
+                            maxPx={14}
+                            className="leading-6 font-bold text-primary"
+                        />
                     </div>
                 </div>
 
@@ -90,11 +95,11 @@ export function SpendingInsightCard() {
                     />
                 </div>
 
-                <div className="flex justify-between mt-2">
-                    <span className="text-[10px] text-muted-foreground">
+                <div className="flex justify-between gap-2 mt-2">
+                    <span className="text-[10px] text-muted-foreground truncate">
                         {progressPercent.toFixed(0)}% of funds used
                     </span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-[10px] text-muted-foreground shrink-0 whitespace-nowrap">
                         {isLoading ? "--" : `${formatCurrency(stats.balance, currency)} remaining`}
                     </span>
                 </div>

@@ -3,8 +3,9 @@
 import { useState, useEffect, useMemo } from "react"
 import { Member, Transaction } from "@/lib/data/types"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { formatCurrency } from "@/lib/utils/format"
+import { FitText } from "@/components/common/FitText"
 import { useMemberStats } from "@/lib/data/hooks/useMemberStats"
 import { useAccount } from "@/lib/data/contexts/AccountContext"
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext"
@@ -32,6 +33,9 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     const recentTransactions = useMemo(() => transactions.slice(0, 5), [transactions])
 
     useEffect(() => {
+        // False once the sheet shows someone else: entries that arrive late are not theirs.
+        let current = true
+
         async function fetchTransactions() {
             if (!db || !account || !member) return
 
@@ -41,17 +45,18 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                 const memberTransactions = await repo.getAllByAccount(account.id, {
                     memberId: member.id
                 })
-                setTransactions(memberTransactions)
+                if (current) setTransactions(memberTransactions)
             } catch (error) {
                 console.error("Failed to fetch member transactions:", error)
             } finally {
-                setLoading(false)
+                if (current) setLoading(false)
             }
         }
 
         if (isOpen && member) {
             fetchTransactions()
         }
+        return () => { current = false }
     }, [db, account, member, isOpen])
 
     const handleReimburse = async () => {
@@ -70,11 +75,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
 
             toast.success(`Reimbursed ${formatCurrency(owedByKitty, account?.currency || "GBP")} to ${member.name}`)
 
-            // Refresh data
-            const updatedTransactions = await repo.getAllByAccount(account!.id, {
-                memberId: member.id
-            })
-            setTransactions(updatedTransactions)
+            // Also reads the entries of the open sheet again (the effect above).
             await reloadAccount()
         } catch (error) {
             console.error("Failed to reimburse member:", error)
@@ -86,27 +87,13 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
 
     if (!member) return null
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map(word => word[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
-
     const currency = account?.currency || "GBP"
 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Member Header */}
             <div className="py-6 flex flex-col items-center">
-                <Avatar className="h-20 w-20 mb-3">
-                    <AvatarImage src={member.avatar_url} />
-                    <AvatarFallback className="bg-primary/10 text-primary font-semibold text-2xl">
-                        {getInitials(member.name)}
-                    </AvatarFallback>
-                </Avatar>
+                <MemberAvatar member={member} size={80} className="mb-3" />
                 <h2 className="text-xl font-semibold">{member.name}</h2>
             </div>
 
@@ -119,7 +106,7 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-3 mb-6">
-                        {/* Contributed */}
+                        {/* Contributed. The fixed line height keeps a large, smaller-set amount clear of the icon */}
                         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-green-500/10 to-green-500/5 border border-green-500/20 p-4">
                             <div className="absolute top-3 right-3">
                                 <div className="w-8 h-8 rounded-full bg-green-500/10 flex items-center justify-center">
@@ -129,9 +116,11 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                             <p className="text-xs text-muted-foreground font-medium mb-1">
                                 Contributed
                             </p>
-                            <p className="text-2xl font-bold text-green-600 dark:text-green-400">
-                                {formatCurrency(contributed, currency)}
-                            </p>
+                            <FitText
+                                text={formatCurrency(contributed, currency)}
+                                maxPx={24}
+                                className="leading-8 font-bold text-green-600 dark:text-green-400"
+                            />
                         </div>
 
                         {/* To Reimburse */}
@@ -144,9 +133,11 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
                             <p className="text-xs text-muted-foreground font-medium mb-1">
                                 To Reimburse
                             </p>
-                            <p className="text-2xl font-bold text-amber-600 dark:text-amber-400">
-                                {formatCurrency(owedByKitty, currency)}
-                            </p>
+                            <FitText
+                                text={formatCurrency(owedByKitty, currency)}
+                                maxPx={24}
+                                className="leading-8 font-bold text-amber-600 dark:text-amber-400"
+                            />
                         </div>
                     </div>
                 )}

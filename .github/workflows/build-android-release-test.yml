@@ -64,3 +64,6 @@ jobs:
         with:
           name: our-pot-aab-test
           path: android/app/build/outputs/bundle/release/our-pot-${{ steps.version.outputs.version }}-test.aab
+
+      - name: Not for Google Play
+        run: echo "::warning title=Not for Google Play::This test AAB has the production versionCode of its version. Never upload it to Google Play; it would use up the code the real production release needs. Use Release Beta and Release Production."

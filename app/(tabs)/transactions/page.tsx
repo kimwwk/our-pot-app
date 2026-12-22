@@ -3,8 +3,8 @@
 import { useState, useMemo } from "react";
 import { TransactionList } from "@/components/features/transactions/TransactionList";
 import { MonthSlider } from "@/components/features/transactions/MonthSlider";
-import { useTransactions } from "@/lib/data/hooks/useTransactions";
-import { AddExpenseSheet } from "@/components/sheets/AddExpenseSheet";
+import { useMonthTransactions } from "@/lib/data/hooks/useMonthTransactions";
+import { AddExpenseSheet, type NewExpense } from "@/components/sheets/AddExpenseSheet";
 import { AddContributeSheet } from "@/components/sheets/AddContributeSheet";
 import { EditExpenseSheet } from "@/components/sheets/EditExpenseSheet";
 import { EditContributionSheet } from "@/components/sheets/EditContributionSheet";
@@ -12,14 +12,14 @@ import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { TransactionRepository } from "@/lib/data/repositories/TransactionRepository";
 import { MemberRepository } from "@/lib/data/repositories/MemberRepository";
+import { statusForNewExpense } from "@/lib/data/expense-status";
 import { generateId } from "@/lib/utils/ulid";
 import { toast } from "sonner";
-import { parseLocalDate } from "@/lib/utils";
-import { formatCurrency } from "@/lib/utils/format";
+import { formatCurrency, toStoredAmount } from "@/lib/utils/format";
+import { FitText } from "@/components/common/FitText";
 
 export default function TransactionsPage() {
-    const { transactions, isLoading, refetch } = useTransactions({ limit: 200 });
-    const [selectedMonth, setSelectedMonth] = useState(new Date());
+    const { month: selectedMonth, setMonth: setSelectedMonth, transactions, months, isLoading, refetch } = useMonthTransactions();
     const { db } = useSQLite();
     const { account, reloadAccount } = useAccount();
 
@@ -32,16 +32,16 @@ export default function TransactionsPage() {
         return transactions.find(t => t.id === editingTransactionId);
     }, [editingTransactionId, transactions]);
 
-    const handleAddExpense = async (data: any) => {
+    const handleAddExpense = async (data: NewExpense) => {
         if (!db || !account) return;
 
         try {
             const transactionRepo = new TransactionRepository(db);
             const memberRepo = new MemberRepository(db);
-            const cents = Math.round(data.amount * 100);
+            const cents = toStoredAmount(data.amount, account.currency);
 
             const member = await memberRepo.getById(data.memberId);
-            const status = member?.is_kitty ? 'completed' : 'pending_reimbursement';
+            const status = statusForNewExpense(member);
 
             await transactionRepo.create({
                 id: generateId(),
@@ -73,23 +73,12 @@ export default function TransactionsPage() {
         refetch();
     };
 
-    // Filter transactions by selected month
-    const filteredTransactions = useMemo(() => {
-        return transactions.filter(t => {
-            const transactionDate = parseLocalDate(t.date);
-            return (
-                transactionDate.getFullYear() === selectedMonth.getFullYear() &&
-                transactionDate.getMonth() === selectedMonth.getMonth()
-            );
-        });
-    }, [transactions, selectedMonth]);
-
     // Calculate month stats
     const monthStats = useMemo(() => {
         let spent = 0;
         let funded = 0;
 
-        filteredTransactions.forEach(t => {
+        transactions.forEach(t => {
             if (t.type === 'EXPENSE') {
                 spent += Math.abs(t.amount);
             } else if (t.type === 'DEPOSIT') {
@@ -98,12 +87,13 @@ export default function TransactionsPage() {
         });
 
         return { spent, funded, balance: funded - spent };
-    }, [filteredTransactions]);
+    }, [transactions]);
 
     return (
         <div className="space-y-0">
             {/* Month Slider */}
             <MonthSlider
+                months={months}
                 selectedMonth={selectedMonth}
                 onMonthChange={setSelectedMonth}
             />
@@ -111,29 +101,35 @@ export default function TransactionsPage() {
             {/* Summary Stats Bar */}
             <div className="bg-card border-y border-border">
                 <div className="flex divide-x divide-border">
-                    <div className="flex-1 py-3 px-4 flex flex-col items-center justify-center">
+                    <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center">
                         <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">
                             Spent
                         </span>
-                        <span className="text-sm font-bold text-destructive">
-                            -{formatCurrency(monthStats.spent, account?.currency || "GBP")}
-                        </span>
+                        <FitText
+                            text={`-${formatCurrency(monthStats.spent, account?.currency || "GBP")}`}
+                            maxPx={14}
+                            className="text-center leading-5 font-bold text-destructive"
+                        />
                     </div>
-                    <div className="flex-1 py-3 px-4 flex flex-col items-center justify-center bg-muted/30">
+                    <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center bg-muted/30">
                         <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">
                             Funded
                         </span>
-                        <span className="text-sm font-bold text-primary">
-                            +{formatCurrency(monthStats.funded, account?.currency || "GBP")}
-                        </span>
+                        <FitText
+                            text={`+${formatCurrency(monthStats.funded, account?.currency || "GBP")}`}
+                            maxPx={14}
+                            className="text-center leading-5 font-bold text-primary"
+                        />
                     </div>
-                    <div className="flex-1 py-3 px-4 flex flex-col items-center justify-center">
+                    <div className="flex-1 min-w-0 py-3 px-2 flex flex-col items-center justify-center">
                         <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">
                             Balance
                         </span>
-                        <span className="text-sm font-bold text-foreground">
-                            {formatCurrency(monthStats.balance, account?.currency || "GBP")}
-                        </span>
+                        <FitText
+                            text={`${formatCurrency(monthStats.balance, account?.currency || "GBP")}`}
+                            maxPx={14}
+                            className="text-center leading-5 font-bold text-foreground"
+                        />
                     </div>
                 </div>
             </div>
@@ -141,7 +137,7 @@ export default function TransactionsPage() {
             {/* Transaction List */}
             <div className="pt-4">
                 <TransactionList
-                    transactions={filteredTransactions}
+                    transactions={transactions}
                     isLoading={isLoading}
                     onTransactionClick={(id) => setEditingTransactionId(id)}
                     onAddClick={() => setShowAddExpense(true)}
