@@ -9,20 +9,27 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    private boolean keyboardOpen = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SaveFilePlugin.class);
         super.onCreate(savedInstanceState);
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), MainActivity::endAboveKeyboard);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), this::endAboveKeyboard);
     }
 
     /**
      * Make the page end where the keyboard starts. Android does not do this for an app that draws
      * behind the status bar, as this one does, and the keyboard would cover the text box in use.
+     * The page gets `data-keyboard` on its html element, so that the bottom bar can stay out of the way.
      */
-    private static WindowInsetsCompat endAboveKeyboard(View content, WindowInsetsCompat insets) {
+    private WindowInsetsCompat endAboveKeyboard(View content, WindowInsetsCompat insets) {
         int keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
         content.setPadding(0, 0, 0, keyboard);
+        if (keyboardOpen != keyboard > 0) {
+            keyboardOpen = keyboard > 0;
+            getBridge().getWebView().evaluateJavascript("document.documentElement.toggleAttribute('data-keyboard', " + keyboardOpen + ")", null);
+        }
         if (keyboard == 0) return insets;
         // Or a newer WebView makes room for the keyboard a second time.
         return new WindowInsetsCompat.Builder(insets).setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE).build();

@@ -31,7 +31,8 @@ export function BottomNav() {
     const pathname = usePathname()
 
     return (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-xl border-t border-border px-6 pb-8 pt-4">
+        // While the phone's keyboard is open, the bar would sit on top of it and cover the text box in use.
+        <nav className="[[data-keyboard]_&]:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-xl border-t border-border px-6 pb-8 pt-4">
             <div className="flex items-center justify-between max-w-lg mx-auto">
                 {navItems.map((item) => {
                     const isActive = pathname === item.href
