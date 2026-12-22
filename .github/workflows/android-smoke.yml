@@ -7,9 +7,13 @@ name: Android smoke test
 # every record after Android put back its own backup of it, on a reinstall or a
 # new phone. The full list is at the top of e2e/android/smoke.spec.ts.
 #
+# Check too that the phone's keyboard does not cover the text box in use.
+#
 # A second job makes and restores a backup file on Android 10, where the app saves
-# it in another way. It is not a required check, so it does not block a pull request.
-# To try that job on another Android version, such as Android 9 (API level 28):
+# it in another way, and checks the keyboard there. A third job checks the keyboard on
+# Android 16: since Android 15 the app always draws behind the system's bars and keyboard.
+# These two are not required checks, so they do not block a pull request.
+# To try the second job on another Android version, such as Android 9 (API level 28):
 #   gh workflow run android-smoke.yml --ref develop -f older_api_level=28 -R kimwwk/our-pot-app
 #
 # To run other tests of e2e/android on Android 14, such as the ones that take the
@@ -26,7 +30,7 @@ on:
         default: '29'
       tests:
         description: 'Which tests of e2e/android to run on Android 14'
-        default: 'smoke backup-file'
+        default: 'smoke backup-file keyboard'
 
 concurrency:
   group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, inputs.older_api_level, inputs.tests) }}
@@ -51,10 +55,13 @@ jobs:
         include:
           - name: Emulator smoke test # a required check: keep the name
             api_level: '34'
-            tests: ${{ inputs.tests || 'smoke backup-file' }}
+            tests: ${{ inputs.tests || 'smoke backup-file keyboard' }}
           - name: Backup on an older Android
             api_level: ${{ inputs.older_api_level || '29' }}
-            tests: backup-file
+            tests: backup-file keyboard
+          - name: Keyboard on a newer Android
+            api_level: '36'
+            tests: keyboard
     env:
       API_LEVEL: ${{ matrix.api_level }}
       TESTS: ${{ matrix.tests }}
