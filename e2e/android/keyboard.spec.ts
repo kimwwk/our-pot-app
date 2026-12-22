@@ -24,6 +24,11 @@ test.beforeAll(async () => {
     await keepWholeLog();
     await uninstall(device);
     await install(device, requiredEnv('CANDIDATE_APK'));
+    await addExpense(await launch(device), { amount: '4', merchant: 'Corner Store', category: 'Groceries' });
+    await stop(device);
+    // An emulator has a hardware keyboard, and Android then shows none on the screen. From here on the tests
+    // tap like a finger to type: Playwright's clicks can miss while the page makes room for the keyboard.
+    await device.shell('settings put secure show_ime_with_hard_keyboard 1');
     await setUpScreen(device, WIDTH);
     // The emulator of Android 10 has a smaller screen than asked for.
     const pixels = (await device.screenshot()).readUInt32BE(16); // the width in a PNG's header
@@ -36,20 +41,15 @@ test.beforeEach(async () => {
 
 test.afterEach(async ({}, testInfo) => {
     await saveDiagnosticsOnFailure(testInfo);
-    await showScreenKeyboard(false);
     await stop(device);
 });
 
 test.afterAll(async () => {
+    // Back to none, for the tests that run after this one.
+    await device.shell('settings put secure show_ime_with_hard_keyboard 0');
     await putPhoneBack(device);
     await device?.close();
 });
-
-/**
- * An emulator has a hardware keyboard, and Android then shows none on the screen. Turn it on only while
- * a test taps like a finger: Playwright's own clicks can miss while the page makes room for the keyboard.
- */
-const showScreenKeyboard = (on: boolean) => device.shell(`settings put secure show_ime_with_hard_keyboard ${on ? 1 : 0}`);
 
 /** Where the keyboard starts, in pixels from the top of the screen. Undefined while it is closed. */
 async function keyboardTop(): Promise<number | undefined> {
@@ -57,7 +57,9 @@ async function keyboardTop(): Promise<number | undefined> {
     if (!shown) return undefined;
     const keyboard = (await device.shell('dumpsys window -a InputMethod')).toString();
     const touchable = /touchable region=SkRegion\(\(\d+,(\d+),/.exec(keyboard);
-    return touchable ? Number(touchable[1]) : undefined;
+    const top = Number(touchable?.[1]);
+    const screen = await page.evaluate(() => window.screen.height * window.devicePixelRatio);
+    return top < screen * 0.75 ? top : undefined; // lower down it is only an empty strip
 }
 
 /** The top and bottom of the box on the phone's screen, in pixels. The app's page fills the screen from the top. */
@@ -84,6 +86,12 @@ async function screenshot(name: string) {
 
 const windowHeight = () => page.evaluate(() => window.innerHeight);
 
+async function closeKeyboard() {
+    await device.shell('input keyevent KEYCODE_BACK'); // the first one closes only the keyboard
+    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
+    await page.waitForTimeout(1_000);
+}
+
 async function tap(item: Locator) {
     const { x, top, bottom } = await placeOnScreen(item);
     await device.shell(`input tap ${x} ${Math.round((top + bottom) / 2)}`);
@@ -91,8 +99,6 @@ async function tap(item: Locator) {
 
 /** Tap the box, and type with the keyboard open. */
 async function typeInto(box: Locator) {
-    await box.blur(); // some boxes have the focus from the start
-    await showScreenKeyboard(true);
     await tap(box);
     await expect.poll(keyboardTop, { message: 'the keyboard opens' }).toBeDefined();
     await device.shell('input text Milk');
@@ -103,7 +109,8 @@ async function typeInto(box: Locator) {
 /** Type, and check that the box is in sight. Then close the keyboard. */
 async function typeAndCheck(box: Locator, name: string) {
     await box.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(1_000); // sheets slide in
+    await page.waitForTimeout(3_000); // sheets slide in, and some boxes open the keyboard by themselves
+    if (await keyboardTop()) await closeKeyboard();
     const heightBefore = await windowHeight();
     await screenshot(`${name}-1-closed`);
 
@@ -116,12 +123,10 @@ async function typeAndCheck(box: Locator, name: string) {
     expect.soft(place.bottom, `${name}: the box ends above the keyboard`).toBeLessThanOrEqual(keyboard);
     expect.soft(await isCoveredByApp(box), `${name}: the app covers the box`).toBe(false);
 
-    await device.shell('input keyevent KEYCODE_BACK'); // closes only the keyboard
-    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
+    await closeKeyboard();
     await expect.poll(windowHeight, { message: 'the page is as high as before' }).toBe(heightBefore);
     await page.waitForTimeout(500);
     await screenshot(`${name}-3-closed-again`);
-    await showScreenKeyboard(false);
 }
 
 /** The AI's answer to the next note. */
@@ -165,14 +170,12 @@ test('the note of an expense', async () => {
 });
 
 test('the note of an expense that is edited', async () => {
-    await addExpense(page, { amount: '4', merchant: 'Corner Store', category: 'Groceries' });
     await page.getByText('Corner Store').click();
     await page.getByRole('button', { name: 'More options' }).click();
     await typeAndCheck(page.getByPlaceholder('Add details...'), 'edit-expense-note');
 });
 
 test('the search in Transactions', async () => {
-    await addExpense(page, { amount: '4', merchant: 'Corner Store', category: 'Groceries' });
     await page.getByRole('link', { name: /Transactions/ }).click();
     await typeAndCheck(page.getByPlaceholder(/Search transactions/), 'search');
 });
@@ -212,9 +215,9 @@ test('one tap on a button is enough while the keyboard is open', async () => {
     await tap(page.getByRole('dialog').getByRole('button', { name: 'Add Member' }));
     await expect(page.getByRole('dialog')).toBeHidden();
     expect(await query(page, `SELECT name FROM members WHERE name = 'Milk'`)).toHaveLength(1);
-    await page.getByRole('button', { name: 'Back' }).click();
+    await expect.poll(keyboardTop, { message: 'the keyboard closes' }).toBeUndefined();
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
 
-    await showScreenKeyboard(false);
     await suggestMilk();
     await page.getByRole('link', { name: /Agent/ }).click();
     await page.waitForTimeout(1_000);
