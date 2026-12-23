@@ -100,6 +100,58 @@ before.
 - Alternative texts of pictures must still be typed in Play Console: the API has no field for them.
 - What was live before is kept for 90 days, as an artifact of the run that replaced it.
 
+## [2026-12-19] Restore replaces the data in one transaction, and keeps a safety copy for undo
+
+**Context**: A restore replaced the data without keeping a copy, in separate steps: the SQLite
+plugin's import dropped the tables and filled them again, and then the app corrected the
+balances. Android closes the app at random moments. Between those steps that left empty tables
+or wrong balances. A backup from a newer version, or one without needed columns, was accepted.
+After restoring a backup from another phone, the old pot stayed on screen.
+
+**Decision**:
+- The app no longer uses the plugin's import. It replaces every row, corrects the balances and
+  raises a restore number in one `executeSet` call, which is one transaction. Cut off anywhere,
+  SQLite undoes all of it at the next start, so there is nothing to repair. The tables
+  themselves stay as they are, so an old backup needs no migration after a restore.
+- Before that, the current data is saved in the app's own storage, in
+  `safety-copy/before-restore-<number>.json`, and read back. No copy, no restore. The copy that
+  counts is the one with the database's own number, so the two can never disagree. Undo restores
+  that copy, and can itself be undone. Other copies are deleted.
+- Someone who tries one backup after another keeps the copy of their own data, as long as they
+  changed nothing in between. Otherwise the second restore would replace it with data that is
+  also in the first backup file. If something did change, the older copy goes, and the last step
+  before the restore says so, with its date. The screen and the restore use the same check
+  (`staysAtNextRestore`). For it, the copy holds a SHA-256 of what the restore put there.
+- A copy that is there but cannot be read does not block a restore for good. The last step says that
+  it will be deleted, and the user chooses. If reading fails only after they agreed, the restore
+  stops, and tells them when they pick the file again. Only a missing file, or one that is not
+  valid JSON, counts as no copy.
+- A backup is checked completely before anything is touched, and refused with one plain
+  sentence. Every column must be there, except those a later migration added (`addedColumns` in
+  `migrate.ts`). Wrong balances are not a reason to refuse: they are corrected.
+- After a restore every screen starts again, as after a restart.
+- The copy is left out of Android's cloud backup and phone-to-phone transfer. The new phone then has
+  the data and the restore number but no copy, so undo is not offered until its next restore.
+- The plugin's export writes the text "null" as an empty value. A required text is never empty, so
+  it is read back as that word. In an optional text it stays empty.
+
+**Alternatives considered**:
+- *Keep the plugin's import and repair at the next start*: rejected. It needs a record of how far
+  the restore came, and a repair that can itself be cut off.
+- *Restore into a second database file and swap the files*: rejected. The swap is several steps,
+  and the plugin has the database open.
+- *Save the copy as a table in the database*: rejected. It needs a migration, and the copy would
+  be in every backup.
+- *Keep more than one copy*: rejected. The user would have to choose between dates, and the copies
+  take more and more space.
+
+**Consequences**:
+- The restore number is SQLite's `PRAGMA user_version`. Nothing else in the app may use it. This
+  replaces "Restore resets the database version number and checks the result" (2026-12-19). A
+  restore by an older version left it at 1, without a copy, so there is then nothing to undo.
+- A migration that adds a column must list it in `addedColumns`. A test fails if it does not.
+- The safety copy takes about as much space as a backup file.
+
 ## [2026-12-19] No advertising ID
 
 **Context**: The app shows no ads, but the Firebase Analytics library adds three advertising

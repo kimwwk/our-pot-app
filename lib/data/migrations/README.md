@@ -39,6 +39,7 @@ This directory contains database migration files for the Our Pot application.
        { version: 2, description: 'Add Receipts', up: schema002 },
    ];
    ```
+   If it adds a column to an existing table, list it: `addedColumns: ['transactions.note']`. Backups from before the migration lack that column, and restore refuses a backup that lacks any other.
 
 ### Editing an Existing Migration
 
