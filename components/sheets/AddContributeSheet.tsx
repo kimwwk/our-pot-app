@@ -186,7 +186,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 <SheetActions
                     onCancel={onClose}
                     onSubmit={handleSubmit}
-                    submitLabel={amount ? `Add ${formatCurrency(parseCurrency(amount, currency), currency)}` : "Add Contribution"}
+                    submitLabel={amount ? `Add ${formatCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Add Contribution"}
                     canSubmit={!!canSubmit}
                     isSubmitting={isSubmitting}
                     submittingLabel="Adding..."

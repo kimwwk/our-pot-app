@@ -3,7 +3,10 @@
      older. Keep it the same as data_extraction_rules.xml.
      sqlite_encrypted_shared_prefs.xml: made by versions up to 2.1.2-beta.6. Its key never leaves
      the phone and goes when the app is uninstalled, so the file cannot be read on another phone,
-     or on the same one after a reinstall. -->
+     or on the same one after a reinstall.
+     safety-copy: the data from before the last restore, for undo on this phone
+     (lib/data/import/safety-copy.ts). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="sqlite_encrypted_shared_prefs.xml" />
+    <exclude domain="file" path="safety-copy/" />
 </full-backup-content>

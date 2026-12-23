@@ -1,25 +1,29 @@
 /**
- * The sheet that opens when a person is tapped on the Members tab: every entry
- * recorded under them, on a real SQLite database.
+ * The sheet that opens when a person is tapped in Manage Members: what they put
+ * in, what the pot has to pay back, and their last five entries, on a real
+ * SQLite database.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemberDetailSheet } from '../MemberDetailSheet';
 import { NodeSQLiteConnection } from '@/lib/data/__tests__/helpers/node-sqlite';
 import { startApp, silenceAppLogs } from '@/lib/data/__tests__/helpers/app-start';
 import { MemberRepository } from '@/lib/data/repositories/MemberRepository';
 import { TransactionRepository } from '@/lib/data/repositories/TransactionRepository';
+import type { SQLiteDBConnection } from '@capacitor-community/sqlite';
 import type { Member } from '@/lib/data/types';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'web') } }));
 const mockApp: { db: unknown; account: { id: string; currency: string } | null } = { db: null, account: null };
+let mockReload = async () => {};
 jest.mock('@/lib/data/contexts/SQLiteContext', () => ({ useSQLite: () => ({ db: mockApp.db }) }));
-jest.mock('@/lib/data/contexts/AccountContext', () => ({ useAccount: () => ({ account: mockApp.account, reloadAccount: jest.fn() }) }));
+jest.mock('@/lib/data/contexts/AccountContext', () => ({ useAccount: () => ({ account: mockApp.account, reloadAccount: () => mockReload() }) }));
 
 const STAMP = '2026-12-01T10:00:00.000Z';
 let members: Record<string, Member>;
 
 beforeEach(async () => {
     silenceAppLogs();
+    mockReload = async () => {};
     const db = await NodeSQLiteConnection.create();
     await startApp(db.asPlugin);
     const potId = (await db.query('SELECT id FROM accounts')).values[0].id as string;
@@ -41,38 +45,42 @@ beforeEach(async () => {
     for (let n = 1; n <= 12; n++) await add('Mina', n);
 });
 
-it('shows every entry of that person, and nobody else\'s', async () => {
-    render(<MemberDetailSheet member={members.Mina} isOpen onClose={() => {}} />);
+const entries = () => screen.getAllByText(/top-up \d+$/).map((entry) => entry.textContent);
 
-    expect(await screen.findByText('Mina top-up 12')).toBeTruthy();
-    expect(screen.getAllByText(/top-up \d+$/)).toHaveLength(12);
-    expect(screen.queryByText(/Ken top-up/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
-});
-
-it('shows a long history in two steps, newest first', async () => {
+it('shows the last five entries of that person, newest first, and nobody else\'s', async () => {
     render(<MemberDetailSheet member={members.Ken} isOpen onClose={() => {}} />);
 
     expect(await screen.findByText('Ken top-up 34')).toBeTruthy();
-    expect(screen.getAllByText(/top-up \d+$/)).toHaveLength(20);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all 34 entries' }));
-    expect(screen.getAllByText(/top-up \d+$/)).toHaveLength(34);
-    expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+    expect(entries()).toEqual([34, 33, 32, 31, 30].map((n) => `Ken top-up ${n}`));
 });
 
-it('shows the first entries again after it was closed', async () => {
-    const onClose = jest.fn();
-    const { rerender } = render(<MemberDetailSheet member={members.Ken} isOpen onClose={onClose} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Show all 34 entries' }));
-    expect(screen.getAllByText(/top-up \d+$/)).toHaveLength(34);
+it('"Contributed" counts every top-up, not only the five on screen', async () => {
+    render(<MemberDetailSheet member={members.Ken} isOpen onClose={() => {}} />);
+    await screen.findByText('Ken top-up 34');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    rerender(<MemberDetailSheet member={null} isOpen={false} onClose={onClose} />);
-    rerender(<MemberDetailSheet member={members.Ken} isOpen onClose={onClose} />);
+    expect(screen.getByText('Contributed').parentElement!.textContent).toBe('Contributed¥34,000');
+    expect(screen.getByText('To Reimburse').parentElement!.textContent).toBe('To Reimburse¥0');
+    expect(screen.queryByRole('button', { name: /Reimburse/ })).toBeNull();
+});
 
-    expect(await screen.findByRole('button', { name: 'Show all 34 entries' })).toBeTruthy();
-    expect(screen.getAllByText(/top-up \d+$/)).toHaveLength(20);
+it('after "Reimburse", the amount and the entry on the open sheet are the new ones', async () => {
+    await new TransactionRepository(mockApp.db as SQLiteDBConnection).create({
+        id: 'dinner', account_id: mockApp.account!.id, member_id: 'Ken', type: 'EXPENSE', amount: 250_000, description: 'Dinner',
+        date: '2026-12-02', status: 'pending_reimbursement', created_at: STAMP, updated_at: STAMP,
+    });
+    const sheet = () => <MemberDetailSheet member={members.Ken} isOpen onClose={() => {}} />;
+    const { rerender } = render(sheet());
+    // What the app's reloadAccount() does: the same pot, read again as a new object.
+    mockReload = async () => { mockApp.account = { ...mockApp.account! }; rerender(sheet()); };
+    expect(await screen.findByText('Pending')).toBeTruthy();
+    expect(screen.getByText('To Reimburse').parentElement!.textContent).toBe('To Reimburse¥2,500');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reimburse ¥2,500' }));
+
+    expect(await screen.findByText('Reimbursed')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('To Reimburse').parentElement!.textContent).toBe('To Reimburse¥0'));
+    expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reimburse/ })).toBeNull();
 });
 
 it('ignores entries that arrive after another person was opened', async () => {
@@ -90,6 +98,5 @@ it('ignores entries that arrive after another person was opened', async () => {
 
     await act(async () => answerForKen());
 
-    expect(screen.getAllByText(/top-up \d+$/)).toHaveLength(12);
-    expect(screen.queryByText(/Ken top-up/)).toBeNull();
+    expect(entries()).toEqual([12, 11, 10, 9, 8].map((n) => `Mina top-up ${n}`));
 });

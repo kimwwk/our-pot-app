@@ -33,7 +33,8 @@ export async function makeBackupJson(db: SQLiteDBConnection): Promise<BackupJson
                 ...columns.map((c) => ({ column: c.name as string, value: `${c.type}${c.notnull ? ' NOT NULL' : ''}` })),
                 ...foreignKeys.map((f) => ({ foreignkey: f.from as string, value: `REFERENCES ${f.table}(${f.to})` })),
             ],
-            values: rows.map((row) => columns.map((c) => row[c.name as string])),
+            // The plugin writes the text "null" as an empty value.
+            values: rows.map((row) => columns.map((c) => (row[c.name as string] === 'null' ? null : row[c.name as string]))),
         });
     }
     return { export: { database: 'ourpot_db', version: 1, encrypted: false, mode: 'full', tables } };

@@ -161,15 +161,10 @@ for (const width of WIDTHS) {
                 await page.getByRole('button', { name: /Current Pot/ }).click();
                 await expectAmountsFit(page, testInfo, 'pot switcher');
 
-                await page.goto('/members');
-                const haruto = page.getByRole('button', { name: /Haruto Takahashi/ });
-                await expect(haruto).toBeVisible();
-                await expectAmountsFit(page, testInfo, 'members');
-                await page.getByRole('button', { name: 'How this is worked out' }).click();
-                await page.getByText('The same amount as on Home.').scrollIntoViewIfNeeded();
-                await expectAmountsFit(page, testInfo, 'members, how this is worked out');
-                await haruto.click();
-                await expect(page.getByRole('dialog').getByText('Entries', { exact: true })).toBeInViewport();
+                await page.goto('/settings');
+                await page.getByRole('button', { name: /Manage Members/ }).click();
+                await page.getByText('Haruto Takahashi', { exact: true }).click();
+                await expect(page.getByRole('dialog').getByText('Recent Activity')).toBeInViewport();
                 await expectAmountsFit(page, testInfo, 'member detail');
                 await page.keyboard.press('Escape');
                 if (pot.transactions.some((t) => t.member === 'Yui' && t.owed)) {

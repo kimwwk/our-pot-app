@@ -1,5 +1,157 @@
 # Architecture & Design Decisions
 
+## [2026-12-22] The page ends where the phone's keyboard starts
+
+**Context**: The keyboard covered the text box in use (BUG-001). The app draws behind the status bar: the
+status bar plugin asks for it, and since Android 15 every app does. Android then no longer makes the page
+smaller for the keyboard. Capacitor 8 does that itself only on Android 15 and newer, and only for a page with
+`viewport-fit=cover`.
+
+**Decision**: `MainActivity` makes the page end above the keyboard, on every Android version. The bottom bar is
+hidden while the keyboard is open. It was behind the keyboard before, and would now cover the text box. A sheet scrolls
+as a whole while the keyboard is open, or a narrow phone has no room left for the form.
+
+**Alternatives considered**:
+- *`viewport-fit=cover`*: rejected. It moves the header down while the keyboard is closed, and does nothing
+  before Android 15.
+- *`overlaysWebView: false`*: rejected. It changes how the top of every screen looks, and does nothing since
+  Android 15.
+- *The Capacitor Keyboard plugin*: rejected. One more dependency for the few lines this takes.
+
+**Consequences**: A bar at the bottom of a screen needs the same rule as `BottomNav` (`keyboard:hidden`). `e2e/android/keyboard.spec.ts`
+checks the text boxes with the real keyboard on Android 10, 14 and 16.
+
+## [2026-12-20] The design of 2.1.1 is back, and a change that users see needs a reason
+
+**Context**: The 2.1.2 betas changed screens that nobody had asked to change: the members on Home, their
+words, the way to add people, and one person's sheet. The owner thought those screens through for 2.1.1,
+and finds the new ones worse.
+
+**Decision**: 2.1.1 is the design. A difference that users see stays only for a concrete reason: a bug, or
+something the owner asked for.
+- Home shows the members as before: what each one topped up, a bar to compare, and a card marked "Low" with
+  "Needs to top up". The words "Total Balance" and "remaining" are back.
+- The Members page is gone. "Manage Members" in Settings opens the list of people, and a tap there opens the
+  person's sheet with "Contributed", "To Reimburse" and the last five entries.
+- Fixed bugs stay fixed. "Low" means that the balance is below zero (`lib/data/member-balances.ts`), not that
+  the top-ups are under half the average. A member the pot owes reads "To be paid back", not "Owes".
+- The month bar shows six months before this one and five after it, as before, and more when an entry is
+  further away.
+- The list of pots says how many people each pot has, as before. The number is counted in the database when the
+  list opens: 2.1.1 only knew the members of the open pot, and counted The Pot itself as one.
+
+**Alternatives considered**:
+- *Keep the Members page and put only Home back*: rejected. It says the same thing in other words and numbers.
+- *Build 2.1.1's screens again without the fixes*: rejected. Home said that people owed money the pot owed them.
+
+**Consequences**: How the numbers are worked out is no longer explained in the app. A pull request that changes
+how a screen looks says why.
+
+## [2026-12-20] Members is a page that Home and Settings open, not a fifth tab
+
+**Replaced** by "The design of 2.1.1 is back" (2026-12-20): the page is gone. Still true: the bottom bar has four tabs.
+
+**Context**: The 2.1.2 betas had Members as a fifth tab. The owner does not want a fifth tab: some of it
+belongs on Home, and the details behind Settings. 2.1.1 has four tabs.
+
+**Decision**:
+- The bottom bar is the one of 2.1.1 again: Home, Transactions, Agent, Settings.
+- The Members page keeps its content. It opens from the Members block on Home ("View Details", or a tap on a
+  person) and from the row "Members" in Settings. No tab is marked while it is open.
+- The back arrow on the page goes one step back in the history, as Android's back button does, so both return
+  to the screen the page was opened from.
+- Adding, renaming and removing people is behind "Add or Edit" on the Members page. It is the sheet that
+  "Manage Members" in Settings opened before. That row is gone: Settings has one row for members.
+
+**Alternatives considered**:
+- *Keep "Manage Members" next to "Members" in Settings*: rejected. The two rows look the same, and nobody can
+  tell which one to tap.
+- *Put add, rename and remove on each person's card*: not done. The card already opens the person's entries.
+
+**Consequences**: Adding a person from Settings takes one tap more than in 2.1.1.
+
+## [2026-12-20] The store listing and What's new are files in this repository
+
+**Context**: The production release sent no release notes, so Google Play showed developer notes. The
+listing could only be changed by typing and uploading in Play Console, with no record of what was there
+before.
+
+**Decision**: The texts and pictures are in `google-play/`.
+- Release Production sends `google-play/whats-new/X.Y.Z.txt`. It takes it from the `develop` commit that
+  started the run, because the beta's commit may be older than the file. It shows the text before the owner
+  approves.
+- The workflow Play listing compares `google-play/listing` with Google Play, and sends it only after the
+  owner approves. It uses one Play edit, and commits it only if reading it back gives exactly the files.
+- A send fails while Google reviews something else (`ERROR_IF_IN_REVIEW`). Google's own default would
+  [cancel that review](https://developers.google.com/android-publisher/api-ref/rest/v3/edits/commit), for
+  example the one of a release.
+- `play-status.mjs` and `play-listing.mjs` share `play-api.mjs`, so the code that keeps the key out of the
+  public logs exists once.
+
+**Alternatives considered**:
+- *fastlane supply*: rejected. It can do this, but brings Ruby and many packages into a job that holds the
+  production key.
+- *Send the listing together with the release*: rejected. A listing change would then need a release, and a
+  mistake in one would block the other.
+
+**Consequences**:
+- Every production version needs its What's new file before the release starts.
+- The production key also needs the permission "Manage store presence".
+- Alternative texts of pictures must still be typed in Play Console: the API has no field for them.
+- What was live before is kept for 90 days, as an artifact of the run that replaced it.
+
+## [2026-12-19] Restore replaces the data in one transaction, and keeps a safety copy for undo
+
+**Context**: A restore replaced the data without keeping a copy, in separate steps: the SQLite
+plugin's import dropped the tables and filled them again, and then the app corrected the
+balances. Android closes the app at random moments. Between those steps that left empty tables
+or wrong balances. A backup from a newer version, or one without needed columns, was accepted.
+After restoring a backup from another phone, the old pot stayed on screen.
+
+**Decision**:
+- The app no longer uses the plugin's import. It replaces every row, corrects the balances and
+  raises a restore number in one `executeSet` call, which is one transaction. Cut off anywhere,
+  SQLite undoes all of it at the next start, so there is nothing to repair. The tables
+  themselves stay as they are, so an old backup needs no migration after a restore.
+- Before that, the current data is saved in the app's own storage, in
+  `safety-copy/before-restore-<number>.json`, and read back. No copy, no restore. The copy that
+  counts is the one with the database's own number, so the two can never disagree. Undo restores
+  that copy, and can itself be undone. Other copies are deleted.
+- Someone who tries one backup after another keeps the copy of their own data, as long as they
+  changed nothing in between. Otherwise the second restore would replace it with data that is
+  also in the first backup file. If something did change, the older copy goes, and the last step
+  before the restore says so, with its date. The screen and the restore use the same check
+  (`staysAtNextRestore`). For it, the copy holds a SHA-256 of what the restore put there.
+- A copy that is there but cannot be read does not block a restore for good. The last step says that
+  it will be deleted, and the user chooses. If reading fails only after they agreed, the restore
+  stops, and tells them when they pick the file again. Only a missing file, or one that is not
+  valid JSON, counts as no copy.
+- A backup is checked completely before anything is touched, and refused with one plain
+  sentence. Every column must be there, except those a later migration added (`addedColumns` in
+  `migrate.ts`). Wrong balances are not a reason to refuse: they are corrected.
+- After a restore every screen starts again, as after a restart.
+- The copy is left out of Android's cloud backup and phone-to-phone transfer. The new phone then has
+  the data and the restore number but no copy, so undo is not offered until its next restore.
+- The plugin's export writes the text "null" as an empty value. A required text is never empty, so
+  it is read back as that word. In an optional text it stays empty.
+
+**Alternatives considered**:
+- *Keep the plugin's import and repair at the next start*: rejected. It needs a record of how far
+  the restore came, and a repair that can itself be cut off.
+- *Restore into a second database file and swap the files*: rejected. The swap is several steps,
+  and the plugin has the database open.
+- *Save the copy as a table in the database*: rejected. It needs a migration, and the copy would
+  be in every backup.
+- *Keep more than one copy*: rejected. The user would have to choose between dates, and the copies
+  take more and more space.
+
+**Consequences**:
+- The restore number is SQLite's `PRAGMA user_version`. Nothing else in the app may use it. This
+  replaces "Restore resets the database version number and checks the result" (2026-12-19). A
+  restore by an older version left it at 1, without a copy, so there is then nothing to undo.
+- A migration that adds a column must list it in `addedColumns`. A test fails if it does not.
+- The safety copy takes about as much space as a backup file.
+
 ## [2026-12-19] The AI hears the decision of a user who left its tab, and rejections are saved
 
 **Context**: The proposal and its card live above the tabs, in `ChangeSetContext`. The conversation
@@ -96,7 +248,49 @@ using it has to be declared to Google on a separate page.
   live version has the advertising ID any more.
 - Showing or measuring ads later means undoing this and declaring it on Google Play first.
 
+## [2026-12-19] On Android 10 and older, the user chooses where a backup goes
+
+**Context**: Making a backup failed on Android 10 and older, in every release so far. The app saves the
+file in the phone's Documents folder. Until Android 10 that needs a storage permission, and the app
+does not have one. The app can be installed from Android 7.
+
+**Decision**:
+- There, "Create Backup" opens Android's own save screen
+  ([`ACTION_CREATE_DOCUMENT`](https://developer.android.com/training/data-storage/shared/documents-files#create-file)).
+  The user picks a folder on the phone or an app such as Google Drive. This needs no permission.
+- The screen says "Backup created" only after the app wrote the whole file, read it back and found the
+  same content. A cloud app may not allow that, or may give the new content only later. Then the screen
+  says that the file was saved but not checked. On the phone itself, other content means a bad file.
+- Without a file the screen says that no backup was made, and why. It only calls a file incomplete, by its
+  name, when the app had started to write to it: another file the user sees may be a good backup.
+- Android can close the app while its save screen is open. Android then still hands the file to the app when
+  it starts again, and the app opens the Backup screen with the result (`BackupAfterRestart.tsx`).
+- Capacitor has no plugin for the save screen, so the app has a small one of its own
+  (`SaveFilePlugin.java`). It copies the file from the app's cache, and the app then deletes that copy.
+- Nothing changes on Android 11 and newer. The file plugin itself tells the app whether it may write to
+  Documents (`userChoosesBackupPlace`).
+
+**Alternatives considered**:
+- *Ask for the storage permission*: rejected. It gives access to all files of the user, for one file.
+- *Write to the cache and open the share screen*: rejected. Android only tells the app which app was
+  picked, not whether that app kept the file. Someone who then cancels in Google Drive would have no
+  backup, and the screen could not say so. A phone may also have no app that saves a shared file.
+  For a file on the phone, the save screen has no such doubt. For a cloud app it has a smaller one, see below.
+- *The app's own folder on the shared storage*: rejected. Android deletes it with the app.
+- *The save screen on every Android version*: not done now. It would be one way instead of two, but it
+  changes what people on Android 11 and newer are used to.
+
+**Consequences**:
+- A cloud app such as Google Drive uploads the file after the app has handed it over
+  ([Android's guide for such apps](https://developer.android.com/guide/topics/providers/create-document-provider)).
+  Our Pot cannot see whether that upload works, so the screen asks the user to check it in that app.
+- A pull request also runs the backup test on Android 10. It does not block merging.
+- The emulator of Android 10 has a WebView from 2019, which cannot run the app. The test first installs
+  the one of Android 14 (`e2e/android/update-webview.sh`). Real phones get a new one from the Play Store.
+
 ## [2026-12-19] Members tab and Home say "left" and "needs to put in"
+
+**Replaced** by "The design of 2.1.1 is back" (2026-12-20): the page and these words are gone.
 
 **Context**: The owner used the Members tab and could not understand it. It used
 accounting words: fair share, balance, ahead, owes, own pocket, rounding.
@@ -386,9 +580,8 @@ Play services have settled only works until their next update.
 
 ## [2026-12-19] Home: "Low" means the member owes the pot, and "To be paid back" is not "Pot owes"
 
-**Replaced** by "Members tab and Home say "left" and "needs to put in"" (2026-12-19). Still
-true: Home and the Members tab share one calculation, and "To be paid back" is not "Pot
-owes".
+**In use again** since "The design of 2.1.1 is back" (2026-12-20). The Members
+tab is gone: where this says "Members tab", read the balance in `lib/data/member-balances.ts`.
 
 **Context**: Home marked a member "Low" when their top-ups were under half the
 average, or less than what they were waiting to be paid back. It ignored their
@@ -421,6 +614,8 @@ the pot owes. Home also said "Owes ¥5,000" beside a member the pot owes.
   it already lowers their balance on the Members tab.
 
 ## [2026-12-19] Members tab: paid in, equal share and balance from today's rows
+
+**Changed** by "The design of 2.1.1 is back" (2026-12-20): the tab is gone. Home uses the same calculation.
 
 **Context**: The product brief of 2026-12-19 (section 4, roadmap Now 3) asks
 for a Members tab: for each member of the current pot, what they paid in,
@@ -792,6 +987,8 @@ pot" would need a change to the tool schema in the API.
   is still lost, as before. The AI only acts on the user's next message.
 
 ## [2026-12-18] The activity list loads one month at a time, and the slider reaches the oldest entry
+
+**Changed** by "The design of 2.1.1 is back" (2026-12-20): the slider also shows six months before this one and five after it.
 
 **Context**: The product brief of 2026-12-19 (N-2) found that big pots look
 empty. The Transactions tab loaded the newest 200 rows and filtered them by

@@ -1,5 +1,5 @@
 'use client';
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, Fragment, useCallback, useContext, useEffect, useState, useRef } from 'react';
 
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
@@ -9,12 +9,15 @@ interface SQLiteContextData {
     db: SQLiteDBConnection | null;
     isInitialized: boolean;
     error: Error | null;
+    /** Call after a restore: starts every screen again, so none shows or keeps what was read before. */
+    startScreensAgain: () => void;
 }
 
 const SQLiteContext = createContext<SQLiteContextData>({
     db: null,
     isInitialized: false,
     error: null,
+    startScreensAgain: () => { },
 });
 
 export const useSQLite = () => useContext(SQLiteContext);
@@ -24,6 +27,8 @@ export const SQLiteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const [isInitialized, setIsInitialized] = useState(false);
     const [error, setError] = useState<Error | null>(null);
     const sqliteRef = useRef<SQLiteConnection | null>(null);
+    const [screensStarted, setScreensStarted] = useState(0);
+    const startScreensAgain = useCallback(() => setScreensStarted((count) => count + 1), []);
 
     useEffect(() => {
         const initializeDB = async () => {
@@ -99,8 +104,8 @@ export const SQLiteProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, []);
 
     return (
-        <SQLiteContext.Provider value={{ db, isInitialized, error }}>
-            {children}
+        <SQLiteContext.Provider value={{ db, isInitialized, error, startScreensAgain }}>
+            <Fragment key={screensStarted}>{children}</Fragment>
             {isWeb() && (
                 <div style={{ display: 'none' }}>
                     {/* Placeholder for jeep-sqlite if needed explicitly in JSX,

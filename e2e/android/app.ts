@@ -24,6 +24,11 @@ export async function connectDevice(): Promise<AndroidDevice> {
     return device;
 }
 
+/** The emulator's Android version as an API level: 29 is Android 10, 34 is Android 14. */
+export async function androidVersion(device: AndroidDevice): Promise<number> {
+    return Number((await device.shell('getprop ro.build.version.sdk')).toString());
+}
+
 /**
  * Install over whatever is there, keeping the app's data, like a Play Store update,
  * and wait until Android has finished with the installation.
@@ -37,8 +42,10 @@ export async function install(device: AndroidDevice, apkPath: string) {
     // -r replace and keep data, -t allow test builds, -d allow a lower versionCode,
     // -S read the APK from stdin (Playwright appends its size).
     await device.installApk(fs.readFileSync(apkPath), { args: ['-r', '-t', '-d', '-S'] });
-    const output = (await device.shell('am wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads')).toString();
-    if (!output.includes('barrier passed')) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
+    // Only Android 14 and newer can also wait for the apps and services that were told.
+    const wait = await androidVersion(device) >= 34 ? 'wait-for-broadcast-barrier --flush-broadcast-loopers --flush-application-threads' : 'wait-for-broadcast-idle';
+    const output = (await device.shell(`am ${wait}`)).toString();
+    if (!/barrier passed|queues are idle/.test(output)) throw new Error(`Could not wait for Android to finish the installation:\n${output}`);
 }
 
 /**
@@ -67,7 +74,11 @@ export async function launch(device: AndroidDevice, shown: (page: Page) => Locat
     await expect.poll(() => appWebViews(device).length, { message: 'the app from before is still running', timeout: 30_000 }).toBe(0);
     const output = (await device.shell(`am start -W -n ${APP_ID}/${MAIN_ACTIVITY}`)).toString();
     if (/Error|Exception/.test(output)) throw new Error(`The app did not start:\n${output}`);
+    return waitForApp(device, shown);
+}
 
+/** The app's page, when it shows this. For when Android started the app itself. */
+export async function waitForApp(device: AndroidDevice, shown: (page: Page) => Locator): Promise<Page> {
     const deadline = Date.now() + 60_000;
     let seen = 'no WebView of the app';
     while (Date.now() < deadline) {
@@ -82,6 +93,16 @@ export async function launch(device: AndroidDevice, shown: (page: Page) => Locat
 /** Kill the app the way Android does, and wait until its WebView is gone. */
 export async function stop(device: AndroidDevice) {
     await device.shell(`am force-stop ${APP_ID}`);
+    await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
+}
+
+/** Close the app the way Android does to free memory, while another app's screen is in front of it. */
+export async function closeInBackground(device: AndroidDevice) {
+    await expect.poll(async () => {
+        // Only closes an app that is not in front. Android 8.1 needs the user.
+        await device.shell(`am kill --user 0 ${APP_ID}`);
+        return (await device.shell(`pidof ${APP_ID}`)).toString().trim();
+    }, { timeout: 30_000 }).toBe('');
     await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
 }
 
@@ -125,6 +146,12 @@ async function within<T>(ms: number, task: () => Promise<T>): Promise<T | undefi
 /** Every file the app has on the phone, as a path inside the app's own folder. */
 export async function listAppFiles(device: AndroidDevice): Promise<string[]> {
     return (await device.shell(`run-as ${APP_ID} find . -type f`)).toString().split('\n').filter(Boolean);
+}
+
+/** Take away the app's right to open one of its own files, so that reading it fails. */
+export async function makeUnreadable(device: AndroidDevice, path: string): Promise<void> {
+    const output = (await device.shell(`run-as ${APP_ID} sh -c 'chmod 000 ${path} && ! cat ${path} 2>/dev/null && echo unreadable'`)).toString();
+    if (output.trim() !== 'unreadable') throw new Error(`${path} can still be read, or is not there: ${output.slice(0, 200)}`);
 }
 
 /** Call a method of the app's native SQLite plugin, from inside the app. */

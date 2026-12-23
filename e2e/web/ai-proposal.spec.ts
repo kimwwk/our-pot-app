@@ -67,7 +67,7 @@ test('nothing is written while the proposal waits for review, and approving appl
     await page.getByRole('link', { name: /Home/ }).click();
     await expect(balanceHeading(page)).toHaveText('-$57.50');
     await page.getByRole('button', { name: /Current Pot/ }).click();
-    await expect(page.getByRole('button', { name: /-\$57\.50 · \d+ members/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Our Pot -\$57\.50/ })).toBeVisible();
 });
 
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal, as rejected', async ({ page }) => {
@@ -359,11 +359,11 @@ test.describe('an expense the AI says a member paid', () => {
         await page.getByRole('link', { name: /Home/ }).click();
         const owedOnHome = page.getByRole('main').getByText('To be paid back $25.00');
         await owedOnHome.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
-        await expect(page.getByRole('main').getByText('Needs to put in')).toHaveCount(0);
+        await expect(page.getByRole('main').getByText('Needs to top up')).toHaveCount(0);
         await attachScreenshot(page, testInfo, '360-home-to-be-paid-back');
 
         await page.getByRole('link', { name: /Settings/ }).click();
-        await page.getByText('Manage Members').click();
+        await page.getByRole('button', { name: /Manage Members/ }).click();
         await page.getByText('Ken', { exact: true }).click();
         const reimburse = page.getByRole('button', { name: 'Reimburse $25.00' });
         await expect(reimburse).toBeInViewport();

@@ -57,7 +57,7 @@ export function SheetActions({
     }
 
     return (
-        <div className={cn("px-4 py-4", className)}>
+        <div className={cn("px-4 py-4 keyboard:sticky keyboard:bottom-0 keyboard:bg-background", className)}>
             {errorMessage && (
                 <div className="text-center text-[13px] text-destructive mb-3 animate-in fade-in slide-in-from-bottom-2 duration-200">
                     {errorMessage}
