@@ -65,7 +65,7 @@ export const INITIAL_MESSAGE = "I'll help you manage your household expenses. Wh
  * Build context message after user decision
  */
 export function buildContextAfterDecision(decision: {
-  status: "approved" | "rejected_with_feedback" | "rejected_completely";
+  status: "approved" | "rejected_with_feedback" | "rejected_completely" | "nothing_left";
   feedback?: string;
   results?: { summary: string };
 }): string {
@@ -73,6 +73,8 @@ export function buildContextAfterDecision(decision: {
     return `Changes approved and applied successfully. ${decision.results?.summary || "All operations completed."}`;
   } else if (decision.status === "rejected_with_feedback") {
     return `User feedback: "${decision.feedback}". Please revise the changeset and re-submit after making corrections.`;
+  } else if (decision.status === "nothing_left") {
+    return "Nothing was changed, because nothing was left to change: each transaction was already deleted, or already as proposed. The user closed the proposal. Don't propose it again.";
   } else {
     return `Changes rejected completely. The user wants a different approach. Ask what they'd like instead.`;
   }

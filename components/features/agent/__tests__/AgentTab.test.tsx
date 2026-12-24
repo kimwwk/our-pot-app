@@ -39,10 +39,14 @@ jest.mock('ai', () => ({
     lastAssistantMessageIsCompleteWithToolCalls: () => false,
 }));
 jest.mock('@ai-sdk/react', () => ({
-    useChat: ({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) => {
-        mockChat.onToolCall = onToolCall;
-        return { messages: [], sendMessage: jest.fn(), addToolOutput: mockChat.addToolOutput, status: 'ready', error: undefined };
+    Chat: class {
+        status = 'ready';
+        addToolOutput = mockChat.addToolOutput;
+        constructor({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) {
+            mockChat.onToolCall = onToolCall;
+        }
     },
+    useChat: () => ({ messages: [], status: 'ready', error: undefined }),
 }));
 
 const mockApp: { db: unknown } = { db: null };
@@ -166,7 +170,7 @@ it.each([
     await waitFor(() => expect(toldTheAi()).toHaveLength(1));
     expect(mockReload).toHaveBeenCalledTimes(1);
     expect(toldTheAi()[0].output?.success).toBe(true);
-    await screen.findByText('Changes applied successfully');
+    await screen.findByText('The changes you approved are saved.');
     expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
     expect((await db.query('SELECT status FROM changesets')).values).toEqual([{ status: 'approved' }]);
     expect((await db.query(`SELECT amount FROM transactions WHERE description = 'Groceries'`)).values).toEqual([{ amount: 3000 }]);

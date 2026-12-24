@@ -32,10 +32,14 @@ jest.mock('ai', () => ({
     lastAssistantMessageIsCompleteWithToolCalls: () => false,
 }));
 jest.mock('@ai-sdk/react', () => ({
-    useChat: ({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) => {
-        mockChat.onToolCall = onToolCall;
-        return { messages: [], sendMessage: jest.fn(), addToolOutput: mockChat.addToolOutput, status: 'ready', error: undefined };
+    Chat: class {
+        status = 'ready';
+        addToolOutput = mockChat.addToolOutput;
+        constructor({ onToolCall }: { onToolCall: typeof mockChat.onToolCall }) {
+            mockChat.onToolCall = onToolCall;
+        }
     },
+    useChat: () => ({ messages: [], status: 'ready', error: undefined }),
 }));
 
 const mockApp: { db: unknown } = { db: null };
@@ -146,7 +150,7 @@ async function expectSavedOnce() {
     expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     expect(await rows('SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
     expect(toldTheAi()).toEqual([{ success: true, message: expect.stringContaining('approved and applied successfully') }]);
-    await screen.findByText('Changes applied successfully');
+    await screen.findByText('The changes you approved are saved.');
 }
 
 describe.each(Object.keys(DECISIONS) as Decision[])('Approve, then %s before the approval is saved', (second) => {
@@ -183,7 +187,12 @@ describe.each(Object.keys(DECISIONS) as Decision[])('Approve, then %s before the
                 goTo('Agent');
                 // Approve comes back only once the card has read the records: after this save.
                 if (second === 'Approve') expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
-                else DECISIONS[second]()();
+                // The other two are there, but do nothing while it is being saved.
+                else {
+                    const name = { Discard: 'Reject this suggestion', 'Request Changes': /Request Changes/ }[second];
+                    expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+                    button(name)();
+                }
             },
         };
 
@@ -196,9 +205,9 @@ describe.each(Object.keys(DECISIONS) as Decision[])('Approve, then %s before the
 });
 
 it.each([
-    ['Discard', { success: false, rejected: true, message: expect.any(String) }],
-    ['Request Changes', { success: false, feedback: expect.stringContaining('It was 35') }],
-] as [Decision, object][])('%s, then Approve in the same moment: nothing is saved, and the AI is told the first', async (first, told) => {
+    ['Discard', { success: false, rejected: true, message: expect.any(String) }, null],
+    ['Request Changes', { success: false, feedback: expect.stringContaining('It was 35') }, 'It was 35'],
+] as [Decision, object, string | null][])('%s, then Approve in the same moment: no money is saved, and the AI is told the first', async (first, told, reason) => {
     await openWithProposal();
     const tapFirst = DECISIONS[first]();
     const approve = button(/Approve/);
@@ -211,7 +220,7 @@ it.each([
 
     expect(toldTheAi()).toEqual([told]);
     expect(await rows('SELECT * FROM transactions')).toEqual([]);
-    expect(await rows('SELECT status FROM changesets')).toEqual([{ status: 'pending_approval' }]);
+    expect(await rows('SELECT status, rejection_reason FROM changesets')).toEqual([{ status: 'rejected', rejection_reason: reason }]);
 });
 
 it('after a double tap, the next proposal holds only the new change', async () => {
@@ -221,7 +230,7 @@ it('after a double tap, the next proposal holds only the new change', async () =
         button(/Approve/)();
     });
     await settle();
-    await screen.findByText(/Parsed entries will appear here/, {}, { timeout: 3000 });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100))); // the proposal is cleared
 
     await propose(expense(12, 'Beer'));
     await screen.findByText('1 change');

@@ -292,8 +292,8 @@ test('an AI proposal is saved once when Approve is tapped twice, and Home shows 
         button.click();
     });
 
-    // Shown again once the proposal is approved and cleared, so after anything the second tap did.
-    await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+    await expect(page.getByText('The changes you approved are saved.')).toBeVisible();
+    await page.waitForTimeout(1200); // the proposal is cleared, so this is after anything the second tap did
     expect(await query(page, 'SELECT merchant, amount FROM transactions')).toEqual([{ merchant: 'Loblaws', amount: 4550 }]);
     expect(await query(page, 'SELECT status FROM changesets')).toEqual([{ status: 'approved' }]);
     expect(await wrongBalances(page)).toEqual([]);
@@ -325,7 +325,8 @@ test('an edit and a deletion by the AI write what the card shows, and Home shows
         await test.info().attach(`${toolName}.png`, { body: await device.screenshot(), contentType: 'image/png' });
 
         await page.getByRole('button', { name: 'check Approve' }).click();
-        await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+        await expect(page.getByText('The changes you approved are saved.')).toBeVisible();
+        await page.waitForTimeout(1200); // the proposal is cleared
         expect(await wrongBalances(page)).toEqual([]);
         await page.getByRole('link', { name: /Home/ }).click();
     };

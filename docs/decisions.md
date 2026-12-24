@@ -152,6 +152,70 @@ After restoring a backup from another phone, the old pot stayed on screen.
 - A migration that adds a column must list it in `addedColumns`. A test fails if it does not.
 - The safety copy takes about as much space as a backup file.
 
+## [2026-12-19] The AI hears the decision of a user who left its tab, and rejections are saved
+
+**Context**: The proposal and its card live above the tabs, in `ChangeSetContext`. The conversation
+with the AI lived in the Agent tab and was gone when the user opened another tab. The card was still
+there when they came back, but nobody was left to tell the AI what they decided. Tests with the real
+AI SDK showed, for a user who left and came back:
+- *Request Changes*: the card went away, the AI never got the message, "Proposing" stayed, and the
+  old suggestion came back on the next card.
+- *Approve and Reject*: the entry was saved or left alone as it should be, but the AI was not told.
+- *Leaving while the AI was still working*: the same, and the tab looked as if nothing was going on.
+
+Also, a proposal the user rejected stayed saved as `pending_approval`.
+
+**Decision**:
+- A conversation is an object of its own, `AgentChat` (`lib/ai/agent-chat.ts`): the AI SDK's chat and
+  the request for approval that waits for an answer. `ChangeSetContext` keeps it next to the proposal.
+- The Agent tab goes on with the kept conversation if it is unfinished: the AI is working, or there is
+  a proposal that is not approved or rejected. Otherwise a visit to the tab starts a new conversation,
+  as before.
+- A conversation is about the pot that was open when the user wrote the note, also if they open
+  another pot while the card waits. A note written in another pot starts a new conversation.
+- Reject and Request Changes save the proposal as `rejected` with the time, and for Request Changes
+  what the user asked for in `rejection_reason`. Close on a card with nothing left to approve is also
+  saved as `rejected`, but the AI is told that nothing was left to change.
+- While an approval is being saved, the proposal is `executing` and the card's buttons are off.
+- "Proposing" and "Fixing" show only while the AI is working. If it stops without a new card, the tab
+  says so. It says only what the app knows: what became of the user's last decision, and that nothing
+  is waiting for approval.
+- After Approve, Reject or Close the tab says only what became of the changes, until the AI has
+  something new. The AI still answers the decision, but the user does not have to wait for that: it
+  cannot be stopped, an error is not shown, and a note the user writes ends it.
+- While the AI works on anything else there is a Stop button, because a request can hang for as long as
+  the connection does, and leaving the tab no longer ends it. After Stop the app does not ask the AI
+  again by itself, also if the whole answer was already there.
+- A request that failed is shown as "The AI could not be reached.", whatever the reason. The technical
+  text is not shown.
+- When the user stops a request or it fails, what they typed is kept. A note the AI has not begun to
+  answer goes back to the text field, and sending it replaces the unanswered one. Anything else, such
+  as what they asked to change, is shown with a Send again button, which goes on with the same
+  conversation and draft.
+- What the AI had only half said when its answer broke off is taken out of the conversation: the AI
+  service can refuse half a thought. Its whole tool calls stay, because they are already in the draft.
+
+**Alternatives**:
+- *Keep the chat in the root layout, with `useChat` there*: rejected. The AI SDK, about 420 kB of code,
+  would then load at every start of the app, also for users who never open the Agent tab.
+- *Keep one conversation until the app closes*: rejected. Each request sends the whole conversation, so
+  every new note would cost more.
+- *Save the conversation in the database*: not needed for this. A restart still drops a waiting card
+  and its conversation, as before.
+- *A time limit on requests instead of Stop*: rejected. A slow answer can still be a good one.
+- *Put every stopped note back in the text field and undo what the AI did with it*: rejected. The
+  draft would have to be undone as well, and a mistake there could bring back an approved change.
+- *Tell the AI the decision in a new conversation*: rejected. It would not know what it had suggested,
+  or what the user had written.
+
+**Consequences**:
+- No database change: the columns were already there. Proposals rejected in older versions stay
+  `pending_approval`, because what the user decided was not saved.
+- After a request that failed, the AI gets what the user asked to change with Send again or with their
+  next note, also after leaving the tab. An approval or rejection it did not hear goes with the next
+  note: if the user leaves the tab first, the next visit is a new conversation.
+- An unfinished conversation has no limit: it grows with every note until the user approves or rejects.
+
 ## [2026-12-19] No advertising ID
 
 **Context**: The app shows no ads, but the Firebase Analytics library adds three advertising

@@ -344,6 +344,27 @@ describe('an AI proposal', () => {
         expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     });
 
+    it('is kept with what the user decided when they reject it, and a rejection never replaces an approval', async () => {
+        const agent = renderAgent();
+        const repo = new ChangeSetRepository(db.asPlugin);
+        await agent.aiCalls('updateTransactionChangeRequest', { transactionId: 'tx-rent', amount: 1600 });
+        await agent.aiCalls('confirmChangeSet', { title: 'Rent' });
+        const changesetId = agent.context().currentChangeSetId!;
+        const before = await storedProposal(changesetId);
+
+        await repo.reject(changesetId, 'It was 1650');
+
+        const { changeset, ...changes } = await storedProposal(changesetId);
+        expect(changeset).toEqual({ ...before.changeset, status: 'rejected', rejection_reason: 'It was 1650', reviewed_at: expect.any(String) });
+        expect({ changeset: before.changeset, ...changes }).toEqual(before);
+        expect((await repo.applyChangeSet(changesetId)).success).toBe(false);
+        expect(await ledgerNow()).toEqual(ledgerBefore);
+
+        await db.run(`UPDATE changesets SET status = 'approved' WHERE id = ?`, [changesetId]);
+        await repo.reject(changesetId);
+        expect((await storedProposal(changesetId)).changeset).toMatchObject({ status: 'approved', rejection_reason: 'It was 1650' });
+    });
+
     it('changes nothing at all if one of its changes fails', async () => {
         // Second change collides with an existing transaction id, so the batch fails part-way.
         const repo = new ChangeSetRepository(db.asPlugin);
