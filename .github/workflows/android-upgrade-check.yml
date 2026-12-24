@@ -10,7 +10,7 @@ name: Android upgrade check
 # being upgraded from (see docs/RELEASING.md, "Cut a beta" and "Release to
 # production").
 #
-#   gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app
+#   gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.2 -R kimwwk/our-pot-app
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ on:
       baseline_ref:
         description: 'Tag of the version being upgraded from (see docs/RELEASING.md)'
         required: true
-        default: 'v2.1.1'
+        default: 'v2.1.2'
 
 concurrency:
   group: android-upgrade-check-${{ github.ref }}
@@ -32,11 +32,11 @@ env:
   # Plain Android, without Google Play services: they restart by themselves soon after
   # boot, and Android then closes every app whose WebView is using their fonts.
   IMAGE: default
-  BASELINE_REF: ${{ inputs.baseline_ref || 'v2.1.1' }}
+  BASELINE_REF: ${{ inputs.baseline_ref || 'v2.1.2' }}
 
 jobs:
   upgrade:
-    name: Upgrade from ${{ inputs.baseline_ref || 'v2.1.1' }}
+    name: Upgrade from ${{ inputs.baseline_ref || 'v2.1.2' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
