@@ -173,7 +173,7 @@ interface AgentStateIndicatorProps {
     changeSetStatus: ChangeSetStatus;
     lastError: ExecutionError | null;
     isInvalidInput?: boolean;
-    /** What the user did last: after a decision, "stopped" also says what became of it. */
+    /** What the user did last: after a decision, "stopped" also says what became of it. An approval that failed is said in every state. */
     lastStep?: UserStep | null;
     compact?: boolean;
 }
@@ -194,7 +194,9 @@ export function AgentStateIndicator({
     });
 
     const config = STATE_CONFIGS[state];
-    const result = state === "stopped" && decisionResult(lastStep);
+    // While the next approval is being saved, the one before it is no longer what the tab is about.
+    const approvalFailed = lastStep?.did === "approval_failed" && state !== "executing";
+    const result = (state === "stopped" || approvalFailed) && decisionResult(lastStep);
 
     // Don't show indicator in idle state
     if (state === "idle") {

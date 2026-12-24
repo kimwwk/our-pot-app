@@ -91,7 +91,7 @@ export class AgentChat {
    */
   sendNote(text: string, onSent: () => void) {
     if (this.isWorking()) {
-      if (!this.lastStep || !DECISIONS.includes(this.lastStep.did)) return;
+      if (!this.isDecided()) return;
       this.whenEnded = () => {
         if (!this.waiting) this.sendNote(text, onSent);
       };
@@ -149,13 +149,25 @@ export class AgentChat {
    * still be answering, but the user does not have to wait for that.
    */
   decision(proposal: ChangeSetStatus): UserStep | null {
-    if (!this.lastStep || !DECISIONS.includes(this.lastStep.did)) return null;
-    return NOTHING_SUGGESTED.includes(proposal) ? this.lastStep : null;
+    return this.isDecided() && NOTHING_SUGGESTED.includes(proposal) ? this.lastStep : null;
   }
 
-  /** Whether the AI is working or has to be asked again, or there is a proposal that is not approved or rejected yet. */
+  /** Whether the last thing the user did was a decision that is carried out. */
+  isDecided(): boolean {
+    return !!this.lastStep && DECISIONS.includes(this.lastStep.did);
+  }
+
+  /** Whether the last thing the user did was an approval that could not be saved. */
+  approvalFailed(): boolean {
+    return this.lastStep?.did === "approval_failed";
+  }
+
+  /**
+   * Whether the AI is working or has to be asked again, or there is a proposal that is not approved or
+   * rejected yet, or an approval was not saved: the user may have been in another tab when it failed.
+   */
   isUnfinished(proposal: ChangeSetStatus): boolean {
-    return this.isWorking() || (this.brokeOff() && !this.decision(proposal)) || !NOTHING_SUGGESTED.includes(proposal);
+    return this.isWorking() || (this.brokeOff() && !this.decision(proposal)) || !NOTHING_SUGGESTED.includes(proposal) || this.approvalFailed();
   }
 
   private isWorking(): boolean {

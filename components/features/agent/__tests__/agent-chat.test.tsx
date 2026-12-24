@@ -705,6 +705,151 @@ describe('the AI stops without a new card', () => {
     });
 });
 
+describe('an approval that fails', () => {
+    const NOT_SAVED = 'The changes could not be saved.';
+    const GAVE_UP = "Couldn't draft that, try rephrasing";
+    const boxes = () => screen.queryAllByRole('status').map((box) => box.textContent);
+    /** A tool call the app refuses: the pound has no tenth of a penny. */
+    const badCall = () => calls(changeCoffee(5.555));
+
+    beforeEach(() => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    /** The entry changed as the user taps Approve, so the approval is refused. */
+    async function approveInVain() {
+        await db.run(`UPDATE transactions SET amount = 600 WHERE id = 'coffee'`);
+        fireEvent.click(await card());
+    }
+
+    it('and the AI drops its draft: the tab says that nothing was saved, until the next note', async () => {
+        await comeBackToTheCard();
+        ai.willAnswer(calls(['resetChangeSet', {}]), says('The entry was changed.'));
+
+        await approveInVain();
+
+        await waitFor(() => expect(ai.requests).toHaveLength(3));
+        await waitFor(() => expect(boxes()).toEqual([NOT_SAVED]));
+        tabDoesNotSay(/Parsed entries/, /Proposing/);
+        await wait(600); // the time after which a failed proposal is the AI's to correct
+        expect(boxes()).toEqual([NOT_SAVED]);
+        expect([field().value, field().disabled]).toEqual(['', false]);
+        ai.willAnswer(calls(changeCoffee(5.5), confirm));
+        await write('The coffee was 5.50');
+        expect(await cardSays()).toEqual([expect.stringContaining('amount from £6.00 to £5.50')]);
+        tabDoesNotSay(/could not be saved/);
+    });
+
+    it('and the AI drops its draft while the user is in another tab: the tab says so when they come back', async () => {
+        const tab = await comeBackToTheCard();
+        const answer = ai.hold();
+        ai.willAnswer(calls(['resetChangeSet', {}]), says('The entry was changed.'));
+        await approveInVain();
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+        tab.leave();
+        await answer();
+        await waitFor(() => expect(ai.requests).toHaveLength(3));
+        await wait(600);
+
+        tab.comeBack();
+
+        await tabSays(NOT_SAVED);
+    });
+
+    it('and the AI then fails three more times: the tab says both, not only that it could not draft that', async () => {
+        await comeBackToTheCard();
+        ai.willAnswer(badCall(), badCall(), badCall());
+
+        await approveInVain();
+
+        await waitFor(() => expect(ai.requests).toHaveLength(4));
+        await waitFor(() => expect(boxes()).toEqual([NOT_SAVED, GAVE_UP]));
+        expect(await coffee()).toBe(600);
+    });
+
+    it('because the phone cannot write to its database, and the AI asks for approval again in vain: the tab says that nothing was saved', async () => {
+        await comeBackToTheCard();
+        const full = () => Promise.reject(new Error('database or disk is full'));
+        jest.spyOn(db, 'run').mockImplementation(full);
+        jest.spyOn(db, 'executeSet').mockImplementation(full);
+        ai.willAnswer(calls(confirm), calls(confirm), calls(confirm));
+
+        fireEvent.click(await card());
+
+        await waitFor(() => expect(ai.requests).toHaveLength(4));
+        await waitFor(() => expect(boxes()).toEqual([NOT_SAVED, GAVE_UP]));
+        await wait(600);
+        expect(boxes()).toEqual([NOT_SAVED, GAVE_UP]);
+        expect(await coffee()).toBe(450);
+    });
+
+    it('because the phone cannot write the changes: the tab says that nothing was saved', async () => {
+        await comeBackToTheCard();
+        jest.spyOn(db, 'executeSet').mockImplementation(() => Promise.reject(new Error('database or disk is full')));
+        ai.willAnswer(says('The phone has no space left.'));
+
+        fireEvent.click(await card());
+
+        await waitFor(() => expect(ai.requests).toHaveLength(2));
+        await wait(600);
+        await tabSays(`${NOT_SAVED} Critical error occurred`);
+        expect(await coffee()).toBe(450);
+        expect(await decisions()).toEqual([expect.objectContaining({ status: 'execution_failed' })]);
+    });
+
+    it('and the AI corrects it: the tab says so while the AI works and with the new card, but not while that is saved', async () => {
+        await comeBackToTheCard();
+        const answer = ai.hold();
+        ai.willAnswer(calls(changeCoffee(5.5), confirm));
+
+        await approveInVain();
+
+        await wait(600);
+        await tabSays(`${NOT_SAVED} AI is recovering from error`);
+        await answer();
+        await card();
+        await tabSays(`${NOT_SAVED} Awaiting your approval`);
+        const save = db.executeSet;
+        let finish = () => {};
+        jest.spyOn(db, 'executeSet').mockImplementation(async (...args) => {
+            await new Promise<void>((resolve) => { finish = resolve; });
+            return save.apply(db, args);
+        });
+        fireEvent.click(await card());
+        await screen.findByRole('button', { name: 'Saving...' });
+        tabDoesNotSay(/could not be saved/);
+        await act(async () => finish());
+        await tabSays(IS_SAVED);
+        tabDoesNotSay(/could not be saved/);
+        expect(await coffee()).toBe(550);
+    });
+
+    describe('but not one that is saved, when the AI then keeps making calls that fail', () => {
+        it('the tab says only that the changes are saved', async () => {
+            await comeBackToTheCard();
+            ai.willAnswer(badCall(), badCall(), badCall());
+
+            fireEvent.click(await card());
+
+            await waitFor(() => expect(ai.requests).toHaveLength(4));
+            await wait(1200); // the proposal is cleared
+            expect(boxes()).toEqual([IS_SAVED]);
+            expect(await coffee()).toBe(550);
+        });
+
+        it('the same if it had begun something new', async () => {
+            await comeBackToTheCard();
+            ai.willAnswer(calls(['resetChangeSet', {}], changeCoffee(6)), badCall(), badCall(), badCall());
+
+            fireEvent.click(await card());
+
+            await waitFor(() => expect(ai.requests).toHaveLength(5));
+            await tabSays(`${IS_SAVED} Nothing is waiting for your approval.`);
+            expect(boxes()).toEqual([]);
+        });
+    });
+});
+
 it('while an approval is being saved, the card says so and its buttons do nothing, also after coming back', async () => {
     const tab = await comeBackToTheCard();
     const isDisabled = (name: string | RegExp) => screen.getByRole('button', { name }).hasAttribute('disabled');

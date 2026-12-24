@@ -162,7 +162,8 @@ export function AgentTab() {
   const isOnCard = changeSetContext.status === "pending_approval" || changeSetContext.status === "executing";
   // With a card on screen nothing is lost: the user can decide on it.
   const brokeOff = agentChat.brokeOff() && !isOnCard && !decision;
-  const gaveUp = status === "ready" && !brokeOff && gaveUpAfterToolErrors(messages);
+  // Not after a decision: what the user decided on was drafted, and the tab says what became of it.
+  const gaveUp = status === "ready" && !brokeOff && !agentChat.isDecided() && gaveUpAfterToolErrors(messages);
 
   if (!isInitialized || !account) {
     return (
@@ -177,6 +178,10 @@ export function AgentTab() {
     changeSetStatus: changeSetContext.status,
     lastError: changeSetContext.lastError,
   });
+
+  // An approval that failed is always said: here if AgentStateIndicator and BrokenOffNotice, which also say it, do not show.
+  const failedApproval = agentChat.approvalFailed() && !brokeOff && (gaveUp || agentState === "idle") ? agentChat.lastStep : null;
+  const notice = decision ?? failedApproval;
 
   return (
     <div className="space-y-5 pt-4">
@@ -379,7 +384,7 @@ export function AgentTab() {
             </motion.div>
           )}
 
-      {decision && <DecisionNotice decision={decision} />}
+      {notice && <DecisionNotice decision={notice} />}
 
       {/* Agent State Indicator */}
       {!decision && !gaveUp && !brokeOff && (
@@ -433,7 +438,7 @@ export function AgentTab() {
       )}
 
       {/* Simple empty state hint */}
-      {agentState === "idle" && !decision && !gaveUp && !brokeOff && (
+      {agentState === "idle" && !notice && !gaveUp && !brokeOff && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
