@@ -57,10 +57,10 @@ BUILD       = N (1-98) for beta N, 99 for the production build of the same versi
 
 | Build | versionName | versionCode |
 |---|---|---|
-| live today (old scheme) | `2.1.1` | `20101` |
+| production 2.1.1 (old scheme) | `2.1.1` | `20101` |
 | 1st beta of 2.1.2 | `2.1.2-beta.1` | `2010201` |
 | 3rd beta of 2.1.2 | `2.1.2-beta.3` | `2010203` |
-| production 2.1.2 | `2.1.2` | `2010299` |
+| production 2.1.2, live today | `2.1.2` | `2010299` |
 | 1st beta of 2.2.0 | `2.2.0-beta.1` | `2020001` |
 
 So a version's production build outranks all of its betas, and the next version's
@@ -72,13 +72,13 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
 ## Cut a beta
 
 1. Check `version` in `package.json` on `develop` is the **next, unreleased**
-   version (e.g. `2.1.2` while `2.1.1` is live). If it is already released, bump it
+   version (e.g. `2.1.3` while `2.1.2` is live). If it is already released, bump it
    in a PR first; the workflow refuses to build betas of a released version.
 2. Check the upgrade first. Run **Android upgrade check** on develop, with
-   `baseline_ref` set to the version on the owner's phone (`v2.1.1` until the
+   `baseline_ref` set to the version on the owner's phone (`v2.1.2` until the
    first beta, then the newest `vX.Y.Z-beta.N` tag):
    - GitHub → Actions → **Android upgrade check** → Run workflow, or
-   - `gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app`
+   - `gh workflow run android-upgrade-check.yml --ref develop -f baseline_ref=v2.1.2 -R kimwwk/our-pot-app`
 
    It installs the baseline on an emulator, fills it with real-looking data,
    installs develop over it like a Play update and fails if any record changed or
@@ -141,24 +141,24 @@ the opt-in link (see "Internal testers and the opt-in link" below).
 ## Release to production (only after the owner's go)
 
 1. Check the upgrade production users would get from the beta you will propose
-   (e.g. `v2.1.2-beta.3`). They go from the current production version straight
+   (e.g. `v2.1.3-beta.3`). They go from the current production version straight
    to that beta's code, skipping the other betas, so run **Android upgrade check**
    from the beta tag, with `baseline_ref` set to the current production tag
-   (`v2.1.1` until 2.1.2 ships):
-   - `gh workflow run android-upgrade-check.yml --ref v2.1.2-beta.3 -f baseline_ref=v2.1.1 -R kimwwk/our-pot-app`
+   (`v2.1.2` until 2.1.3 ships):
+   - `gh workflow run android-upgrade-check.yml --ref v2.1.3-beta.3 -f baseline_ref=v2.1.2 -R kimwwk/our-pot-app`
 
    If it fails, do not ask the owner for the go.
-2. Check that `google-play/whats-new/X.Y.Z.txt` (e.g. `2.1.2.txt`) is on `develop`
+2. Check that `google-play/whats-new/X.Y.Z.txt` (e.g. `2.1.3.txt`) is on `develop`
    with the text Google Play must show as What's new: for users, in plain words, at
    most 500 characters. If it is missing or wrong, fix it in a PR first. The beta
    does not need to contain the file: the run takes it from the `develop` commit it
    was started from.
-3. Get the owner's approval for one exact beta, e.g. `v2.1.2-beta.3`. It must be
+3. Get the owner's approval for one exact beta, e.g. `v2.1.3-beta.3`. It must be
    the newest beta of its version.
 4. Run it:
    - GitHub → Actions → **Release Production (Play production track)** → Run
-     workflow → Use workflow from **develop** → `beta_tag` = `v2.1.2-beta.3`, or
-   - `gh workflow run release-production.yml --ref develop -f beta_tag=v2.1.2-beta.3 -R kimwwk/our-pot-app`
+     workflow → Use workflow from **develop** → `beta_tag` = `v2.1.3-beta.3`, or
+   - `gh workflow run release-production.yml --ref develop -f beta_tag=v2.1.3-beta.3 -R kimwwk/our-pot-app`
 5. First, before the owner is asked anything, the run stops (nothing built,
    tagged or released) if:
    - it was not started from `develop`, or `beta_tag` is not a beta tag;
@@ -176,7 +176,7 @@ the opt-in link (see "Internal testers and the opt-in link" below).
 7. After approval it stops again, before building, if
    `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` is not set or a newer beta was cut while
    it waited. Otherwise it rebuilds the beta's commit with the production API.
-   Only the API address and the version (`2.1.2`, `2010299`) differ from the tested
+   Only the API address and the version (`2.1.3`, `2010399`) differ from the tested
    beta.
 8. It uploads to the production track with the What's new text, then tags the
    commit `vX.Y.Z` and creates the GitHub release with the AAB attached. If the
