@@ -1,0 +1,5 @@
+• Fixed: the keyboard could cover the text box you were typing in.
+• Restoring a backup now either works completely or changes nothing, and you can undo the last restore.
+• Agent tab: if you leave while a suggestion is waiting and come back, the AI now hears what you decide.
+• Agent tab: a Stop button for when the AI takes too long.
+• Agent tab: clear messages when the AI can't be reached or your changes could not be saved.
