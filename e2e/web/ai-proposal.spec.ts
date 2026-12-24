@@ -211,6 +211,42 @@ test('a request that hangs never locks the tab, and one without a connection can
     expect(JSON.stringify(requests[3])).toContain('approved and applied successfully');
 });
 
+test('when the phone cannot save an approval, the tab always says so, whatever the AI does next', async ({ page }, testInfo) => {
+    await openApp(page);
+    const ledgerBefore = await snapshot(page, LEDGER_TABLES);
+    const categoryId = await groceriesId(page);
+    await execute(page, `CREATE TRIGGER no_space BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;`);
+    const loblaws = toolCalls(
+        { toolName: 'createTransactionChangeRequest', input: { type: 'EXPENSE', amount: 45.5, merchant: 'Loblaws', description: 'Loblaws', categoryId } },
+        { toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } },
+    );
+    const refused = () => toolCalls({ toolName: 'updateTransactionChangeRequest', input: { transactionId: 'temp-unknown', amount: 45.5 } });
+    const afterFailure = {
+        'the AI only answers': [text('The phone has no space left.')],
+        'the AI drops its draft': [toolCalls({ toolName: 'resetChangeSet', input: {} }), text('The phone has no space left.')],
+        'the AI tries again in vain': [refused(), refused(), refused()],
+        'the AI suggests it again': [toolCalls({ toolName: 'confirmChangeSet', input: { title: 'Groceries and beer' } })],
+    };
+    const requests = await mockAiApi(page, Object.values(afterFailure).flatMap((replies) => [loblaws, ...replies]));
+    let expected = 0;
+
+    for (const [what, replies] of Object.entries(afterFailure)) {
+        await askTheAgent(page, 'Groceries 45.50 at Loblaws');
+        await page.getByRole('button', { name: 'check Approve' }).click();
+
+        expected += 1 + replies.length;
+        await expect.poll(() => requests.length).toBe(expected);
+        await page.waitForTimeout(600); // the time after which a failed proposal is the AI's to correct
+        await expect(page.getByText(/^The changes could not be saved\./)).toBeVisible();
+        const path = testInfo.outputPath(`${what}.png`);
+        await page.screenshot({ path });
+        await testInfo.attach(what, { path, contentType: 'image/png' });
+        // The next round starts without the draft of this one.
+        await openApp(page);
+    }
+    expect(await snapshot(page, LEDGER_TABLES)).toEqual(ledgerBefore);
+});
+
 test('changes and the request for approval in one AI step: the card shows what approving writes', async ({ page }) => {
     await openApp(page);
     const categoryId = await groceriesId(page);
@@ -329,7 +365,6 @@ test.describe('an expense the AI says a member paid', () => {
         const stamp = new Date().toISOString();
         await execute(page, `INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
             VALUES ('member-ken', '${pot.id}', 'Ken', 'member', 0, '${stamp}', '${stamp}');`);
-        await page.reload();
         await openApp(page);
         const categoryId = await groceriesId(page);
         await mockAiApi(page, [
