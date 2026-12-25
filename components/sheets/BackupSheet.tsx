@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { BaseSheet } from "@/components/common/BaseSheet";
 import { Button } from "@/components/ui/button";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
@@ -9,6 +9,7 @@ import { Loader2, Download, Share2, AlertCircle } from "lucide-react";
 import { exportDatabase, getDatabaseStats, createBackupFilename } from "@/lib/data/export/db-backup-exporter";
 import { saveBackupFile, shareFile, userChoosesBackupPlace, type BackupOutcome } from "@/lib/platform/file-operations";
 import { isNativePlatform } from "@/lib/platform/platform-detect";
+import { oneBackupAtATime, showOnBackupScreen, useIsMakingBackup, useOpenBackupScreen } from "./backup-progress";
 
 interface BackupSheetProps {
     isOpen: boolean;
@@ -19,15 +20,42 @@ interface BackupSheetProps {
 
 /** A problem is up to 20 words, too long to read in the 4 seconds a message normally stays. */
 const PROBLEM_STAYS_MS = 10_000;
+/** This one is twice as long. */
+const NOT_CHECKED_STAYS_MS = 20_000;
+
+const NOT_CHECKED = 'Backup saved, but not checked';
+const COULD_NOT_CHECK = 'The app wrote the whole file to the place you chose, but could not check it there.';
+const CHECK_UPLOAD = 'If that is Google Drive or a similar app, open it and check that the file has finished uploading.';
+
+/** The message about a backup that failed, or that ended while the user was somewhere else in the app. */
+let earlierMessage: string | number | undefined;
+
+/** On the screen it would look as if it were about the backup that starts now. */
+function dismissEarlierMessage() {
+    if (earlierMessage !== undefined) toast.dismiss(earlierMessage);
+    earlierMessage = undefined;
+}
+
+/** Say in a message how a backup ended, for a user who does not have the Backup screen open. */
+function tellElsewhere(outcome: BackupOutcome) {
+    if ('problem' in outcome) return toast.error(outcome.problem, { duration: PROBLEM_STAYS_MS });
+    const { name, notChecked } = outcome.saved;
+    if (notChecked) return toast.info(`${NOT_CHECKED}: ${name}. ${COULD_NOT_CHECK} ${CHECK_UPLOAD}`, { duration: NOT_CHECKED_STAYS_MS });
+    return tellCreated(name);
+}
+
+function tellCreated(name: string) {
+    return toast.success(`Backup created: ${name}`);
+}
 
 /** "Last backup" only changes when a file was saved. */
-function updateLastBackupDate(outcome: BackupOutcome) {
+export function updateLastBackupDate(outcome: BackupOutcome) {
     if ('saved' in outcome) localStorage.setItem('lastBackupDate', new Date().toISOString());
 }
 
 export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProps) {
     const { db } = useSQLite();
-    const [isExporting, setIsExporting] = useState(false);
+    const isExporting = useIsMakingBackup();
     const [outcome, setOutcome] = useState<BackupOutcome | null>(null);
     const saved = outcome && 'saved' in outcome ? outcome.saved : null;
     const problem = outcome && 'problem' in outcome ? outcome.problem : null;
@@ -39,11 +67,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
     } | null>(null);
 
     // Saving can take a while, and the user can close this screen or go to another tab before it ends.
-    const isOnScreen = useRef(false);
-    useEffect(() => {
-        isOnScreen.current = isOpen;
-        return () => { isOnScreen.current = false; };
-    }, [isOpen]);
+    useOpenBackupScreen(isOpen, setOutcome, earlier);
 
     const isNative = isNativePlatform();
     const [choosesPlace, setChoosesPlace] = useState(false);
@@ -56,20 +80,14 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
         }
     }, [isOpen, db]);
 
-    useEffect(() => {
-        if (!isOpen) return;
-        if (earlier) updateLastBackupDate(earlier);
-        setOutcome(earlier);
-    }, [isOpen, earlier]);
-
     const handleExport = async () => {
         if (!db) {
             toast.error("Database not initialized");
             return;
         }
 
-        setIsExporting(true);
         setOutcome(null);
+        dismissEarlierMessage();
 
         try {
             // Export the database
@@ -81,17 +99,14 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
             // Save the file
             const result = await saveBackupFile(dbData, filename);
             updateLastBackupDate(result);
-            setOutcome(result);
-            if ('saved' in result && !result.saved.notChecked) toast.success(`Backup created: ${result.saved.name}`);
-            if ('problem' in result && !isOnScreen.current) toast.error(result.problem, { duration: PROBLEM_STAYS_MS });
+            if (!showOnBackupScreen(result)) earlierMessage = tellElsewhere(result);
+            else if ('saved' in result && !result.saved.notChecked) tellCreated(result.saved.name);
 
             // On web, file is already downloaded
             // On native, we can show share button
         } catch (error) {
             console.error('Backup failed:', error);
-            toast.error(error instanceof Error ? error.message : 'Failed to create backup');
-        } finally {
-            setIsExporting(false);
+            earlierMessage = toast.error(error instanceof Error ? error.message : 'Failed to create backup');
         }
     };
 
@@ -201,17 +216,14 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
                             {!saved.notChecked && <div className="text-green-600 dark:text-green-400 text-2xl">✓</div>}
                             <div className="min-w-0 space-y-1">
                                 <p className="text-sm font-medium text-green-900 dark:text-green-100">
-                                    {saved.notChecked ? 'Backup saved, but not checked' : 'Backup created successfully'}
+                                    {saved.notChecked ? NOT_CHECKED : 'Backup created successfully'}
                                 </p>
                                 <p className="text-xs text-green-800 dark:text-green-200 font-mono break-words">
                                     {saved.name}
                                 </p>
                                 {choosesPlace && (
                                     <p className="text-xs text-green-800 dark:text-green-200">
-                                        {saved.notChecked
-                                            ? 'The app wrote the whole file to the place you chose, but could not check it there.'
-                                            : 'It is in the place you chose.'}
-                                        {' '}If that is Google Drive or a similar app, open it and check that the file has finished uploading.
+                                        {saved.notChecked ? COULD_NOT_CHECK : 'It is in the place you chose.'} {CHECK_UPLOAD}
                                     </p>
                                 )}
                             </div>
@@ -233,7 +245,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
                 {/* Action Buttons */}
                 {!saved && (
                     <Button
-                        onClick={handleExport}
+                        onClick={() => oneBackupAtATime(handleExport)}
                         disabled={isExporting || !db}
                         className="w-full h-12 text-base"
                     >
