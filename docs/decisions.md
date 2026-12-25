@@ -1,5 +1,28 @@
 # Architecture & Design Decisions
 
+## [2026-12-25] A slow backup does not hold up the app, and there is one at a time
+
+**Context**: On Android 10 and older the app copies a backup to the place the user chose (see 2026-12-19).
+It did that on the one thread that Capacitor has for all plugins, the database too. With a slow cloud app,
+nothing could be read or saved until the copy ended. That also kept a second backup from replacing the
+temporary file that the first one was still being copied from.
+
+**Decision**:
+- `SaveFilePlugin` copies on a thread of its own. Only the answer goes through Capacitor's thread.
+- One backup at a time (`backup-progress.ts`). While one is being made, the Backup screen shows "Creating
+  backup...", also after the user went to another tab and came back, and then how that backup ended.
+- A copy can outlive the page that asked for it: Android can close the app behind the save screen, and a
+  restore closes it too. So a page that starts asks the plugin to say when no copy is running
+  (`waitForCopy`), and makes no backup before that.
+- A backup that ends while the Backup screen is closed is told in a message, also when it was saved but not
+  checked. A new backup takes that message away, or it would seem to be about the new one.
+
+**Alternatives considered**:
+- *A temporary file with another name for each backup*: rejected. Two backups could then run at once, with
+  messages that do not say which one they are about, and files left behind would add up.
+
+**Consequences**: The Android 10 test stops the process behind "Downloads" for a moment to play a slow cloud app.
+
 ## [2026-12-22] The page ends where the phone's keyboard starts
 
 **Context**: The keyboard covered the text box in use (BUG-001). The app draws behind the status bar: the

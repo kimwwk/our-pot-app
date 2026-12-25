@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toast, Toaster } from 'sonner';
 import { BackupAfterRestart } from '../BackupAfterRestart';
 import { BackupSheet } from '../BackupSheet';
-import { onBackupSavedAfterRestart, saveBackupFile, userChoosesBackupPlace, type BackupOutcome } from '@/lib/platform/file-operations';
+import { earlierBackupIsSaved, onBackupSavedAfterRestart, saveBackupFile, userChoosesBackupPlace, type BackupOutcome } from '@/lib/platform/file-operations';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }));
 const mockDb = {};
@@ -14,7 +14,7 @@ jest.mock('@/lib/data/export/db-backup-exporter', () => ({
     createBackupFilename: () => 'ourpot-backup-20261219-120000.db',
 }));
 jest.mock('@/lib/platform/file-operations', () => ({
-    onBackupSavedAfterRestart: jest.fn(), saveBackupFile: jest.fn(), shareFile: jest.fn(), userChoosesBackupPlace: jest.fn(),
+    earlierBackupIsSaved: jest.fn(), onBackupSavedAfterRestart: jest.fn(), saveBackupFile: jest.fn(), shareFile: jest.fn(), userChoosesBackupPlace: jest.fn(),
 }));
 
 const UPLOAD = 'If that is Google Drive or a similar app, open it and check that the file has finished uploading.';
@@ -80,7 +80,7 @@ describe('when the user leaves the screen while the file is still being saved', 
     async function startSlowBackup() {
         let end!: (outcome: BackupOutcome) => void;
         jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
-        jest.mocked(saveBackupFile).mockReturnValue(new Promise((resolve) => { end = resolve; }));
+        jest.mocked(saveBackupFile).mockImplementation(() => new Promise((resolve) => { end = resolve; }));
         const app = (sheet: React.ReactNode) => <>{sheet}<Toaster /></>;
         const { rerender } = render(app(<BackupSheet isOpen onClose={() => {}} />));
         fireEvent.click(await screen.findByRole('button', { name: 'Create Backup' }));
@@ -113,6 +113,45 @@ describe('when the user leaves the screen while the file is still being saved', 
         expect((await screen.findByRole('alert')).textContent).toBe(PROBLEM);
         expect(screen.getAllByText(PROBLEM)).toHaveLength(1);
     });
+
+    it.each(['close', 'goToAnotherTab'] as const)('a file that could not be checked is told too, in the words of the screen (%s)', async (leave) => {
+        const backup = await startSlowBackup();
+        backup[leave]();
+        await waitFor(() => expect(screen.queryByText('Backup Database')).toBeNull());
+        await backup.end({ saved: { name: 'our money.db', notChecked: true } });
+
+        expect(await screen.findByText(`Backup saved, but not checked: our money.db. The app wrote the whole file to the place you chose, but could not check it there. ${UPLOAD}`)).toBeTruthy();
+        expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
+    });
+
+    it('a second backup does not start before the first one ends, and the screen says how the first one ended', async () => {
+        const backup = await startSlowBackup();
+        backup.goToAnotherTab();
+        backup.open();
+        const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Creating backup...' });
+        expect(button.disabled).toBe(true);
+        fireEvent.click(button);
+        await backup.end({ problem: PROBLEM });
+
+        expect((await screen.findByRole('alert')).textContent).toBe(PROBLEM);
+        expect(screen.getAllByText(PROBLEM)).toHaveLength(1);
+        expect(saveBackupFile).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create Backup' }).disabled).toBe(false);
+    });
+
+    it('the message about the first backup is gone when a second one starts', async () => {
+        const backup = await startSlowBackup();
+        backup.goToAnotherTab();
+        await backup.end({ problem: PROBLEM });
+        await screen.findByText(PROBLEM);
+
+        backup.open();
+        fireEvent.click(await screen.findByRole('button', { name: 'Create Backup' }));
+        await waitFor(() => expect(saveBackupFile).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByText(PROBLEM)).toBeNull());
+        await backup.end({ saved: { name: 'our money.db', notChecked: false } });
+        await screen.findByText('Backup created successfully');
+    });
 });
 
 describe('when Android closed the app while the save screen was open', () => {
@@ -132,6 +171,23 @@ describe('when Android closed the app while the save screen was open', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Done' }));
         await waitFor(() => expect(screen.queryByText('Backup Database')).toBeNull());
+    });
+
+    it('no new backup starts while Android is still saving that one, and an open Backup screen says how it ended', async () => {
+        let end!: () => void;
+        jest.mocked(earlierBackupIsSaved).mockReturnValueOnce(new Promise((resolve) => { end = resolve; }));
+        jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
+        jest.mocked(onBackupSavedAfterRestart).mockReturnValue(() => {});
+        render(<><BackupAfterRestart /><BackupSheet isOpen onClose={() => {}} /></>);
+        expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Creating backup...' })).disabled).toBe(true);
+
+        await act(async () => {
+            jest.mocked(onBackupSavedAfterRestart).mock.lastCall![0]({ problem: 'No backup was made, because the phone is full.' });
+            end();
+        });
+        expect((await screen.findByRole('alert')).textContent).toBe('No backup was made, because the phone is full.');
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create Backup' }).disabled).toBe(false);
     });
 
     it('says that no backup was made', async () => {

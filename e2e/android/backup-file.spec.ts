@@ -3,9 +3,9 @@
  * Android 14 and on Android 10, where the app saves the file in another way.
  */
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
-import { androidVersion, closeInBackground, connectDevice, install, uninstall, launch, listAppFiles, snapshotAll, waitForApp, wrongBalances, requiredEnv, type Row } from './app';
+import { androidVersion, closeInBackground, connectDevice, install, uninstall, launch, listAppFiles, snapshotAll, waitForApp, whileDownloadsIsSlow, wrongBalances, requiredEnv, type Row } from './app';
 import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
-import { addExpense } from '../ui';
+import { addExpense, balanceHeading } from '../ui';
 import { makeBackupFile } from './backup';
 import { addHousehold } from './household';
 import { goBackFrom, openInFileList, tapOnPhone, waitOnPhone } from './phone-screen';
@@ -160,4 +160,67 @@ test('when Android closes the app behind the save screen, the app still says how
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /Backup Database/ }).click();
     await expect(page.getByText('Last backup:').locator('..')).toContainText('Today');
+});
+
+test.describe('while the chosen place is slow', () => {
+    let page: Page;
+    let everything: Buffer;
+    let name: string;
+
+    /** Up to Android's question whether to replace an earlier backup. After it, Android itself needs nothing more from the place. */
+    test.beforeEach(async () => {
+        test.skip(!await hasSaveScreen(), 'Android 11 and newer have no save screen here');
+        page = await freshInstall();
+        await tapCreateBackup(page);
+        await tapOnPhone(device, /^save$/i);
+        name = await page.getByText(FILE_NAME).innerText();
+        await page.getByRole('button', { name: 'Done' }).click();
+
+        await addHousehold(page);
+        everything = (await makeBackupFile(page)).buffer;
+        await tapCreateBackup(page);
+        await waitOnPhone(device, /^save$/i);
+        await tapOnPhone(device, name);
+        await tapOnPhone(device, /^save$/i);
+        await waitOnPhone(device, /^ok$/i);
+    });
+
+    /** Leave the Backup screen before this: it is opened again here. */
+    async function expectNoSecondBackup() {
+        await page.getByRole('link', { name: /Settings/ }).click();
+        await page.getByRole('button', { name: /Backup Database/ }).click();
+        await expect(page.getByRole('button', { name: 'Creating backup...' })).toBeDisabled();
+    }
+
+    async function expectBackupMade() {
+        await expect(page.getByText('Backup created successfully')).toBeVisible();
+        await expect(page.getByText(FILE_NAME)).toHaveText(name);
+        expect(await readPhoneFile(`Download/${name}`)).toEqual(JSON.parse(everything.toString()));
+        await expectNoTemporaryCopy();
+    }
+
+    test('the app still works, and makes no second backup', async () => {
+        await whileDownloadsIsSlow(device, async () => {
+            await tapOnPhone(device, /^ok$/i);
+            await expect(page.getByRole('button', { name: 'Creating backup...' })).toBeDisabled();
+            await page.getByRole('button', { name: 'Close' }).click();
+            await page.getByRole('link', { name: /Home/ }).click();
+            await addExpense(page, { amount: '12.34', merchant: 'Corner Store', category: 'Groceries' });
+            await expectNoSecondBackup();
+            await photograph('still-saving.png');
+        });
+        await expectBackupMade();
+    });
+
+    test('also after Android closed the app behind the save screen', async () => {
+        await closeInBackground(device);
+        await whileDownloadsIsSlow(device, async () => {
+            await tapOnPhone(device, /^ok$/i);
+            page = await waitForApp(device, balanceHeading);
+            await expectNoSecondBackup();
+            await photograph('still-saving-after-restart.png');
+        });
+        await expectBackupMade();
+        await expect(page.getByRole('dialog')).toHaveCount(1);
+    });
 });
