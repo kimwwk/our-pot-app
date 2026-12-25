@@ -1,6 +1,6 @@
 /** What the Backup screen says about the file, in each way a backup can end on a phone. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Toaster } from 'sonner';
+import { toast, Toaster } from 'sonner';
 import { BackupAfterRestart } from '../BackupAfterRestart';
 import { BackupSheet } from '../BackupSheet';
 import { onBackupSavedAfterRestart, saveBackupFile, userChoosesBackupPlace, type BackupOutcome } from '@/lib/platform/file-operations';
@@ -21,6 +21,8 @@ const UPLOAD = 'If that is Google Drive or a similar app, open it and check that
 
 beforeEach(() => {
     localStorage.clear();
+    jest.mocked(saveBackupFile).mockClear();
+    toast.dismiss();
     window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
 
@@ -69,6 +71,48 @@ it('a problem stays on the screen, and is not called a backup', async () => {
     expect(screen.queryByText(/Backup (created|saved)/)).toBeNull();
     expect(screen.getByText('Never')).toBeTruthy();
     expect(localStorage.getItem('lastBackupDate')).toBeNull();
+});
+
+describe('when the user leaves the screen while the file is still being saved', () => {
+    const PROBLEM = 'The file "our money.db" is not a complete backup. Do not use it. Try again, or choose another place.';
+
+    /** Start a backup. Gives what closes the screen, what goes to another tab, and what ends the save. */
+    async function startSlowBackup() {
+        let end!: (outcome: BackupOutcome) => void;
+        jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
+        jest.mocked(saveBackupFile).mockReturnValue(new Promise((resolve) => { end = resolve; }));
+        const app = (sheet: React.ReactNode) => <>{sheet}<Toaster /></>;
+        const { rerender } = render(app(<BackupSheet isOpen onClose={() => {}} />));
+        fireEvent.click(await screen.findByRole('button', { name: 'Create Backup' }));
+        await waitFor(() => expect(saveBackupFile).toHaveBeenCalled());
+        return {
+            open: () => rerender(app(<BackupSheet isOpen onClose={() => {}} />)),
+            close: () => rerender(app(<BackupSheet isOpen={false} onClose={() => {}} />)),
+            goToAnotherTab: () => rerender(app(null)),
+            end: (outcome: BackupOutcome) => act(async () => end(outcome)),
+        };
+    }
+
+    it.each(['close', 'goToAnotherTab'] as const)('a problem is still told (%s)', async (leave) => {
+        const backup = await startSlowBackup();
+        backup[leave]();
+        await waitFor(() => expect(screen.queryByText('Backup Database')).toBeNull());
+        await backup.end({ problem: PROBLEM });
+
+        expect(await screen.findByText(PROBLEM)).toBeTruthy();
+        expect(screen.queryByText(/Backup (created|saved)/)).toBeNull();
+        expect(localStorage.getItem('lastBackupDate')).toBeNull();
+    });
+
+    it('a problem is told once, on the screen, when the user came back before the save ended', async () => {
+        const backup = await startSlowBackup();
+        backup.close();
+        backup.open();
+        await backup.end({ problem: PROBLEM });
+
+        expect((await screen.findByRole('alert')).textContent).toBe(PROBLEM);
+        expect(screen.getAllByText(PROBLEM)).toHaveLength(1);
+    });
 });
 
 describe('when Android closed the app while the save screen was open', () => {
