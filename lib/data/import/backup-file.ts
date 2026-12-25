@@ -103,14 +103,14 @@ export interface BackupContents {
     newestTransaction: string | null;
 }
 
-/** What to show the user about a backup that passed checkBackup. */
+/** What to show the user about a backup that passed checkBackup. Members are the people, without The Pot. */
 export function describeBackup(backup: TableRows[]): BackupContents {
     const transactions = liveRows(backup, 'transactions');
     const dates = transactions.map((row) => row.date).filter(Boolean).map(String).sort();
     return {
         transactionCount: transactions.length,
         accountCount: liveRows(backup, 'accounts').length,
-        memberCount: liveRows(backup, 'members').length,
+        memberCount: liveRows(backup, 'members').filter((member) => !member.is_kitty).length,
         categoryCount: liveRows(backup, 'categories').length,
         oldestTransaction: dates[0] ?? null,
         newestTransaction: dates.at(-1) ?? null,
