@@ -7,6 +7,7 @@
  *
  * The emulator tests do this on the real database and file plugins.
  */
+import { getDatabaseStats } from '@/lib/data/export/db-backup-exporter';
 import { describeBackup, readBackupFile, RestoreError } from '@/lib/data/import/backup-file';
 import { previewSafetyCopy, restoreBackup, undoLastRestore } from '@/lib/data/import/db-backup-importer';
 import { loadSafetyCopy } from '@/lib/data/import/safety-copy';
@@ -224,13 +225,22 @@ describe('a good backup', () => {
         expect(contents).toEqual({
             transactionCount: await live('transactions'),
             accountCount: await live('accounts'),
-            memberCount: await live('members'),
+            memberCount: 3,
             categoryCount: await live('categories'),
             oldestTransaction: dates.first,
             newestTransaction: dates.last,
         });
         expect(contents.transactionCount).toBeLessThan(Number(await all('transactions')));
         expect(contents.oldestTransaction).not.toBe('1999-01-01');
+    });
+
+    it('has the same number of members on the Backup and the Restore screen: the people, without The Pot', async () => {
+        const other = await otherPhone();
+        const members = (await other.query('SELECT name FROM members WHERE deleted_at IS NULL ORDER BY name')).values.map(({ name }) => name);
+        expect(members).toEqual(["Alex O'Brien", 'Kim', 'Kim', 'The Pot', 'The Pot']); // two pots
+
+        expect((await getDatabaseStats(other.asPlugin)).memberCount).toBe(3);
+        expect(describeBackup(readBackupFile(await backupOf(other))).memberCount).toBe(3);
     });
 });
 

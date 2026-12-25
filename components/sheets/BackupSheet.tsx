@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { BaseSheet } from "@/components/common/BaseSheet";
 import { Button } from "@/components/ui/button";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
@@ -16,6 +16,9 @@ interface BackupSheetProps {
     /** How a backup ended that was made before the app started again. */
     earlier?: BackupOutcome | null;
 }
+
+/** A problem is up to 20 words, too long to read in the 4 seconds a message normally stays. */
+const PROBLEM_STAYS_MS = 10_000;
 
 /** "Last backup" only changes when a file was saved. */
 function updateLastBackupDate(outcome: BackupOutcome) {
@@ -34,6 +37,13 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
         memberCount: number;
         accountCount: number;
     } | null>(null);
+
+    // Saving can take a while, and the user can close this screen or go to another tab before it ends.
+    const isOnScreen = useRef(false);
+    useEffect(() => {
+        isOnScreen.current = isOpen;
+        return () => { isOnScreen.current = false; };
+    }, [isOpen]);
 
     const isNative = isNativePlatform();
     const [choosesPlace, setChoosesPlace] = useState(false);
@@ -73,6 +83,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
             updateLastBackupDate(result);
             setOutcome(result);
             if ('saved' in result && !result.saved.notChecked) toast.success(`Backup created: ${result.saved.name}`);
+            if ('problem' in result && !isOnScreen.current) toast.error(result.problem, { duration: PROBLEM_STAYS_MS });
 
             // On web, file is already downloaded
             // On native, we can show share button

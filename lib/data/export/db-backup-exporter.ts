@@ -64,7 +64,7 @@ export async function exportDatabase(db: SQLiteDBConnection): Promise<Uint8Array
 }
 
 /**
- * Get database statistics for UI display
+ * Get database statistics for UI display. Members are the people, without The Pot.
  * @param db - SQLite database connection
  * @returns Object with transaction count and other stats
  */
@@ -78,7 +78,7 @@ export async function getDatabaseStats(db: SQLiteDBConnection): Promise<{
         const [transactions, categories, members, accounts] = await Promise.all([
             db.query('SELECT COUNT(*) as count FROM transactions WHERE deleted_at IS NULL'),
             db.query('SELECT COUNT(*) as count FROM categories WHERE deleted_at IS NULL'),
-            db.query('SELECT COUNT(*) as count FROM members WHERE deleted_at IS NULL'),
+            db.query('SELECT COUNT(*) as count FROM members WHERE deleted_at IS NULL AND is_kitty = 0'),
             db.query('SELECT COUNT(*) as count FROM accounts WHERE deleted_at IS NULL'),
         ]);
 
