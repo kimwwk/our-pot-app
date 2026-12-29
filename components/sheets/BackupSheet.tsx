@@ -37,11 +37,14 @@ function dismissEarlierMessage() {
 }
 
 /** Say in a message how a backup ended, for a user who does not have the Backup screen open. */
-function tellElsewhere(outcome: BackupOutcome) {
-    if ('problem' in outcome) return toast.error(outcome.problem, { duration: PROBLEM_STAYS_MS });
-    const { name, notChecked } = outcome.saved;
-    if (notChecked) return toast.info(`${NOT_CHECKED}: ${name}. ${COULD_NOT_CHECK} ${CHECK_UPLOAD}`, { duration: NOT_CHECKED_STAYS_MS });
-    return tellCreated(name);
+export function tellElsewhere(outcome: BackupOutcome) {
+    if ('problem' in outcome) {
+        earlierMessage = toast.error(outcome.problem, { duration: PROBLEM_STAYS_MS });
+    } else if (outcome.saved.notChecked) {
+        earlierMessage = toast.info(`${NOT_CHECKED}: ${outcome.saved.name}. ${COULD_NOT_CHECK} ${CHECK_UPLOAD}`, { duration: NOT_CHECKED_STAYS_MS });
+    } else {
+        earlierMessage = tellCreated(outcome.saved.name);
+    }
 }
 
 function tellCreated(name: string) {
@@ -99,7 +102,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
             // Save the file
             const result = await saveBackupFile(dbData, filename);
             updateLastBackupDate(result);
-            if (!showOnBackupScreen(result)) earlierMessage = tellElsewhere(result);
+            if (!showOnBackupScreen(result)) tellElsewhere(result);
             else if ('saved' in result && !result.saved.notChecked) tellCreated(result.saved.name);
 
             // On web, file is already downloaded

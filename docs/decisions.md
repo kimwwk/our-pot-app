@@ -11,17 +11,22 @@ temporary file that the first one was still being copied from.
 - `SaveFilePlugin` copies on a thread of its own. Only the answer goes through Capacitor's thread.
 - One backup at a time (`backup-progress.ts`). While one is being made, the Backup screen shows "Creating
   backup...", also after the user went to another tab and came back, and then how that backup ended.
-- A copy can outlive the page that asked for it: Android can close the app behind the save screen, and a
-  restore closes it too. So a page that starts asks the plugin to say when no copy is running
-  (`waitForCopy`), and makes no backup before that.
+- A copy can outlive the page that asked for it: Android can close the app behind the save screen. So a page
+  that starts asks the plugin to say when no copy is running (`waitForCopy`), and makes no backup before that.
 - A backup that ends while the Backup screen is closed is told in a message, also when it was saved but not
-  checked. A new backup takes that message away, or it would seem to be about the new one.
+  checked. A new backup takes that message away, or it would seem to be about the new one. After Android
+  closed the app, the Backup screen still opens by itself, but not under a form that the user has open: then
+  it is a message too.
 
 **Alternatives considered**:
 - *A temporary file with another name for each backup*: rejected. Two backups could then run at once, with
   messages that do not say which one they are about, and files left behind would add up.
 
-**Consequences**: The Android 10 test stops the process behind "Downloads" for a moment to play a slow cloud app.
+**Consequences**:
+- A place that never answers keeps the button on "Creating backup...", and no other backup can be made. That
+  ends when the user swipes the app away or force stops it, and the app does not say so. The rest of the app
+  works. There is no time limit, because a copy that was given up could still be writing.
+- The Android 10 test stops the process behind "Downloads" for a moment to play a slow cloud app.
 
 ## [2026-12-22] The page ends where the phone's keyboard starts
 

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { toast, Toaster } from 'sonner';
 import { BackupAfterRestart } from '../BackupAfterRestart';
 import { BackupSheet } from '../BackupSheet';
+import { AnimatedSheet } from '@/components/common/AnimatedSheet';
 import { earlierBackupIsSaved, onBackupSavedAfterRestart, saveBackupFile, userChoosesBackupPlace, type BackupOutcome } from '@/lib/platform/file-operations';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }));
@@ -188,6 +189,24 @@ describe('when Android closed the app while the save screen was open', () => {
         expect((await screen.findByRole('alert')).textContent).toBe('No backup was made, because the phone is full.');
         expect(screen.getAllByRole('dialog')).toHaveLength(1);
         expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create Backup' }).disabled).toBe(false);
+    });
+
+    it('does not open under a form that the user has open: a message says it, until a new backup starts', async () => {
+        const PROBLEM = 'The file "our money.db" is not a complete backup. Do not use it. Try again, or choose another place.';
+        jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
+        jest.mocked(onBackupSavedAfterRestart).mockReturnValue(() => {});
+        jest.mocked(saveBackupFile).mockResolvedValue({ saved: { name: 'our money.db', notChecked: false } });
+        const app = (screen: React.ReactNode) => <><BackupAfterRestart />{screen}<Toaster /></>;
+        const { rerender } = render(app(<AnimatedSheet isOpen onClose={() => {}} title="Add Expense">{null}</AnimatedSheet>));
+        act(() => jest.mocked(onBackupSavedAfterRestart).mock.lastCall![0]({ problem: PROBLEM }));
+        await screen.findByText(PROBLEM);
+        expect(screen.getAllByRole('dialog')).toHaveLength(1);
+        expect(screen.getByRole('dialog', { name: 'Add Expense' })).toBeTruthy();
+
+        rerender(app(<BackupSheet isOpen onClose={() => {}} />));
+        fireEvent.click(await screen.findByRole('button', { name: 'Create Backup' }));
+        await screen.findByText('Backup created successfully');
+        await waitFor(() => expect(screen.queryByText(PROBLEM)).toBeNull());
     });
 
     it('says that no backup was made', async () => {
