@@ -37,14 +37,14 @@ export function useIsMakingBackup(): boolean {
 type ShowOutcome = (outcome: BackupOutcome | null) => void;
 let openScreen: ShowOutcome | null = null;
 
-/** Each time the Backup screen opens, it starts with `earlier`. After that it shows how a new backup ends. */
-export function useOpenBackupScreen(isOpen: boolean, show: ShowOutcome, earlier: BackupOutcome | null) {
+/** Each time the Backup screen opens, it starts without a result. After that it shows how a backup ends. */
+export function useOpenBackupScreen(isOpen: boolean, show: ShowOutcome) {
     useEffect(() => {
         if (!isOpen) return;
         openScreen = show;
-        show(earlier);
+        show(null);
         return () => { if (openScreen === show) openScreen = null; };
-    }, [isOpen, show, earlier]);
+    }, [isOpen, show]);
 }
 
 /** Show how a backup ended on the Backup screen. False when the user does not have it open. */

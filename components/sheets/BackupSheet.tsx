@@ -14,8 +14,6 @@ import { oneBackupAtATime, showOnBackupScreen, useIsMakingBackup, useOpenBackupS
 interface BackupSheetProps {
     isOpen: boolean;
     onClose: () => void;
-    /** How a backup ended that was made before the app started again. */
-    earlier?: BackupOutcome | null;
 }
 
 /** A problem is up to 20 words, too long to read in the 4 seconds a message normally stays. */
@@ -56,7 +54,7 @@ export function updateLastBackupDate(outcome: BackupOutcome) {
     if ('saved' in outcome) localStorage.setItem('lastBackupDate', new Date().toISOString());
 }
 
-export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProps) {
+export function BackupSheet({ isOpen, onClose }: BackupSheetProps) {
     const { db } = useSQLite();
     const isExporting = useIsMakingBackup();
     const [outcome, setOutcome] = useState<BackupOutcome | null>(null);
@@ -70,7 +68,7 @@ export function BackupSheet({ isOpen, onClose, earlier = null }: BackupSheetProp
     } | null>(null);
 
     // Saving can take a while, and the user can close this screen or go to another tab before it ends.
-    useOpenBackupScreen(isOpen, setOutcome, earlier);
+    useOpenBackupScreen(isOpen, setOutcome);
 
     const isNative = isNativePlatform();
     const [choosesPlace, setChoosesPlace] = useState(false);

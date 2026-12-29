@@ -159,19 +159,15 @@ describe('when Android closed the app while the save screen was open', () => {
     function startAgainWith(outcome: BackupOutcome) {
         jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
         jest.mocked(onBackupSavedAfterRestart).mockReturnValue(() => {});
-        render(<BackupAfterRestart />);
-        expect(screen.queryByText('Backup Database')).toBeNull();
+        render(<><BackupAfterRestart /><Toaster /></>);
         act(() => jest.mocked(onBackupSavedAfterRestart).mock.lastCall![0](outcome));
     }
 
-    it('says that the backup was made, and changes "Last backup"', async () => {
+    it('says in a message that the backup was made, and changes "Last backup"', async () => {
         startAgainWith({ saved: { name: 'our money.db', notChecked: false } });
-        await screen.findByText('Backup created successfully');
-        await screen.findByText(`It is in the place you chose. ${UPLOAD}`);
+        await screen.findByText('Backup created: our money.db');
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-        await waitFor(() => expect(screen.queryByText('Backup Database')).toBeNull());
     });
 
     it('no new backup starts while Android is still saving that one, and an open Backup screen says how it ended', async () => {
@@ -191,17 +187,17 @@ describe('when Android closed the app while the save screen was open', () => {
         expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Create Backup' }).disabled).toBe(false);
     });
 
-    it('does not open under a form that the user has open: a message says it, until a new backup starts', async () => {
+    it('leaves a form that the user has open as it is: a message says it, until a new backup starts', async () => {
         const PROBLEM = 'The file "our money.db" is not a complete backup. Do not use it. Try again, or choose another place.';
         jest.mocked(userChoosesBackupPlace).mockResolvedValue(true);
         jest.mocked(onBackupSavedAfterRestart).mockReturnValue(() => {});
         jest.mocked(saveBackupFile).mockResolvedValue({ saved: { name: 'our money.db', notChecked: false } });
         const app = (screen: React.ReactNode) => <><BackupAfterRestart />{screen}<Toaster /></>;
-        const { rerender } = render(app(<AnimatedSheet isOpen onClose={() => {}} title="Add Expense">{null}</AnimatedSheet>));
+        const { rerender } = render(app(<AnimatedSheet isOpen onClose={() => {}} title="Add Expense"><input aria-label="Merchant" autoFocus /></AnimatedSheet>));
         act(() => jest.mocked(onBackupSavedAfterRestart).mock.lastCall![0]({ problem: PROBLEM }));
         await screen.findByText(PROBLEM);
-        expect(screen.getAllByRole('dialog')).toHaveLength(1);
-        expect(screen.getByRole('dialog', { name: 'Add Expense' })).toBeTruthy();
+        expect(screen.getAllByRole('dialog')).toEqual([screen.getByRole('dialog', { name: 'Add Expense' })]);
+        expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Merchant' }));
 
         rerender(app(<BackupSheet isOpen onClose={() => {}} />));
         fireEvent.click(await screen.findByRole('button', { name: 'Create Backup' }));
@@ -209,10 +205,10 @@ describe('when Android closed the app while the save screen was open', () => {
         await waitFor(() => expect(screen.queryByText(PROBLEM)).toBeNull());
     });
 
-    it('says that no backup was made', async () => {
+    it('says in a message that no backup was made', async () => {
         startAgainWith({ problem: 'No backup was made, because you did not save the file.' });
-        expect((await screen.findByRole('alert')).textContent).toBe('No backup was made, because you did not save the file.');
-        await screen.findByText('Never');
+        await screen.findByText('No backup was made, because you did not save the file.');
+        expect(screen.queryByRole('dialog')).toBeNull();
         expect(localStorage.getItem('lastBackupDate')).toBeNull();
     });
 });
