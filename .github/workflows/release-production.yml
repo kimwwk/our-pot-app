@@ -215,6 +215,14 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      # The Data safety answers on Google Play depend on this. The script is the one of the
+      # develop commit that started the run: the beta's commit may have an older one, which
+      # cannot read an AAB.
+      - name: Check the app asks for no advertising permission
+        run: |
+          git show "$GITHUB_SHA:e2e/android/check-ad-permissions.sh" > "$RUNNER_TEMP/check-ad-permissions.sh"
+          bash "$RUNNER_TEMP/check-ad-permissions.sh" android/app/build/outputs/bundle/release/app-release.aab
+
       - name: Read built version
         id: version
         working-directory: android

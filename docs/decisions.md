@@ -320,6 +320,7 @@ using it has to be declared to Google on a separate page.
   ([two settings](https://firebase.google.com/docs/analytics/android/configure-data-collection)).
 - The Android smoke test reads the permissions of the APK it built and fails if an advertising
   permission is there. A library update can bring one back without any change in our own manifest.
+  Release Beta and Release Production run the same check on the AAB, before the upload to Google Play.
 
 **Alternatives considered**:
 - *Only remove the permission*: rejected. The library would still ask for the ID and get zeros.
