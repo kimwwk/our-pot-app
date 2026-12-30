@@ -18,7 +18,8 @@ build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 if [[ $app == *.aab ]]; then
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
-    unzip -q "$app" base/manifest/AndroidManifest.xml base/resources.pb -d "$work"
+    unzip -q "$app" base/manifest/AndroidManifest.xml base/resources.pb -d "$work" \
+        || { echo "::error::Could not read $app."; exit 1; }
     apk=$work/app.apk
     zip -qj "$apk" "$work/base/manifest/AndroidManifest.xml" "$work/base/resources.pb"
 fi
