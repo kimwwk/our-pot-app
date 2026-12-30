@@ -33,6 +33,13 @@ import java.util.concurrent.TimeoutException;
 public class SaveFilePlugin extends Plugin {
 
     /**
+     * Copies one file at a time. Not with execute(): that is the one thread on which every plugin
+     * works, the database too, and a slow cloud app would hold up the whole app. Static, because
+     * Android can close the app's screen during a copy and open a new one, with a new plugin.
+     */
+    private static final ExecutorService COPIER = Executors.newSingleThreadExecutor();
+
+    /**
      * Options: `path`, the file:// address of the file, and `name`, the name to suggest. Pass the
      * address and not the content: Android keeps the options while its screen is open, and closes
      * the app when they are too big.
@@ -64,10 +71,23 @@ public class SaveFilePlugin extends Plugin {
             call.resolve();
             return;
         }
-        execute(() -> copy(call, chosen.getData()));
+        COPIER.execute(() -> {
+            Runnable answer = copy(call, chosen.getData());
+            execute(answer); // only the copy is slow, and Capacitor's lists of calls are not made for two threads
+        });
     }
 
-    private void copy(PluginCall call, Uri target) {
+    /**
+     * Answers when no file is being copied. A copy goes on without the page that asked for it, for
+     * example after Android closed the app behind the save screen. That answer comes first.
+     */
+    @PluginMethod
+    public void waitForCopy(PluginCall call) {
+        COPIER.execute(() -> execute(() -> call.resolve()));
+    }
+
+    /** Returns what gives the page its answer. */
+    private Runnable copy(PluginCall call, Uri target) {
         ContentResolver resolver = getContext().getContentResolver();
         File source = new File(Uri.parse(call.getString("path")).getPath());
         boolean opened = false;
@@ -80,24 +100,23 @@ public class SaveFilePlugin extends Plugin {
                 out.write(buffer, 0, length);
             }
         } catch (IOException | RuntimeException e) {
-            if (opened) rejectNotComplete(call, target, e);
-            else call.reject("The chosen file could not be opened: " + e.getMessage(), "NOT_OPENED", e);
-            return;
+            if (opened) return notComplete(call, target, e);
+            return () -> call.reject("The chosen file could not be opened: " + e.getMessage(), "NOT_OPENED", e);
         }
 
         Boolean same = holdsTheSame(source, target);
         // Another app, such as Google Drive, may still be working on the file: then this is not known.
         boolean onThisPhone = String.valueOf(target.getAuthority()).startsWith("com.android.");
         if (Boolean.FALSE.equals(same) && onThisPhone) {
-            rejectNotComplete(call, target, new IOException("The file is not the same when it is read back"));
-            return;
+            return notComplete(call, target, new IOException("The file is not the same when it is read back"));
         }
-        call.resolve(new JSObject().put("name", nameOf(call, target)).put("checked", Boolean.TRUE.equals(same)));
+        JSObject file = new JSObject().put("name", nameOf(call, target)).put("checked", Boolean.TRUE.equals(same));
+        return () -> call.resolve(file);
     }
 
-    private void rejectNotComplete(PluginCall call, Uri target, Exception reason) {
+    private Runnable notComplete(PluginCall call, Uri target, Exception reason) {
         JSObject file = new JSObject().put("name", nameOf(call, target));
-        call.reject("The file is not complete: " + reason.getMessage(), "NOT_COMPLETE", reason, file);
+        return () -> call.reject("The file is not complete: " + reason.getMessage(), "NOT_COMPLETE", reason, file);
     }
 
     /** Read both files and compare them. Null when the place does not let the app read the file. */

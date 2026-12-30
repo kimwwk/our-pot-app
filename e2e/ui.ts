@@ -3,8 +3,16 @@
  */
 import { expect, type Page } from '@playwright/test';
 
+interface Expense { amount: string; merchant: string; category: string }
+
 /** Add an expense from the home screen, the way a person does it. */
-export async function addExpense(page: Page, expense: { amount: string; merchant: string; category: string }) {
+export async function addExpense(page: Page, expense: Expense) {
+    await fillInExpense(page, expense);
+    await saveExpense(page);
+}
+
+/** Fill in the form for an expense, up to the button that saves it. */
+export async function fillInExpense(page: Page, expense: Expense) {
     await page.getByRole('button', { name: /Expense/ }).click();
     for (const key of expense.amount) {
         await page.getByRole('button', { name: key, exact: true }).click();
@@ -14,6 +22,9 @@ export async function addExpense(page: Page, expense: { amount: string; merchant
     await page.getByRole('button', { name: /Category/ }).click();
     await page.getByRole('button', { name: new RegExp(expense.category) }).click();
     await expect(page.getByRole('button', { name: new RegExp(`Category.*${expense.category}`) })).toBeVisible();
+}
+
+export async function saveExpense(page: Page) {
     await page.getByRole('button', { name: 'Save Expense' }).click();
     await expect(page.getByRole('dialog')).toBeHidden();
 }

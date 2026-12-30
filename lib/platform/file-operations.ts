@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 /** Android's own "save" screen. What it answers is explained in android/app/src/main/java/com/ourpot/app/SaveFilePlugin.java. */
 const SaveFile = registerPlugin<{
     save(options: { path: string; name: string }): Promise<SaveFileAnswer>;
+    waitForCopy(): Promise<void>;
 }>('SaveFile');
 type SaveFileAnswer = { name?: string; checked?: boolean } | undefined;
 type SaveFileError = { message?: string; code?: string; data?: { name?: string } };
@@ -142,6 +143,15 @@ export function onBackupSavedAfterRestart(listener: (outcome: BackupOutcome) => 
         listener(error ? problemOf(error) : outcomeOf(data));
     });
     return () => void listening.then((handle) => handle.remove());
+}
+
+/**
+ * Wait until Android has saved the backup from before the app was closed and opened again, if there is
+ * one. It is still reading the temporary copy, which a new backup would replace.
+ */
+export async function earlierBackupIsSaved(): Promise<void> {
+    if (!isNativePlatform()) return;
+    await SaveFile.waitForCopy().catch((error) => console.error('Failed to wait for the earlier backup:', error));
 }
 
 async function deleteTemporaryBackup() {

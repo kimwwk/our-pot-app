@@ -1,5 +1,34 @@
 # Architecture & Design Decisions
 
+## [2026-12-25] A slow backup does not hold up the app, and there is one at a time
+
+**Context**: On Android 10 and older the app copies a backup to the place the user chose (see 2026-12-19).
+It did that on the one thread that Capacitor has for all plugins, the database too. With a slow cloud app,
+nothing could be read or saved until the copy ended. That also kept a second backup from replacing the
+temporary file that the first one was still being copied from.
+
+**Decision**:
+- `SaveFilePlugin` copies on a thread of its own. Only the answer goes through Capacitor's thread.
+- One backup at a time (`backup-progress.ts`). While one is being made, the Backup screen shows "Creating
+  backup...", also after the user went to another tab and came back, and then how that backup ended.
+- A copy can outlive the page that asked for it: Android can close the app behind the save screen. So a page
+  that starts asks the plugin to say when no copy is running (`waitForCopy`), and makes no backup before that.
+- A backup that ends while the Backup screen is closed is told in a message, also when it was saved but not
+  checked. A new backup takes that message away, or it would seem to be about the new one. This is the same
+  after Android closed the app: the Backup screen never opens by itself.
+
+**Alternatives considered**:
+- *A temporary file with another name for each backup*: rejected. Two backups could then run at once, with
+  messages that do not say which one they are about, and files left behind would add up.
+- *Open the Backup screen with the result after Android closed the app*, as before: rejected. The app no longer
+  stands still until the result comes, so the user can be in a form by then. The screen opened under it, unseen,
+  and took the taps.
+
+**Consequences**:
+- With a place that never answers, the button stays on "Creating backup..." until Android ends the app, and the
+  app does not say so. There is no time limit, because a copy that was given up could still be writing.
+- The Android 10 test stops the process behind "Downloads" for a moment to play a slow cloud app.
+
 ## [2026-12-22] The page ends where the phone's keyboard starts
 
 **Context**: The keyboard covered the text box in use (BUG-001). The app draws behind the status bar: the
@@ -269,7 +298,7 @@ does not have one. The app can be installed from Android 7.
 - Without a file the screen says that no backup was made, and why. It only calls a file incomplete, by its
   name, when the app had started to write to it: another file the user sees may be a good backup.
 - Android can close the app while its save screen is open. Android then still hands the file to the app when
-  it starts again, and the app opens the Backup screen with the result (`BackupAfterRestart.tsx`).
+  it starts again, and the app tells the result in a message (`BackupAfterRestart.tsx`).
 - Capacitor has no plugin for the save screen, so the app has a small one of its own
   (`SaveFilePlugin.java`). It copies the file from the app's cache, and the app then deletes that copy.
 - Nothing changes on Android 11 and newer. The file plugin itself tells the app whether it may write to

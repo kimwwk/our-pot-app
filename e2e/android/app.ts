@@ -106,6 +106,24 @@ export async function closeInBackground(device: AndroidDevice) {
     await expect.poll(() => appWebViews(device).length, { timeout: 30_000 }).toBe(0);
 }
 
+/** What runs behind "Downloads" on Android's own screens, up to Android 10. */
+const DOWNLOADS = 'android.process.media';
+
+/**
+ * Do something while "Downloads" gives no answer, like a cloud app that waits for a slow connection.
+ * Android can still show its screens, but whoever opens a file there waits until this is over.
+ */
+export async function whileDownloadsIsSlow(device: AndroidDevice, task: () => Promise<void>) {
+    // The emulator's Android lets a test be root. The state is T while a process is stopped.
+    const signal = async (name: 'STOP' | 'CONT') => (await device.shell(`pid=$(pidof ${DOWNLOADS}); su 0 kill -${name} $pid; ps -o S= -p $pid`)).toString().trim();
+    expect(await signal('STOP'), `the state of ${DOWNLOADS}`).toBe('T');
+    try {
+        await task();
+    } finally {
+        await signal('CONT');
+    }
+}
+
 function appWebViews(device: AndroidDevice) {
     return device.webViews().filter((webView) => webView.pkg() === APP_ID);
 }

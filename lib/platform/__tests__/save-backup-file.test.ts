@@ -4,12 +4,13 @@
  */
 import { App, type RestoredListenerEvent } from '@capacitor/app';
 import { Filesystem } from '@capacitor/filesystem';
-import { onBackupSavedAfterRestart, saveBackupFile } from '../file-operations';
+import { earlierBackupIsSaved, onBackupSavedAfterRestart, saveBackupFile } from '../file-operations';
 
 const mockSaveScreen = jest.fn();
+const mockWaitForCopy = jest.fn();
 jest.mock('@capacitor/core', () => ({
     Capacitor: { isNativePlatform: () => true },
-    registerPlugin: () => ({ save: (options: unknown) => mockSaveScreen(options) }),
+    registerPlugin: () => ({ save: (options: unknown) => mockSaveScreen(options), waitForCopy: () => mockWaitForCopy() }),
 }));
 jest.mock('@capacitor/app', () => ({ App: { addListener: jest.fn() } }));
 jest.mock('@capacitor/share', () => ({ Share: {} }));
@@ -98,6 +99,23 @@ describe('when Android closed the app while the save screen was open', () => {
     it.each(ANSWERS)('%s', async (_, answer, outcome) => {
         expect(await startAgainWith(answer)).toEqual([[outcome]]);
         expect(phone.deleteFile.mock.calls).toEqual([[TEMPORARY_COPY]]);
+    });
+
+    it('waits until Android has saved the file', async () => {
+        let end!: () => void;
+        mockWaitForCopy.mockReturnValue(new Promise<void>((resolve) => { end = resolve; }));
+        const saved = jest.fn();
+        const waiting = earlierBackupIsSaved().then(saved);
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(saved).not.toHaveBeenCalled();
+        end();
+        await waiting;
+        expect(saved).toHaveBeenCalled();
+    });
+
+    it('does not wait for ever when Android cannot say it', async () => {
+        mockWaitForCopy.mockRejectedValue(new Error('not implemented'));
+        await earlierBackupIsSaved();
     });
 
     it('leaves the answer of another screen alone', async () => {

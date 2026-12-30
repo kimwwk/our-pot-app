@@ -1,13 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { BackupSheet } from "./BackupSheet";
-import { onBackupSavedAfterRestart, type BackupOutcome } from "@/lib/platform/file-operations";
+import { useEffect } from "react";
+import { oneBackupAtATime, showOnBackupScreen } from "./backup-progress";
+import { tellElsewhere, updateLastBackupDate } from "./BackupSheet";
+import { earlierBackupIsSaved, onBackupSavedAfterRestart } from "@/lib/platform/file-operations";
 
-/** Opens the Backup screen with the result when Android closed the app while the user was saving the file. */
+/** Android can close the app while the user is saving a backup. Once the app runs again, this tells how that backup ended. */
 export function BackupAfterRestart() {
-    const [outcome, setOutcome] = useState<BackupOutcome | null>(null);
-    useEffect(() => onBackupSavedAfterRestart(setOutcome), []);
+    useEffect(() => onBackupSavedAfterRestart((ended) => {
+        updateLastBackupDate(ended);
+        // Never opens the Backup screen: the user can be doing something else by now, and it would take their taps.
+        if (!showOnBackupScreen(ended)) tellElsewhere(ended);
+    }), []);
+    useEffect(() => void oneBackupAtATime(earlierBackupIsSaved), []);
 
-    return <BackupSheet isOpen={outcome !== null} onClose={() => setOutcome(null)} earlier={outcome} />;
+    return null;
 }
