@@ -195,3 +195,49 @@ test('saving an edit that leaves the amount alone keeps a yen amount stored with
     expect(await amountOf('tx-top-up')).toBe(1000000);
     expect(await wrongBalances(page)).toEqual([]);
 });
+
+test('totals of a yen pot are the sum of the entries on screen, also with amounts saved with decimals', async ({ page }) => {
+    await openApp(page);
+    // Typed while the pot was in pounds, then the pot became a yen pot: ¥1,000.40 twice, and ¥200.40 twice.
+    const [account] = await query(page, 'SELECT id FROM accounts');
+    const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+    const stamp = new Date().toISOString();
+    const today = stamp.slice(0, 10);
+    const entry = (name: string, type: string, amount: number, status = 'completed') => `('tx-${name}', '${account.id}', 'member-haruto',
+        ${type === 'EXPENSE' ? `'${groceries.id}'` : 'NULL'}, '${type}', ${amount}, '${name}', '${name}', '${today}', '${status}', '${stamp}', '${stamp}')`;
+    await execute(page, `
+        UPDATE accounts SET currency = 'JPY';
+        INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
+            VALUES ('member-haruto', '${account.id}', 'Haruto', 'member', 0, '${stamp}', '${stamp}');
+        INSERT INTO transactions (id, account_id, member_id, category_id, type, amount, merchant, description, date, status, created_at, updated_at) VALUES
+            ${[
+                entry('First top-up', 'DEPOSIT', 100040), entry('Second top-up', 'DEPOSIT', 100040), entry('Third top-up', 'DEPOSIT', 50000),
+                entry('Lunch', 'EXPENSE', 20040, 'pending_reimbursement'), entry('Taxi', 'EXPENSE', 20040, 'pending_reimbursement'),
+            ].join(', ')};
+    `);
+    await page.reload();
+    await openApp(page);
+
+    // ¥1,000 + ¥1,000 + ¥500 put in, ¥200 + ¥200 spent.
+    const main = page.getByRole('main');
+    await expect(balanceHeading(page)).toHaveText('¥2,100');
+    await expect(main.getByText('Total Funded').locator('..')).toContainText('+¥2,500');
+    await expect(main.getByText('Total Spent').locator('..')).toContainText('-¥400');
+    await expect(main.getByText('¥2,100 remaining')).toBeVisible();
+    await expect(main.getByText('To be paid back ¥400')).toBeVisible();
+    await page.getByRole('button', { name: /Current Pot/ }).click();
+    await expect(page.getByText('JP¥2,100 · 1 member')).toBeVisible();
+
+    await page.goto('/transactions');
+    await expect(main.getByText('+¥1,000')).toHaveCount(2);
+    await expect(main.getByText('-¥200')).toHaveCount(2);
+    await expect(main.getByText('Funded', { exact: true }).locator('..')).toContainText('+¥2,500');
+    await expect(main.getByText('Spent', { exact: true }).locator('..')).toContainText('-¥400');
+    await expect(main.getByText('Balance', { exact: true }).locator('..')).toContainText('¥2,100');
+
+    await page.goto('/settings');
+    await page.getByRole('button', { name: /Manage Members/ }).click();
+    await page.getByText('Haruto', { exact: true }).click();
+    await expect(page.getByRole('dialog').getByText('Contributed').locator('..')).toContainText('¥2,500');
+    await expect(page.getByRole('button', { name: 'Reimburse ¥400' })).toBeVisible();
+});

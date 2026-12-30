@@ -97,9 +97,9 @@ it.each<[string, Entry[], { ken: string; balance: number }]>([
         { ken: 'KeKen¥3,000', balance: 0 }],
     ['needs to top up, with two expenses to be paid back', [topUp(1_000), kenPaid(2_000, 'pending_reimbursement'), kenPaid(1_000, 'pending_reimbursement'), potPaid(9_000)],
         { ken: 'KeKenLow¥1,000Needs to top up ¥2,000After taking off ¥3,000 they paid', balance: -2_000 }],
-    // ¥0.40 left from before the pot switched to yen, all in Ken's share.
-    ['owes less than half a yen', [potPaid(0.4)],
-        { ken: 'KeKen¥0', balance: -0.4 }],
+    // ¥0.40 from before the pot switched to yen reads ¥0 in the list, so nobody owes anything for it.
+    ['an expense of less than half a yen', [potPaid(0.4)],
+        { ken: 'KeKen¥0', balance: 0 }],
 ])('%s', async (_case, entries, expected) => {
     await add([['Mina', 'DEPOSIT', 10_000], ...entries]);
 
