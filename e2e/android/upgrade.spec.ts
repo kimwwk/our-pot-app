@@ -129,6 +129,8 @@ test('every record made with the baseline build survives installing the candidat
         await testInfo.attach('schema-upgraded.json', { body: JSON.stringify(upgradedSchema, null, 2), contentType: 'application/json' });
         await testInfo.attach('schema-fresh-install.json', { body: JSON.stringify(freshSchema, null, 2), contentType: 'application/json' });
         expect(upgradedSchema).toEqual(freshSchema);
+        // The next test starts with the baseline: a crash of the candidate then would be taken for the baseline's.
+        await uninstall(device);
     });
 });
 

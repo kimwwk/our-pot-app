@@ -63,17 +63,17 @@ export async function findCrash(): Promise<Error | undefined> {
     return lines.length > 0 ? new Error(`${APP_ID} crashed or stopped responding. Android logged:\n${lines.join('\n')}`) : undefined;
 }
 
-/** Like findCrash(), for after a test. Every test starts the app, and Android logs that as events. */
-async function findCrashAfterTest(): Promise<Error | undefined> {
+/** Like findCrash(), for after a test. Every test that is not skipped starts the app, and Android logs that as events. */
+async function findCrashAfterTest(testInfo: TestInfo): Promise<Error | undefined> {
     const crash = await findCrash();
-    if (!crash && (await readLog('events')).length === 0) throw new Error("Android's events log is empty after this test, so it cannot show whether the app crashed.");
+    if (!crash && testInfo.status !== 'skipped' && (await readLog('events')).length === 0) throw new Error("Android's events log is empty after this test, so it cannot show whether the app crashed.");
     return crash;
 }
 
 /** Call after each test. Does nothing when the test passed and the app did not crash. */
 export async function failOnCrashAndSaveDiagnostics(testInfo: TestInfo) {
     // A log that cannot be read does not show that all is well, so that fails the test too.
-    const crash = await findCrashAfterTest().catch((error: Error) => error);
+    const crash = await findCrashAfterTest(testInfo).catch((error: Error) => error);
     if (!crash && testInfo.status === testInfo.expectedStatus) return;
     for (const [name, command] of Object.entries(REPORTS)) {
         // One report that cannot be read must not cost the others.

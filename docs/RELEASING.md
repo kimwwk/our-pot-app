@@ -86,7 +86,8 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
    backup of the baseline, after an update and on a new phone (about 7 minutes).
    A crash of the new version fails the check, also when the app opens again after
    it. A crash of the old version is attached to the report but does not fail the
-   check, because the new version cannot fix it.
+   check, because the new version cannot fix it. It only fails the check when the
+   test cannot go on after it.
    If it fails, do not cut the beta; the run's report artifact lists the records.
 3. Run it:
    - GitHub → Actions → **Release Beta (Play internal testing)** → Run workflow →
