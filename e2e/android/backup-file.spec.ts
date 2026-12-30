@@ -164,7 +164,7 @@ test('when Android closes the app behind the save screen, the app still says how
         // The message about a saved file is gone after 4 seconds, too soon to wait for while the app starts.
         await expect.poll(() => page.evaluate(() => localStorage.getItem('lastBackupDate'))).not.toBeNull();
         await expect(page.getByRole('dialog')).toBeHidden();
-        const name = (await device.shell('ls -t /sdcard/Download')).toString().split('\n')[0];
+        const name = (await device.shell('ls -1t /sdcard/Download')).toString().split('\n')[0];
         expect(name).toMatch(FILE_NAME);
         expect(await readPhoneFile(`Download/${name}`)).toEqual(JSON.parse(everything.toString()));
         await expectNoTemporaryCopy();
