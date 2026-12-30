@@ -84,6 +84,9 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
    installs develop over it like a Play update and fails if any record changed or
    went missing. It checks the same for a phone where Android put back its own
    backup of the baseline, after an update and on a new phone (about 7 minutes).
+   A crash of the new version fails the check, also when the app opens again after
+   it. A crash of the old version is attached to the report but does not fail the
+   check, because the new version cannot fix it.
    If it fails, do not cut the beta; the run's report artifact lists the records.
 3. Run it:
    - GitHub → Actions → **Release Beta (Play internal testing)** → Run workflow →

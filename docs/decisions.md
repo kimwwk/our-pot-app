@@ -17,7 +17,8 @@ to fail it, but would not say in which test the app crashed.
 **Consequences**:
 - Crashes of other apps, and Android closing our app for another reason (`DEPENDENCY DIED`, low memory), do not
   fail a test.
-- In the upgrade check, a crash of the old version fails it too.
+- In the upgrade check, a crash of the old version is only attached to the report: the new version cannot fix it,
+  and it would block a beta.
 - A new spec must call `failOnCrashAndSaveDiagnostics()` after each test. If it does not, a crash still fails the
   run at the end.
 

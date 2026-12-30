@@ -36,7 +36,8 @@ export async function keepWholeLog() {
     await adb(['logcat', '-G', '16M', '-b', LOG_BUFFERS]);
 }
 
-const APP_PROCESS = APP_ID.replace(/\./g, '\\.');
+/** The app itself, or another process of it, such as com.ourpot.app:name. */
+const APP_PROCESS = `${APP_ID.replace(/\./g, '\\.')}(:[^\\s,]+)?`;
 /** Android logs one such line for each crash, and for each time an app stopped responding (an ANR). */
 const CRASH_EVENT = new RegExp(`am_(crash|anr) *: \\[\\d+,\\d+,${APP_PROCESS},`);
 /** The line of a stack trace that names the app: the first for a crash in Java, the second in native code. */
@@ -47,11 +48,14 @@ export async function forgetCrashes() {
     await adb(['logcat', '-c', '-b', 'crash,events']);
 }
 
+async function readLog(buffer: 'events' | 'crash'): Promise<string[]> {
+    return (await adb(['logcat', '-d', '-v', 'threadtime', '-b', buffer])).toString().split('\n').filter(Boolean);
+}
+
 /** An error with what Android logged, if the app crashed or stopped responding. Other apps do not count. */
 export async function findCrash(): Promise<Error | undefined> {
-    const readLog = async (...what: string[]) => (await adb(['logcat', '-d', '-v', 'threadtime', ...what])).toString().split('\n');
-    const events = (await readLog('-b', 'events')).filter((line) => CRASH_EVENT.test(line));
-    const traces = await readLog('-b', 'crash');
+    const events = (await readLog('events')).filter((line) => CRASH_EVENT.test(line));
+    const traces = await readLog('crash');
     // The other lines of a stack trace come from the same process: the third column.
     const loggedBy = (line: string) => line.split(/\s+/)[2];
     const crashed = new Set(traces.filter((line) => CRASH_TRACE.test(line)).map(loggedBy));
@@ -59,10 +63,17 @@ export async function findCrash(): Promise<Error | undefined> {
     return lines.length > 0 ? new Error(`${APP_ID} crashed or stopped responding. Android logged:\n${lines.join('\n')}`) : undefined;
 }
 
+/** Like findCrash(), for after a test. Every test starts the app, and Android logs that as events. */
+async function findCrashAfterTest(): Promise<Error | undefined> {
+    const crash = await findCrash();
+    if (!crash && (await readLog('events')).length === 0) throw new Error("Android's events log is empty after this test, so it cannot show whether the app crashed.");
+    return crash;
+}
+
 /** Call after each test. Does nothing when the test passed and the app did not crash. */
 export async function failOnCrashAndSaveDiagnostics(testInfo: TestInfo) {
     // A log that cannot be read does not show that all is well, so that fails the test too.
-    const crash = await findCrash().catch((error: Error) => error);
+    const crash = await findCrashAfterTest().catch((error: Error) => error);
     if (!crash && testInfo.status === testInfo.expectedStatus) return;
     for (const [name, command] of Object.entries(REPORTS)) {
         // One report that cannot be read must not cost the others.
