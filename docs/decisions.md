@@ -267,7 +267,8 @@ Also, a proposal the user rejected stayed saved as `pending_approval`.
   cannot be stopped, an error is not shown, and a note the user writes ends it.
 - An approval that could not be saved is always said, whatever the AI does next: it can correct the
   suggestion, drop it, or keep failing. This stays until the user approves again or does something else,
-  also if they were in another tab when it failed.
+  also if they were in another tab when it failed. It is said only in the pot that was open when they
+  tapped Approve.
 - "Couldn't draft that, try rephrasing" does not show after a decision that was carried out: what the
   user decided on was drafted.
 - While the AI works on anything else there is a Stop button, because a request can hang for as long as

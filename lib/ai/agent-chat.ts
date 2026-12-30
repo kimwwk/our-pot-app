@@ -21,6 +21,8 @@ export interface UserStep {
   /** "closed": the card had nothing left to approve, and the user closed it. */
   did: "wrote_note" | "asked_for_changes" | "approved" | "approval_failed" | "rejected" | "closed";
   words?: string;
+  /** With "approval_failed": the pot that was open when the user tapped Approve. */
+  potId?: string;
 }
 
 /** Steps after which the user has nothing more to do. */
@@ -160,6 +162,11 @@ export class AgentChat {
   /** Whether the last thing the user did was an approval that could not be saved. */
   approvalFailed(): boolean {
     return this.lastStep?.did === "approval_failed";
+  }
+
+  /** What the user did last, for the tab in this pot. An approval that could not be saved is said only in the pot where it failed. */
+  lastStepIn(potId: string): UserStep | null {
+    return this.approvalFailed() && this.lastStep?.potId !== potId ? null : this.lastStep;
   }
 
   /**

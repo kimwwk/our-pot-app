@@ -128,6 +128,12 @@ const noButton = (name: string) => expect(screen.queryByRole('button', { name })
 const NOTE_IS_BACK = 'Your note is back in the text field. Tap Parse to send it again.';
 const IS_SAVED = 'The changes you approved are saved.';
 
+async function openPot(name: string) {
+    fireEvent.click(screen.getByRole('button', { name: /Current Pot/ }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(name) }));
+    await screen.findByRole('button', { name: new RegExp(`Current Pot ${name}`) });
+}
+
 describe('a card the user left and came back to', () => {
     it('Request Changes: the AI gets the message, and the next card shows the new suggestion', async () => {
         await comeBackToTheCard();
@@ -255,11 +261,7 @@ describe('a user who opens another pot', () => {
         await createPot(db.asPlugin, { name: 'Trip', emoji: '✈️', currency: 'JPY' });
     });
 
-    async function openTrip() {
-        fireEvent.click(screen.getByRole('button', { name: /Current Pot/ }));
-        fireEvent.click(await screen.findByRole('button', { name: /Trip/ }));
-        await screen.findByRole('button', { name: /Current Pot Trip/ });
-    }
+    const openTrip = () => openPot('Trip');
     const potOf = async (description: string) =>
         (await rows(`SELECT a.name FROM transactions t JOIN accounts a ON a.id = t.account_id WHERE t.description = '${description}'`)).map((pot) => pot.name);
     const add = (amount: number, description: string): Call =>
@@ -822,6 +824,156 @@ describe('an approval that fails', () => {
         await tabSays(IS_SAVED);
         tabDoesNotSay(/could not be saved/);
         expect(await coffee()).toBe(550);
+    });
+
+    describe('because the phone cannot write, and then the user starts something new: the old error is gone', () => {
+        const oldErrorIsGone = () => tabDoesNotSay(/Critical error/, /could not be saved/);
+
+        beforeEach(async () => {
+            await comeBackToTheCard();
+            jest.spyOn(db, 'executeSet').mockImplementationOnce(() => Promise.reject(new Error('database or disk is full')));
+        });
+
+        it('with a new note, while the AI works on it and when it answers without a card', async () => {
+            ai.willAnswer(says('The phone has no space left.'));
+            fireEvent.click(await card());
+            await wait(600); // the time after which a failed proposal is the AI's to correct
+            await tabSays(`${NOT_SAVED} Critical error occurred`);
+            const answer = ai.hold();
+            ai.willAnswer(says('How much was the tea?'));
+
+            await write('Tea');
+
+            await tabSays('AI is building a changeset');
+            oldErrorIsGone();
+            await answer();
+            await tabSays('Nothing is waiting for your approval.');
+            oldErrorIsGone();
+        });
+
+        it('with Request Changes on the corrected card', async () => {
+            ai.willAnswer(calls(changeCoffee(6), confirm));
+            fireEvent.click(await card());
+            await tabSays(`${NOT_SAVED} Awaiting your approval`);
+            const answer = ai.hold();
+            ai.willAnswer(says('Which coffee do you mean?'));
+
+            requestChanges('The other coffee');
+
+            await tabSays('AI is building a changeset');
+            oldErrorIsGone();
+            await answer();
+            await tabSays('Nothing is waiting for your approval.');
+            oldErrorIsGone();
+        });
+    });
+
+    describe('is said only in the pot where it failed', () => {
+        const notSaidHere = () => tabDoesNotSay(/could not be saved/, /Critical error/, /recovering from error/);
+
+        beforeEach(async () => {
+            await createPot(db.asPlugin, { name: 'Trip', emoji: '✈️', currency: 'JPY' });
+        });
+
+        it('when the AI dropped its draft, also after leaving the tab in the other pot', async () => {
+            const tab = await comeBackToTheCard();
+            ai.willAnswer(calls(['resetChangeSet', {}]), says('The entry was changed.'));
+            await approveInVain();
+            await waitFor(() => expect(boxes()).toEqual([NOT_SAVED]));
+
+            await openPot('Trip');
+
+            await tabSays('Parsed entries will appear here for review');
+            expect(boxes()).toEqual([]);
+            tab.leave();
+            tab.comeBack();
+            await tabSays('Parsed entries will appear here for review');
+            expect(boxes()).toEqual([]);
+            await openPot('Home pot');
+            await tabSays(NOT_SAVED);
+        });
+
+        it('when the phone cannot write and the AI only says something', async () => {
+            await comeBackToTheCard();
+            jest.spyOn(db, 'executeSet').mockImplementationOnce(() => Promise.reject(new Error('database or disk is full')));
+            ai.willAnswer(says('The phone has no space left.'));
+            fireEvent.click(await card());
+            await tabSays(`${NOT_SAVED} Critical error occurred`);
+
+            await openPot('Trip');
+
+            await tabSays('Nothing is waiting for your approval.');
+            notSaidHere();
+            await openPot('Home pot');
+            await tabSays(`${NOT_SAVED} Critical error occurred`);
+        });
+
+        it('when the AI corrects it', async () => {
+            await comeBackToTheCard();
+            const answer = ai.hold();
+            ai.willAnswer(calls(changeCoffee(5.5), confirm));
+            await approveInVain();
+            await tabSays(`${NOT_SAVED} AI is recovering from error`);
+
+            await openPot('Trip');
+
+            await tabSays('AI is building a changeset');
+            notSaidHere();
+            await answer();
+            await card();
+            await tabSays('Awaiting your approval');
+            notSaidHere();
+            await openPot('Home pot');
+            await tabSays(`${NOT_SAVED} Awaiting your approval`);
+        });
+
+        it('when the AI could not be reached after it', async () => {
+            await comeBackToTheCard();
+            ai.willAnswer(offline());
+            await approveInVain();
+            await tabSays('The AI could not be reached.');
+            await tabSays(NOT_SAVED);
+
+            await openPot('Trip');
+
+            await tabSays('The AI could not be reached.');
+            notSaidHere();
+            await openPot('Home pot');
+            await tabSays(NOT_SAVED);
+        });
+
+        it('also when the user is in the other pot by the time it fails', async () => {
+            await comeBackToTheCard();
+            ai.willAnswer(calls(['resetChangeSet', {}]), says('The phone has no space left.'));
+            let fail = () => {};
+            jest.spyOn(db, 'executeSet').mockImplementationOnce(() => new Promise((_, reject) => {
+                fail = () => reject(new Error('database or disk is full'));
+            }));
+            fireEvent.click(await card());
+            await screen.findByRole('button', { name: 'Saving...' });
+            await openPot('Trip');
+
+            await act(async () => fail());
+
+            await waitFor(() => expect(ai.requests).toHaveLength(3));
+            await tabSays('Parsed entries will appear here for review');
+            expect(boxes()).toEqual([]);
+            await openPot('Home pot');
+            await tabSays(NOT_SAVED);
+        });
+
+        it('which is the open pot, if the user approved the card there', async () => {
+            await comeBackToTheCard();
+            await openPot('Trip');
+            ai.willAnswer(calls(['resetChangeSet', {}]), says('The entry was changed.'));
+
+            await approveInVain();
+
+            await waitFor(() => expect(boxes()).toEqual([NOT_SAVED]));
+            await openPot('Home pot');
+            await tabSays('Parsed entries will appear here for review');
+            expect(boxes()).toEqual([]);
+        });
     });
 
     describe('but not one that is saved, when the AI then keeps making calls that fail', () => {
