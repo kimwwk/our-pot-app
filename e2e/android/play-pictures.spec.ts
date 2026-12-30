@@ -102,7 +102,7 @@ test('the screenshots for Google Play', async () => {
     await screenshot(page, '1-card');
 
     await page.getByRole('button', { name: 'check Approve' }).click();
-    await expect(page.getByText('Parsed entries will appear here for review')).toBeVisible();
+    await expect(page.getByText('The changes you approved are saved.')).toBeVisible();
     await openTab(page, /Transactions/);
     await expect(page.getByText('Coffee beans')).toBeVisible();
     await scrollToTop(page.getByRole('button', { name: 'Previous month' }).locator('..'), 34);
