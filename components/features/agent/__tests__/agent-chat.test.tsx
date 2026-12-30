@@ -16,6 +16,7 @@ import { PotSwitcher } from '@/components/common/PotSwitcher';
 import { AccountProvider } from '@/lib/data/contexts/AccountContext';
 import { ChangeSetProvider, useChangeSet, type ChangeSetContextData } from '@/lib/data/contexts/ChangeSetContext';
 import { createPot } from '@/lib/data/actions/createPot';
+import { AccountRepository } from '@/lib/data/repositories/AccountRepository';
 import { NodeSQLiteConnection } from '@/lib/data/__tests__/helpers/node-sqlite';
 import { startApp, silenceAppLogs } from '@/lib/data/__tests__/helpers/app-start';
 import { findWrongBalances } from '@/lib/data/__tests__/helpers/snapshot';
@@ -942,24 +943,82 @@ describe('an approval that fails', () => {
             await tabSays(NOT_SAVED);
         });
 
-        it('also when the user is in the other pot by the time it fails', async () => {
-            await comeBackToTheCard();
-            ai.willAnswer(calls(['resetChangeSet', {}]), says('The phone has no space left.'));
-            let fail = () => {};
-            jest.spyOn(db, 'executeSet').mockImplementationOnce(() => new Promise((_, reject) => {
-                fail = () => reject(new Error('database or disk is full'));
-            }));
-            fireEvent.click(await card());
-            await screen.findByRole('button', { name: 'Saving...' });
-            await openPot('Trip');
+        describe('which is where the user finds out, if they go to the other pot while it is being saved', () => {
+            /** The user taps Approve, and the AI drops its draft once it hears of the failure. Returns what makes the save fail. */
+            async function approveSlowlyInVain() {
+                ai.willAnswer(calls(['resetChangeSet', {}]), says('The phone has no space left.'));
+                let fail = () => {};
+                jest.spyOn(db, 'executeSet').mockImplementationOnce(() => new Promise((_, reject) => {
+                    fail = () => reject(new Error('database or disk is full'));
+                }));
+                fireEvent.click(await card());
+                await screen.findByRole('button', { name: 'Saving...' });
+                return async () => {
+                    await act(async () => fail());
+                    await waitFor(() => expect(ai.requests).toHaveLength(3));
+                };
+            }
+            async function isSaidInTripOnly() {
+                await waitFor(() => expect(boxes()).toEqual([NOT_SAVED]));
+                await openPot('Home pot');
+                await tabSays('Parsed entries will appear here for review');
+                expect(boxes()).toEqual([]);
+                await openPot('Trip');
+                await tabSays(NOT_SAVED);
+            }
 
-            await act(async () => fail());
+            it('with the AI tab open', async () => {
+                await comeBackToTheCard();
+                const fail = await approveSlowlyInVain();
+                await openPot('Trip');
 
-            await waitFor(() => expect(ai.requests).toHaveLength(3));
-            await tabSays('Parsed entries will appear here for review');
-            expect(boxes()).toEqual([]);
-            await openPot('Home pot');
-            await tabSays(NOT_SAVED);
+                await fail();
+
+                await isSaidInTripOnly();
+            });
+
+            it('with the other pot still opening: the phone reads it only once the save has ended', async () => {
+                await comeBackToTheCard();
+                const fail = await approveSlowlyInVain();
+                const read = AccountRepository.prototype.getById;
+                let opens = () => {};
+                const reads = jest.spyOn(AccountRepository.prototype, 'getById').mockImplementationOnce(async function (this: AccountRepository, id) {
+                    await new Promise<void>((resolve) => { opens = resolve; });
+                    return read.call(this, id);
+                });
+                const opened = openPot('Trip');
+                await waitFor(() => expect(reads).toHaveBeenCalled());
+                await fail();
+
+                await act(async () => opens());
+                await opened;
+
+                await isSaidInTripOnly();
+            });
+
+            it('with another tab open, once they are back in the AI tab', async () => {
+                const tab = await comeBackToTheCard();
+                const fail = await approveSlowlyInVain();
+                tab.leave();
+                await openPot('Trip');
+                await fail();
+
+                tab.comeBack();
+
+                await isSaidInTripOnly();
+            });
+
+            it('with Chat open, once they are back in Direct Entry', async () => {
+                await comeBackToTheCard();
+                const fail = await approveSlowlyInVain();
+                await tap('forum Chat');
+                await fail();
+                await openPot('Trip');
+
+                await tap('edit_note Direct Entry');
+
+                await isSaidInTripOnly();
+            });
         });
 
         it('which is the open pot, if the user approved the card there', async () => {

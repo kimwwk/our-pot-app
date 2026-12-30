@@ -36,7 +36,7 @@ const trySayingSuggestions = [
 
 export function AgentTab() {
   const { db, isInitialized } = useSQLite();
-  const { account, accounts, reloadAccount } = useAccount();
+  const { account, accounts, isLoading, reloadAccount } = useAccount();
   const changeSetContext = useChangeSet();
 
   // Each visit to the tab is a new conversation, unless the last one is unfinished.
@@ -112,11 +112,11 @@ export function AgentTab() {
         });
       } else {
         changeSetContext.transitionToExecutionFailed(result.error);
-        agentChat.answer({ did: "approval_failed", potId: account?.id }, { success: false, error: buildErrorContext(result.error) });
+        agentChat.answer({ did: "approval_failed" }, { success: false, error: buildErrorContext(result.error) });
       }
     } catch {
       changeSetContext.transitionToExecutionFailed();
-      agentChat.answer({ did: "approval_failed", potId: account?.id }, { success: false, error: "An unexpected error occurred. Please try again." });
+      agentChat.answer({ did: "approval_failed" }, { success: false, error: "An unexpected error occurred. Please try again." });
     }
   };
 
@@ -173,7 +173,8 @@ export function AgentTab() {
     );
   }
 
-  const lastStep = agentChat.lastStepIn(account.id);
+  // Not seen while another pot is opening, or in Chat, which does not say it.
+  const lastStep = agentChat.lastStepIn(account.id, activeMode === "direct" && !isLoading);
   const approvalFailed = lastStep?.did === "approval_failed";
   // The proposal keeps the error of an approval that failed, also when the user has gone on to something else.
   const lastError = approvalFailed ? changeSetContext.lastError : null;
