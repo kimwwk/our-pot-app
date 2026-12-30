@@ -110,7 +110,7 @@ const App = ({ screen }: { screen: 'Agent' | 'Home' }) => (
 /** Opens the app on the Agent tab. */
 async function openApp() {
     const { rerender } = render(<App screen="Agent" />);
-    await waitFor(() => expect(homeBalance()).toBe('$55.50'));
+    await waitFor(() => expect(homeBalance()).toBe('CA$55.50'));
     return { goHome: () => rerender(<App screen="Home" />) };
 }
 
@@ -145,15 +145,15 @@ it('approving several changes at once updates the balance on Home and in the pot
         ['updateTransactionChangeRequest', { transactionId: 'rent', amount: 50 }],
         ['deleteTransactionChangeRequest', { transactionId: 'coffee' }],
     );
-    expect(homeBalance()).toBe('$55.50');
+    expect(homeBalance()).toBe('CA$55.50');
 
     approve();
 
-    await waitFor(() => expect(homeBalance()).toBe('$20.00'));
+    await waitFor(() => expect(homeBalance()).toBe('CA$20.00'));
     expect(await savedBalance()).toBe(2000);
     expect(await findWrongBalances(db.asPlugin)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: /Current Pot/ }));
-    await screen.findByRole('button', { name: /Home pot \$20\.00/ });
+    await screen.findByRole('button', { name: /Home pot CA\$20\.00/ });
 });
 
 it.each([
@@ -208,7 +208,7 @@ it('an approval that fails halfway writes nothing, so Home is still right', asyn
     await waitFor(() => expect(toldTheAi()).toHaveLength(1));
     expect(toldTheAi()[0].output?.success).toBe(false);
     expect(await savedBalance()).toBe(5550);
-    expect(homeBalance()).toBe('$55.50');
+    expect(homeBalance()).toBe('CA$55.50');
 });
 
 /** A promise and the function that resolves it, to hold something until the test lets it go on. */
@@ -258,12 +258,12 @@ describe("Home's Members block", () => {
         approve();
         goHome();
         // Mina is the only member, so all the spending is hers: 44.50, then 74.50.
-        await waitFor(() => expect(mina()).toBe('MiMinaLow$0.00Needs to top up $44.50'));
-        expect(homeBalance()).toBe('$55.50');
+        await waitFor(() => expect(mina()).toBe('MiMinaLowCA$0.00Needs to top up CA$44.50'));
+        expect(homeBalance()).toBe('CA$55.50');
         await finishSaving();
 
-        await waitFor(() => expect(mina()).toBe('MiMinaLow$0.00Needs to top up $74.50'));
-        expect(homeBalance()).toBe('$25.50');
+        await waitFor(() => expect(mina()).toBe('MiMinaLowCA$0.00Needs to top up CA$74.50'));
+        expect(homeBalance()).toBe('CA$25.50');
     });
 });
 
@@ -279,15 +279,15 @@ describe('a user who switches pots while an approval is being saved stays on the
         fireEvent.click(await screen.findByRole('button', { name: /Trip/ }));
     }
 
-    const tripIsOpen = () => waitFor(() => expect(homeBalance()).toBe('$0.00'));
+    const tripIsOpen = () => waitFor(() => expect(homeBalance()).toBe('CA$0.00'));
 
     /** Trip is still open once everything has settled, and the approved change is in the pot list. */
     async function expectTripStaysOpen() {
         await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-        expect(homeBalance()).toBe('$0.00');
+        expect(homeBalance()).toBe('CA$0.00');
         expect(localStorage.getItem('activeAccountId')).toBe(tripId);
         fireEvent.click(screen.getByRole('button', { name: /Current Pot Trip/ }));
-        await screen.findByRole('button', { name: /Home pot \$25\.50/ });
+        await screen.findByRole('button', { name: /Home pot CA\$25\.50/ });
     }
 
     it('when the new pot is open before the save ends', async () => {

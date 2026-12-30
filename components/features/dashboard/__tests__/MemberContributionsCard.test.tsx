@@ -110,7 +110,7 @@ it('shows the cents someone needs to top up', async () => {
     mockApp.account = { id: potId, currency: 'CAD' };
     await add([['Mina', 'DEPOSIT', 100], topUp(10), potPaid(45.5)]);
 
-    expect(await openHome()).toEqual({ ken: 'KeKenLow$10.00Needs to top up $12.75', balance: -12.75 });
+    expect(await openHome()).toEqual({ ken: 'KeKenLowCA$10.00Needs to top up CA$12.75', balance: -12.75 });
 });
 
 // Amounts behind it are in hundredths: cash in the pot, and what people paid themselves.

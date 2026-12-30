@@ -2,7 +2,7 @@
 
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { currencySymbol } from "@/lib/utils/format"
+import { typedCurrencySymbol } from "@/lib/utils/format"
 
 interface CurrencyInputProps {
     value: string
@@ -42,7 +42,7 @@ export function CurrencyInput({
                     sizeClasses[size].symbol
                 )}
             >
-                {currencySymbol(currency)}
+                {typedCurrencySymbol(currency)}
             </span>
             <Input
                 type="number"

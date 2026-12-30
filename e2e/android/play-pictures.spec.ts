@@ -109,21 +109,21 @@ test('the screenshots for Google Play', async () => {
     await screenshot(page, '4-transactions');
 
     page = await restart(336); // so that Home ends above its buttons: Voice does not work yet
-    await expect(balanceHeading(page)).toHaveText('$212.70');
+    await expect(balanceHeading(page)).toHaveText('CA$212.70');
     await scrollToStart(page);
     await screenshot(page, '2-home');
 
     const people = page.locator('div.space-y-3', { has: page.getByRole('heading', { name: 'Members' }) });
-    await expect(people.getByText('Alex', { exact: true }).locator('..')).toContainText('$600.00');
-    await expect(people.getByText('Mia', { exact: true }).locator('..')).toContainText('$525.00');
-    await expect(people.getByText('Sam', { exact: true }).locator('..')).toContainText('Low$375.00');
-    await expect(people.getByText('Needs to top up $54.10')).toBeVisible();
+    await expect(people.getByText('Alex', { exact: true }).locator('..')).toContainText('CA$600.00');
+    await expect(people.getByText('Mia', { exact: true }).locator('..')).toContainText('CA$525.00');
+    await expect(people.getByText('Sam', { exact: true }).locator('..')).toContainText('LowCA$375.00');
+    await expect(people.getByText('Needs to top up CA$54.10')).toBeVisible();
     await scrollToTop(people, 28); // the buttons above it stay out: Voice does not work yet
     await screenshot(page, '3-members');
 
     await scrollToStart(page);
     await page.getByRole('button', { name: /Current Pot/i }).click();
-    await expect(page.getByText('$212.70 · 3 members')).toBeVisible();
+    await expect(page.getByText('CA$212.70 · 3 members')).toBeVisible();
     await expect(page.getByText('€328.40 · 4 members')).toBeVisible();
     await screenshot(page, '5-pots');
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { currencyDecimals, currencySymbol } from "@/lib/utils/format"
+import { currencyDecimals, typedCurrencySymbol } from "@/lib/utils/format"
 import { FitText } from "@/components/common/FitText"
 
 interface AmountHeroProps {
@@ -50,7 +50,7 @@ export function AmountHero({
     onTap,
     className
 }: AmountHeroProps) {
-    const symbol = currencySymbol(currency)
+    const symbol = typedCurrencySymbol(currency)
     const displayAmount = formatDisplayAmount(amount, currencyDecimals(currency))
 
     return (

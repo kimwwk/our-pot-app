@@ -1,6 +1,7 @@
 /**
  * Picking a category's or a pot's icon, and leaving it alone: editing only the
  * name must not rewrite the stored icon or colour, also when there is none.
+ * Also what the pot sheet says before a pot's currency changes.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CategorySheet } from '../CategorySheet';
@@ -122,5 +123,15 @@ describe('the pot sheet', () => {
         rename('Our home');
         save();
         expect(onSubmit.mock.calls).toStrictEqual([[{ name: 'Our home', currency: 'JPY' }]]);
+    });
+
+    it.each([
+        ['Chinese Yuan', 'JP¥1,500 becomes CN¥1,500'], // both write ¥ on their own screens
+        ['Canadian Dollar', 'JP¥1,500 becomes CA$1,500'],
+        ['British Pound', 'JP¥1,500 becomes £1,500'],
+    ])('says what an amount becomes when a yen pot changes to the %s', (currency, change) => {
+        openSheet(pot(''));
+        pick(currency);
+        screen.getByText(`Amounts keep their numbers: ${change}. Nothing is converted.`);
     });
 });

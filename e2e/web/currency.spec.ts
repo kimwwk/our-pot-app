@@ -17,11 +17,11 @@ async function changeCurrency(page: Page, name: string) {
 test('changing a pot to yen keeps every amount as stored and shows it in whole yen', async ({ page }) => {
     await openApp(page);
     await addExpense(page, { amount: '1234', merchant: 'Konbini', category: 'Groceries' });
-    await expect(balanceHeading(page)).toHaveText('-$1,234.00');
+    await expect(balanceHeading(page)).toHaveText('-CA$1,234.00');
     const before = await snapshot(page, LEDGER_TABLES);
 
     await changeCurrency(page, 'Japanese Yen');
-    await expect(page.getByText('Amounts keep their numbers: $1,500 becomes ¥1,500. Nothing is converted.')).toBeVisible();
+    await expect(page.getByText('Amounts keep their numbers: CA$1,500 becomes JP¥1,500. Nothing is converted.')).toBeVisible();
     await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(page.getByText(/Our Pot · JPY/)).toBeVisible();
 

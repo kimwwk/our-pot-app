@@ -1,5 +1,36 @@
 # Architecture & Design Decisions
 
+## [2026-12-30] Dollar signs are those of 2.1.1 again
+
+**Context**: #16 gave every currency its short sign, so a pot in US dollars and
+one in Canadian dollars both showed "$" in the list of pots, and yen and yuan
+both showed "¥". 2.1.1 told them apart, and the screens of 2.1.1 are the design.
+
+**Decision**: every place shows the sign 2.1.1 showed there.
+
+| Where | USD | CAD | AUD |
+|---|---|---|---|
+| Amounts, on every screen | US$ | CA$ | A$ |
+| Typing an amount: the amount itself, the quick amounts, "Add", "Save" and the message after adding a contribution | $ | CAD | AUD |
+| Currency picker | $ | C$ | A$ |
+
+GBP and EUR never changed. The currencies added after 2.1.1 keep their short
+sign (¥, $, kr) on the screens of one pot. In the list of pots they show Intl's
+full sign (JP¥, CN¥, HK$, SEK), so no two currencies look the same there. The
+line that says what an amount becomes when a pot's currency changes does the
+same: "JP¥1,500 becomes CN¥1,500".
+
+The longer sign made the balance on Home smaller, because amounts shrink to fit
+their box. The rule now counts its cents as half, as they are drawn at half the
+size: US$1,200.00 is 46.9px at 360px wide, not 40.5px (49.5px with "$" and the
+old rule, and always 60px in 2.1.1).
+
+**Alternatives**: the full sign everywhere for every currency is less code, but
+a yen pot would show JP¥ on every screen, which no version ever did.
+
+**Consequences**: a pot in a currency added after 2.1.1 can show one sign in the
+list (JP¥) and a shorter one on its own screens (¥).
+
 ## [2026-12-30] An emulator test fails when the app crashed, even if the test went on
 
 **Context**: The emulator tests look for the app's page again when Android rebuilt or closed the app (see
@@ -1259,6 +1290,7 @@ The owner keeps their pot in yen (stock-take F-5, F-18).
 **Consequences**:
 - USD, CAD, AUD and other dollar pots now show "$" instead of "US$", "CA$",
   "A$"; pots in different dollar currencies look alike in the pot switcher.
+  (Undone on 2026-12-30: see "Dollar signs are those of 2.1.1 again".)
 - A yen amount stored with a fraction (typed under a 2-decimal currency
   before switching) shows rounded (¥1,234.56 shows ¥1,235). It is stored
   rounded only when someone changes that amount; saving an edit to anything
@@ -1278,6 +1310,7 @@ input) wrapped, overlapped or left their cards.
   Pure CSS: the box is a size container and the font size is
   `min(max, width / (characters x 0.7))` (`lib/utils/fit-text.ts`), 0.7 being
   the widest digit's width in Plus Jakarta Sans as a share of the font size.
+  The balance on Home counts its half-size cents as half (since 2026-12-30).
 - Where an amount shares a row with a label (lists, member cards, the AI
   review), the amount keeps its width (`shrink-0 whitespace-nowrap`) and the
   label truncates, except in the AI review, where it wraps: people must be
@@ -1285,7 +1318,7 @@ input) wrapped, overlapped or left their cards.
 - The amount input groups thousands (98,765,432.00) and takes at most 10 whole
   digits.
 `e2e/web/large-amounts.spec.ts` opens every screen with money on it at 360px
-and 412px with yen and euro pots in the tens of millions, and fails if a long
+and 412px with yen, euro and Canadian dollar pots in the tens of millions, and fails if a long
 number wraps, leaves the screen, or leaves any box around it.
 
 **Alternatives**: Abbreviating (¥98.8M) loses the exact figure people check

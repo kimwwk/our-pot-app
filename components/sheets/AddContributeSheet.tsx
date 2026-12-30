@@ -23,7 +23,7 @@ import { TransactionRepository } from "@/lib/data/repositories/TransactionReposi
 import { ulid } from "ulid"
 import { toast } from "sonner"
 import { getTodayDateString, isCalendarDate } from "@/lib/utils"
-import { formatCurrency, parseCurrency, toStoredAmount } from "@/lib/utils/format"
+import { formatTypedCurrency, parseCurrency, toStoredAmount } from "@/lib/utils/format"
 
 interface AddContributeSheetProps {
     isOpen: boolean
@@ -108,7 +108,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 updated_at: now,
             })
 
-            toast.success(`Added ${formatCurrency(amountInCents, currency)} contribution`)
+            toast.success(`Added ${formatTypedCurrency(amountInCents, currency)} contribution`)
             await reloadAccount()
             onSuccess?.()
             onClose()
@@ -186,7 +186,7 @@ export function AddContributeSheet({ isOpen, onClose, onSuccess }: AddContribute
                 <SheetActions
                     onCancel={onClose}
                     onSubmit={handleSubmit}
-                    submitLabel={amount ? `Add ${formatCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Add Contribution"}
+                    submitLabel={amount ? `Add ${formatTypedCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Add Contribution"}
                     canSubmit={!!canSubmit}
                     isSubmitting={isSubmitting}
                     submittingLabel="Adding..."

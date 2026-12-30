@@ -61,7 +61,7 @@ it('shows the amount and the number of people of each pot, also of one that is n
     renderApp();
     await tapHeader();
 
-    await waitFor(() => expect(lines()).toEqual({ 'Home pot': '$0.00 · 3 members', Trip: '¥0 · 1 member' }));
+    await waitFor(() => expect(lines()).toEqual({ 'Home pot': 'CA$0.00 · 3 members', Trip: 'JP¥0 · 1 member' }));
 });
 
 it('does not count a removed person, and says 0 when nobody is left', async () => {
@@ -70,26 +70,26 @@ it('does not count a removed person, and says 0 when nobody is left', async () =
     renderApp();
     await tapHeader();
 
-    await waitFor(() => expect(lines()).toEqual({ 'Home pot': '$0.00 · 2 members', Trip: '¥0 · 0 members' }));
+    await waitFor(() => expect(lines()).toEqual({ 'Home pot': 'CA$0.00 · 2 members', Trip: 'JP¥0 · 0 members' }));
 });
 
 it('follows people who are added or removed, in any pot, while the app stays open', async () => {
     renderApp();
     await tapHeader();
-    await waitFor(() => expect(lines()['Home pot']).toBe('$0.00 · 3 members'));
+    await waitFor(() => expect(lines()['Home pot']).toBe('CA$0.00 · 3 members'));
     await closeList();
 
     await members.softDelete('Mina');
     await addPerson('Haruto', tripId);
     await tapHeader();
 
-    await waitFor(() => expect(lines()).toEqual({ 'Home pot': '$0.00 · 2 members', Trip: '¥0 · 2 members' }));
+    await waitFor(() => expect(lines()).toEqual({ 'Home pot': 'CA$0.00 · 2 members', Trip: 'JP¥0 · 2 members' }));
 });
 
 it('shows the amount alone when the people cannot be counted, also after it could count them before', async () => {
     renderApp();
     await tapHeader();
-    await waitFor(() => expect(lines()['Home pot']).toBe('$0.00 · 3 members'));
+    await waitFor(() => expect(lines()['Home pot']).toBe('CA$0.00 · 3 members'));
     await closeList();
 
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -98,7 +98,7 @@ it('shows the amount alone when the people cannot be counted, also after it coul
     await act(async () => {});
 
     expect(count).toHaveBeenCalledTimes(1);
-    expect(lines()).toEqual({ 'Home pot': '$0.00', Trip: '¥0' });
+    expect(lines()).toEqual({ 'Home pot': 'CA$0.00', Trip: 'JP¥0' });
 });
 
 it('only reads: every record is the same after the list was opened', async () => {

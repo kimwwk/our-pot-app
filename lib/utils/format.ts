@@ -8,6 +8,12 @@ import { isCalendarDate, parseLocalDate } from "@/lib/utils";
  */
 const LOCALE = 'en-GB';
 
+/**
+ * The dollars of version 2.1.1, with the sign it showed while typing an amount.
+ * In amounts it wrote US$, CA$ and A$, where Intl's short sign is "$" for each.
+ */
+const TYPED_DOLLAR_SIGNS: Record<string, string> = { USD: '$', CAD: 'CAD', AUD: 'AUD' };
+
 const decimalsCache = new Map<string, number>();
 const formatterCache = new Map<string, Intl.NumberFormat>();
 
@@ -22,31 +28,51 @@ export function currencyDecimals(currency: string = 'GBP'): number {
     return decimals;
 }
 
-function currencyFormatter(currency: string): Intl.NumberFormat {
-    let formatter = formatterCache.get(currency);
+function currencyFormatter(currency: string, currencyDisplay: 'symbol' | 'narrowSymbol'): Intl.NumberFormat {
+    const key = `${currency} ${currencyDisplay}`;
+    let formatter = formatterCache.get(key);
     if (!formatter) {
         const decimals = currencyDecimals(currency);
         formatter = new Intl.NumberFormat(LOCALE, {
             style: 'currency',
             currency,
-            currencyDisplay: 'narrowSymbol',
+            currencyDisplay,
             minimumFractionDigits: decimals,
             maximumFractionDigits: decimals,
         });
-        formatterCache.set(currency, formatter);
+        formatterCache.set(key, formatter);
     }
     return formatter;
 }
 
-/** A stored amount for display: ¥98,765,432, -$12.50, £0.00. */
-export function formatCurrency(amountInCents: number, currency: string = 'GBP'): string {
-    return currencyFormatter(currency).format(amountInCents / 100);
+function amountFormatter(currency: string): Intl.NumberFormat {
+    return currencyFormatter(currency, currency in TYPED_DOLLAR_SIGNS ? 'symbol' : 'narrowSymbol');
 }
 
-/** The currency's own symbol: ¥, $, €, £, ₩, CHF, kr. */
+/** A stored amount for display: ¥98,765,432, -US$12.50, £0.00. */
+export function formatCurrency(amountInCents: number, currency: string = 'GBP'): string {
+    return amountFormatter(currency).format(amountInCents / 100);
+}
+
+/** A stored amount with the full sign, where currencies stand side by side: JP¥1,500, CN¥12.50, HK$12.50. No two pot currencies share one. */
+export function formatCurrencyFullSign(amountInCents: number, currency: string = 'GBP'): string {
+    return currencyFormatter(currency, 'symbol').format(amountInCents / 100);
+}
+
+/** The symbol amounts are shown with: ¥, US$, CA$, €, £, ₩, CHF, kr. */
 export function currencySymbol(currency: string = 'GBP'): string {
-    const part = currencyFormatter(currency).formatToParts(0).find((p) => p.type === 'currency');
+    const part = amountFormatter(currency).formatToParts(0).find((p) => p.type === 'currency');
     return part?.value ?? currency;
+}
+
+/** The symbol next to an amount being typed: $, CAD, AUD, and currencySymbol for the rest. */
+export function typedCurrencySymbol(currency: string = 'GBP'): string {
+    return TYPED_DOLLAR_SIGNS[currency] ?? currencySymbol(currency);
+}
+
+/** A stored amount with the symbol it is typed with: $50.00, CAD50.00, ¥1,500. */
+export function formatTypedCurrency(amountInCents: number, currency: string = 'GBP'): string {
+    return formatCurrency(amountInCents, currency).replace(currencySymbol(currency), typedCurrencySymbol(currency));
 }
 
 /** An amount in the currency's main unit (1500 for ¥1,500) as stored, rounded to the currency's decimals. */
