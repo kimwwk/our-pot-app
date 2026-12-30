@@ -1311,6 +1311,9 @@ input) wrapped, overlapped or left their cards.
   `min(max, width / (characters x 0.7))` (`lib/utils/fit-text.ts`), 0.7 being
   the widest digit's width in Plus Jakarta Sans as a share of the font size.
   The balance on Home counts its half-size cents as half (since 2026-12-30).
+  Android's WebView multiplies every font size by the phone's font size setting,
+  so the size that fits is first divided by it (`--text-zoom`, since 2026-12-30).
+  Checked at 1, 1.3 and 2 on the emulator (`e2e/android/large-font.spec.ts`).
 - Where an amount shares a row with a label (lists, member cards, the AI
   review), the amount keeps its width (`shrink-0 whitespace-nowrap`) and the
   label truncates, except in the AI review, where it wraps: people must be

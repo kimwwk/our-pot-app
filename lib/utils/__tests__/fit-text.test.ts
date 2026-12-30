@@ -1,10 +1,12 @@
-import { fitFontSize, CHAR_WIDTH_EM } from '../fit-text';
+/** @jest-environment jsdom */
+import { fitFontSize, readTextZoom, CHAR_WIDTH_EM } from '../fit-text';
 
-/** The font size fitFontSize gives inside a box `width` px wide. */
-function sizeIn(text: string, maxPx: number, width: number, chars?: number): number {
-    const match = fitFontSize(text, maxPx, chars).match(/^min\((\d+)px, ([\d.]+)cqw\)$/);
-    if (!match) throw new Error(`unexpected CSS: ${fitFontSize(text, maxPx)}`);
-    return Math.min(Number(match[1]), (Number(match[2]) / 100) * width);
+/** The font size on the screen inside a box `width` px wide, on a phone that enlarges fonts by `textZoom`. */
+function sizeIn(text: string, maxPx: number, width: number, chars?: number, textZoom = 1): number {
+    const css = fitFontSize(text, maxPx, chars);
+    const match = css.match(/^min\((\d+)px, calc\(([\d.]+)cqw \/ var\(--text-zoom, 1\)\)\)$/);
+    if (!match) throw new Error(`unexpected CSS: ${css}`);
+    return Math.min(Number(match[1]), (Number(match[2]) / 100) * width / textZoom) * textZoom;
 }
 
 describe('fitFontSize', () => {
@@ -33,6 +35,26 @@ describe('fitFontSize', () => {
     });
 
     it('copes with empty text', () => {
-        expect(fitFontSize('', 20)).toMatch(/^min\(20px, [\d.]+cqw\)$/);
+        expect(sizeIn('', 20, 312)).toBe(20);
+    });
+
+    it.each([1.3, 2])('still fits when the phone enlarges fonts by %d, and is not smaller than without', (textZoom) => {
+        expect(sizeIn('US$1,200.00', 60, 312, 9.5, textZoom)).toBeCloseTo(46.9, 1); // already as wide as its box
+        expect(sizeIn('£5', 60, 312, 2, textZoom)).toBeCloseTo(60 * textZoom); // room to grow
+    });
+});
+
+describe('readTextZoom', () => {
+    const page = document.documentElement;
+    afterEach(() => page.removeAttribute('style'));
+
+    it.each([
+        ['16px', '1'],
+        ['20.8px', '1.3'],
+        ['32px', '2'],
+    ])('a page font of %s means the phone enlarges fonts by %s', (fontSize, textZoom) => {
+        page.style.fontSize = fontSize;
+        readTextZoom();
+        expect(page.style.getPropertyValue('--text-zoom')).toBe(textZoom);
     });
 });

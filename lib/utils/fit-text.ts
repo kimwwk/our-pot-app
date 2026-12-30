@@ -15,8 +15,23 @@ export const CHAR_WIDTH_EM = 0.7;
  *
  * `chars` is the length to count when part of the text is drawn smaller: a
  * character at half the size counts as half.
+ *
+ * Android's WebView multiplies the result by the phone's font size setting, so
+ * the size that fits is divided by it first (see readTextZoom).
  */
 export function fitFontSize(text: string, maxPx: number, chars: number = text.length): string {
     const fitsAt = 100 / (Math.max(chars, 1) * CHAR_WIDTH_EM);
-    return `min(${maxPx}px, ${Number(fitsAt.toFixed(2))}cqw)`;
+    return `min(${maxPx}px, calc(${Number(fitsAt.toFixed(2))}cqw / var(--text-zoom, 1)))`;
+}
+
+/**
+ * Put the phone's font size setting in the CSS variable --text-zoom: 1.3 when
+ * it is at 130%. The WebView has already enlarged the page's own font size,
+ * which is 16px, so that tells. Once is enough: Android opens the app's screen
+ * again when the setting changes.
+ */
+export function readTextZoom() {
+    const page = document.documentElement;
+    const zoom = parseFloat(getComputedStyle(page).fontSize) / 16 || 1;
+    page.style.setProperty('--text-zoom', String(zoom));
 }
