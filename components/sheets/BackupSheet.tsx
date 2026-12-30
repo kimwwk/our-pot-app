@@ -40,6 +40,8 @@ export function tellElsewhere(outcome: BackupOutcome) {
         earlierMessage = toast.error(outcome.problem, { duration: PROBLEM_STAYS_MS });
     } else if (outcome.saved.notChecked) {
         earlierMessage = toast.info(`${NOT_CHECKED}: ${outcome.saved.name}. ${COULD_NOT_CHECK} ${CHECK_UPLOAD}`, { duration: NOT_CHECKED_STAYS_MS });
+    } else if (outcome.saved.notChecked === false) { // only set when the user chose the place
+        earlierMessage = toast.success(`Backup created: ${outcome.saved.name}. ${CHECK_UPLOAD}`, { duration: PROBLEM_STAYS_MS });
     } else {
         earlierMessage = tellCreated(outcome.saved.name);
     }

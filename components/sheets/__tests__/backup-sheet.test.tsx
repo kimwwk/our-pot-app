@@ -165,7 +165,7 @@ describe('when Android closed the app while the save screen was open', () => {
 
     it('says in a message that the backup was made, and changes "Last backup"', async () => {
         startAgainWith({ saved: { name: 'our money.db', notChecked: false } });
-        await screen.findByText('Backup created: our money.db');
+        await screen.findByText(`Backup created: our money.db. ${UPLOAD}`);
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(localStorage.getItem('lastBackupDate')).not.toBeNull();
     });

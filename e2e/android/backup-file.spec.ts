@@ -161,7 +161,7 @@ test('when Android closes the app behind the save screen, the app still says how
         await closeInBackground(device);
         await tapOnPhone(device, /^save$/i);
         page = await waitForApp(device, balanceHeading);
-        // The message about a saved file is gone after 4 seconds, too soon to wait for while the app starts.
+        // The message about a saved file goes away after 10 seconds, so wait for what stays.
         await expect.poll(() => page.evaluate(() => localStorage.getItem('lastBackupDate'))).not.toBeNull();
         await expect(page.getByRole('dialog')).toBeHidden();
         const name = (await device.shell('ls -1t /sdcard/Download')).toString().split('\n')[0];
