@@ -48,14 +48,14 @@ export function MemberSheet({ isOpen, onClose, onSubmit, member, position }: Mem
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Hero Preview */}
-            <div className="py-8 flex flex-col items-center gap-3">
+            <div className="px-4 py-8 flex flex-col items-center gap-3">
                 <MemberAvatar
                     member={{ name, is_kitty: 0, position }}
                     size={80}
                     className={cn("transition-opacity", !name.trim() && "opacity-40")}
                 />
                 <span className={cn(
-                    "text-lg font-medium transition-colors",
+                    "max-w-full text-center text-lg font-medium line-clamp-2 break-words transition-colors",
                     name ? "text-foreground" : "text-muted-foreground/40"
                 )}>
                     {name || "Member name"}

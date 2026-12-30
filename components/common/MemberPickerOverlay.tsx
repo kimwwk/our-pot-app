@@ -158,8 +158,8 @@ export function MemberPickerOverlay({
                                             type="button"
                                         >
                                             <MemberAvatar member={member} size={48} />
-                                            <div className="flex-1 text-left">
-                                                <p className="text-base font-semibold">{member.name}</p>
+                                            <div className="flex-1 min-w-0 text-left">
+                                                <p className="text-base font-semibold line-clamp-2 break-words">{member.name}</p>
                                                 {memberDescription && (
                                                     <p className="text-sm text-amber-600">{memberDescription}</p>
                                                 )}

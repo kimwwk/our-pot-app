@@ -226,7 +226,7 @@ export function ManageMembersSheet({
                                                             className="flex items-center gap-3 p-3 border rounded-xl bg-card cursor-pointer hover:bg-muted/50 active:bg-muted transition-colors"
                                                         >
                                                             <MemberAvatar member={member} size={40} />
-                                                            <span className="font-medium flex-1">{member.name}</span>
+                                                            <span className="font-medium flex-1 min-w-0 line-clamp-2 break-words">{member.name}</span>
                                                             <button
                                                                 onClick={(e) => {
                                                                     e.stopPropagation()

@@ -92,9 +92,9 @@ export function MemberDetailSheet({ member, isOpen, onClose }: MemberDetailSheet
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Member Header */}
-            <div className="py-6 flex flex-col items-center">
+            <div className="px-4 py-6 flex flex-col items-center">
                 <MemberAvatar member={member} size={80} className="mb-3" />
-                <h2 className="text-xl font-semibold">{member.name}</h2>
+                <h2 className="max-w-full text-center text-xl font-semibold line-clamp-2 break-words">{member.name}</h2>
             </div>
 
             {/* Content */}
