@@ -28,6 +28,7 @@ public class MainActivity extends BridgeActivity {
      * small enough. Lower the limit by as much, so that on the screen it stays about 8 px.
      */
     private void letAmountsShrink() {
+        if (getBridge() == null) return; // no usable WebView: Capacitor shows a message about it
         WebSettings settings = getBridge().getWebView().getSettings();
         int textZoom = settings.getTextZoom(); // 130 when the phone's font is 1.3 times the default
         if (textZoom > 100) settings.setMinimumFontSize(8 * 100 / textZoom);

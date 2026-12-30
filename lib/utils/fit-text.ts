@@ -26,12 +26,15 @@ export function fitFontSize(text: string, maxPx: number, chars: number = text.le
 
 /**
  * Put the phone's font size setting in the CSS variable --text-zoom: 1.3 when
- * it is at 130%. The WebView has already enlarged the page's own font size,
- * which is 16px, so that tells. Once is enough: Android opens the app's screen
- * again when the setting changes.
+ * it is at 130%. The WebView enlarges every font size, so give the page 16px for
+ * a moment and see what it becomes. The size it has by itself does not tell: in
+ * a browser that is the user's default font size, which enlarges nothing here.
+ * Once is enough: Android opens the app's screen again when the setting changes.
  */
 export function readTextZoom() {
     const page = document.documentElement;
+    page.style.fontSize = '16px';
     const zoom = parseFloat(getComputedStyle(page).fontSize) / 16 || 1;
+    page.style.removeProperty('font-size');
     page.style.setProperty('--text-zoom', String(zoom));
 }

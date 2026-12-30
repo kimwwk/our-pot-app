@@ -1315,7 +1315,8 @@ input) wrapped, overlapped or left their cards.
   so the size that fits is first divided by it (`--text-zoom`, since 2026-12-30).
   It also draws nothing under 8px before it multiplies, so MainActivity.java
   lowers that limit by as much.
-  Checked at 1, 1.3 and 2 on the emulator (`e2e/android/large-font.spec.ts`).
+  Checked at 1, 1.3 and 2 on the emulator (`e2e/android/large-font.spec.ts`), on
+  Android 14 and 16.
 - Where an amount shares a row with a label (lists, member cards, the AI
   review), the amount keeps its width (`shrink-0 whitespace-nowrap`) and the
   label truncates, except in the AI review, where it wraps: people must be

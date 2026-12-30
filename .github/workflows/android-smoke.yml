@@ -13,6 +13,7 @@ name: Android smoke test
 # A second job makes and restores a backup file on Android 10, where the app saves
 # it in another way, and checks the keyboard there. A third job checks the keyboard on
 # Android 16: since Android 15 the app always draws behind the system's bars and keyboard.
+# It checks the larger font there too, with a newer WebView.
 # These two are not required checks, so they do not block a pull request.
 # To try the second job on another Android version, such as Android 9 (API level 28):
 #   gh workflow run android-smoke.yml --ref develop -f older_api_level=28 -R kimwwk/our-pot-app
@@ -62,7 +63,7 @@ jobs:
             tests: backup-file keyboard
           - name: Keyboard on a newer Android
             api_level: '36'
-            tests: keyboard
+            tests: keyboard large-font
     env:
       API_LEVEL: ${{ matrix.api_level }}
       TESTS: ${{ matrix.tests }}
