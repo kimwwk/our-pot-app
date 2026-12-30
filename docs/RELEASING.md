@@ -97,7 +97,8 @@ shows the versionName and versionCode, so the owner can see they are on a beta.
    runs the tests, builds a signed AAB (`com.ourpot.app`, same upload key, beta
    API), keeps it as a workflow artifact, tags the commit `vX.Y.Z-beta.N`, and
    uploads it to internal testing. The run summary shows the version, versionCode,
-   commit and tag.
+   commit and tag. If the AAB asks for an advertising permission, the run fails
+   before the tag and the upload.
 5. If `PLAY_BETA_SERVICE_ACCOUNT_JSON` is not set, the upload is **skipped** (the
    run shows a "Play upload skipped" warning). Download the AAB artifact and upload
    it in Play Console → Test and release → Testing → Internal testing → Create new
@@ -181,7 +182,7 @@ the opt-in link (see "Internal testers and the opt-in link" below).
    `PLAY_PRODUCTION_SERVICE_ACCOUNT_JSON` is not set or a newer beta was cut while
    it waited. Otherwise it rebuilds the beta's commit with the production API.
    Only the API address and the version (`2.1.3`, `2010399`) differ from the tested
-   beta.
+   beta. If the AAB asks for an advertising permission, it stops before the upload.
 8. It uploads to the production track with the What's new text, then tags the
    commit `vX.Y.Z` and creates the GitHub release with the AAB attached. If the
    upload fails, nothing is tagged and the run can be repeated.

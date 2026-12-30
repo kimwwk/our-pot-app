@@ -105,6 +105,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      # The Data safety answers on Google Play depend on this.
+      - name: Check the app asks for no advertising permission
+        run: bash e2e/android/check-ad-permissions.sh android/app/build/outputs/bundle/release/app-release.aab
+
       - name: Read built version
         id: version
         working-directory: android
