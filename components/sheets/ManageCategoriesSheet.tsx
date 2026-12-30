@@ -178,7 +178,7 @@ export function ManageCategoriesSheet({
                                                     className="flex items-center gap-3 p-3 border rounded-xl bg-card cursor-pointer hover:bg-muted/50 active:bg-muted transition-colors"
                                                 >
                                                     <CategoryIcon icon={category.icon} color={category.color} size={40} />
-                                                    <span className="font-medium flex-1">{category.name}</span>
+                                                    <span className="font-medium flex-1 min-w-0 line-clamp-2 break-words">{category.name}</span>
                                                     <button
                                                         onClick={(e) => handleDelete(e, category)}
                                                         aria-label={`Delete ${category.name}`}

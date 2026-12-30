@@ -6,9 +6,10 @@
  * behind them is tested case by case in lib/data/__tests__/member-balances.test.ts.
  * Screenshots are attached to the report.
  */
-import { test, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { mockAiApi, text, toolCalls } from './ai-mock';
 import { execute, openApp, query } from './app';
+import { attachScreenshot, expectNameFits, LONG_WORD } from './long-names';
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
 
@@ -84,12 +85,6 @@ async function fillPot(page: Page) {
     `);
     await page.reload();
     await openApp(page);
-}
-
-async function attachScreenshot(page: Page, testInfo: TestInfo, name: string) {
-    const path = testInfo.outputPath(`${name}.png`);
-    await page.screenshot({ path });
-    await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 test.use({ viewport: { width: 360, height: 780 } });
@@ -240,34 +235,6 @@ test('tapping a person in Manage Members shows their last entries, and paying th
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(TOTAL);
 });
 
-/** One word, wider than any place that shows it. */
-const LONG_WORD = 'Wolfeschlegelsteinhausenbergerdorffmaximiliana';
-
-/** Each place that draws the long name outside the screen or outside a box around it. */
-function longNamesOutOfTheirBox(page: Page): Promise<string[]> {
-    return page.evaluate((name) => {
-        const problems: string[] = [];
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-            const element = walker.currentNode.parentElement!;
-            if (!walker.currentNode.textContent!.includes(name) || element.closest('.sr-only')) continue;
-            const range = document.createRange();
-            range.selectNodeContents(walker.currentNode);
-            // Text that is cut off with an ellipsis ends where its box does.
-            const cutOff = getComputedStyle(element).textOverflow === 'ellipsis' || getComputedStyle(element).webkitLineClamp !== 'none';
-            const drawn = (cutOff ? element : range).getBoundingClientRect();
-            for (let box: HTMLElement | null = element; box; box = box.parentElement) {
-                const edge = box === document.body ? { left: 0, right: window.innerWidth } : box.getBoundingClientRect();
-                if (drawn.left < edge.left - 0.5 || drawn.right > edge.right + 0.5) {
-                    problems.push(`${Math.round(drawn.left)} to ${Math.round(drawn.right)} runs out of <${box.tagName.toLowerCase()} class="${box.className}">`);
-                    break;
-                }
-            }
-        }
-        return problems;
-    }, LONG_WORD);
-}
-
 test.describe('a name that is one long word', () => {
     test.beforeEach(async ({ page }) => {
         await openApp(page);
@@ -276,13 +243,6 @@ test.describe('a name that is one long word', () => {
         await page.reload();
         await openApp(page);
     });
-
-    /** `beside`: what shares a row with the name and has to stay on screen. */
-    async function expectNameFits(page: Page, testInfo: TestInfo, screen: string, beside: Locator[] = []) {
-        for (const item of beside) await expect.soft(item, `beside the name on ${screen}`).toBeInViewport({ ratio: 1 });
-        await expect.soft.poll(() => longNamesOutOfTheirBox(page), { message: screen, timeout: 3_000 }).toEqual([]);
-        await attachScreenshot(page, testInfo, `long-name-${screen.replace(/\W+/g, '-')}`);
-    }
 
     test('leaves the date of an entry on one line', async ({ page }, testInfo) => {
         await page.getByRole('navigation').getByRole('link', { name: /Transactions/ }).click();

@@ -242,10 +242,10 @@ export function SettingsTab() {
                         {item.icon}
                       </span>
                     </div>
-                    <div className="flex-1 text-left">
+                    <div className="flex-1 min-w-0 text-left">
                       <p className="font-semibold text-foreground">{item.label}</p>
                       {'description' in item && item.description && (
-                        <p className="text-xs text-muted-foreground mt-0.5">{item.description}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5 break-words">{item.description}</p>
                       )}
                     </div>
                     {isToggle && 'enabled' in item && 'onToggle' in item ? (

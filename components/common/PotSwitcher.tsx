@@ -65,21 +65,21 @@ export function PotSwitcher() {
     };
 
     return (
-        <div className="relative">
+        <div className="relative min-w-0">
             <button
                 onClick={() => {
                     if (!isOpen) setPeopleByPot(null); // no old number while the new one is read
                     setIsOpen(!isOpen);
                 }}
-                className="flex items-center gap-3 rounded-full bg-card pl-2 pr-4 py-1.5 ring-1 ring-border active:scale-95 transition-all hover:ring-primary/30 group"
+                className="flex max-w-full items-center gap-3 rounded-full bg-card pl-2 pr-4 py-1.5 ring-1 ring-border active:scale-95 transition-all hover:ring-primary/30 group"
             >
                 <PotIcon icon={account.emoji} size={32} />
-                <div className="flex flex-col items-start">
+                <div className="flex min-w-0 flex-col items-start">
                     <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider leading-none mb-0.5">
                         Current Pot
                     </span>
-                    <div className="flex items-center gap-1">
-                        <span className="text-sm font-bold text-foreground">{account.name}</span>
+                    <div className="flex max-w-full items-center gap-1">
+                        <span className="min-w-0 text-sm font-bold text-foreground line-clamp-2 break-words">{account.name}</span>
                         <motion.span
                             animate={{ rotate: isOpen ? 180 : 0 }}
                             transition={{ duration: 0.2 }}
@@ -133,7 +133,7 @@ export function PotSwitcher() {
                                         >
                                             <PotIcon icon={pot.emoji} size={40} />
                                             <div className="flex-1 min-w-0 text-left">
-                                                <p className="font-bold text-sm text-foreground truncate">{pot.name}</p>
+                                                <p className="font-bold text-sm text-foreground break-words">{pot.name}</p>
                                                 <p className="text-xs text-muted-foreground">
                                                     <span className="whitespace-nowrap">{formatCurrencyFullSign(pot.balance, pot.currency)}</span>
                                                     {people !== null && ` · ${people} ${people === 1 ? "member" : "members"}`}
