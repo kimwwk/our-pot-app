@@ -8,9 +8,10 @@ export interface Currency {
 }
 
 /**
- * Currencies a pot can be kept in. Symbols and decimals come from Intl
- * (lib/utils/format.ts); quick amounts are round sums of roughly the same
- * value as 50 / 100 / 200 / 500 pounds or dollars.
+ * Currencies a pot can be kept in. Decimals and symbols come from Intl
+ * (lib/utils/format.ts), but the picker shows `symbol` where one is set here.
+ * Quick amounts are round sums of roughly the same value as 50 / 100 / 200 /
+ * 500 pounds or dollars.
  */
 export const CURRENCIES: Currency[] = [
     { code: "GBP", name: "British Pound" },

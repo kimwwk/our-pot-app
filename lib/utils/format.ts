@@ -54,8 +54,8 @@ export function formatCurrency(amountInCents: number, currency: string = 'GBP'):
     return amountFormatter(currency).format(amountInCents / 100);
 }
 
-/** A stored amount in a list of pots, where no two currencies share a sign: JP¥1,500, CN¥12.50, HK$12.50. */
-export function formatCurrencyInPotList(amountInCents: number, currency: string = 'GBP'): string {
+/** A stored amount with the full sign, where currencies stand side by side: JP¥1,500, CN¥12.50, HK$12.50. No two pot currencies share one. */
+export function formatCurrencyFullSign(amountInCents: number, currency: string = 'GBP'): string {
     return currencyFormatter(currency, 'symbol').format(amountInCents / 100);
 }
 

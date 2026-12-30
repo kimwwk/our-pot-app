@@ -12,8 +12,11 @@ export const CHAR_WIDTH_EM = 0.7;
  *
  * The size is relative to the width of the nearest size container (`cqw`), so
  * the text's box must sit inside one (Tailwind's `@container`). See FitText.
+ *
+ * `chars` is the length to count when part of the text is drawn smaller: a
+ * character at half the size counts as half.
  */
-export function fitFontSize(text: string, maxPx: number): string {
-    const fitsAt = 100 / (Math.max(text.length, 1) * CHAR_WIDTH_EM);
+export function fitFontSize(text: string, maxPx: number, chars: number = text.length): string {
+    const fitsAt = 100 / (Math.max(chars, 1) * CHAR_WIDTH_EM);
     return `min(${maxPx}px, ${Number(fitsAt.toFixed(2))}cqw)`;
 }

@@ -2,7 +2,7 @@ import {
     currencyDecimals,
     currencySymbol,
     formatCurrency,
-    formatCurrencyInPotList,
+    formatCurrencyFullSign,
     formatDayInWords,
     formatTypedCurrency,
     parseCurrency,
@@ -88,7 +88,7 @@ describe('formatCurrency', () => {
     });
 });
 
-describe('formatCurrencyInPotList', () => {
+describe('formatCurrencyFullSign', () => {
     it.each([
         // as in 2.1.1
         ['GBP', '£1,200.00'],
@@ -103,11 +103,11 @@ describe('formatCurrencyInPotList', () => {
         ['HKD', 'HK$1,200.00'],
         ['SEK', 'SEK\u00a01,200.00'],
     ])('a pot in %s shows %s', (currency, shown) => {
-        expect(formatCurrencyInPotList(120000, currency)).toBe(shown);
+        expect(formatCurrencyFullSign(120000, currency)).toBe(shown);
     });
 
     it('tells every currency a pot can be kept in from the others', () => {
-        const signs = CURRENCIES.map(({ code }) => formatCurrencyInPotList(0, code).replace(/[\d.\s]/g, ''));
+        const signs = CURRENCIES.map(({ code }) => formatCurrencyFullSign(0, code).replace(/[\d.\s]/g, ''));
         expect(new Set(signs).size).toBe(CURRENCIES.length);
     });
 });

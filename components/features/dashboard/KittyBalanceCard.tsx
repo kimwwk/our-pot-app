@@ -53,6 +53,8 @@ export function KittyBalanceCard({ className }: KittyBalanceCardProps) {
     // Format balance for display - split into main and decimal parts
     const formattedBalance = formatCurrency(account.balance, account.currency);
     const [mainPart, decimalPart] = formattedBalance.split('.');
+    // The decimals are drawn at half the size, so they take half the room.
+    const chars = mainPart.length + (decimalPart ? (decimalPart.length + 1) / 2 : 0);
 
     return (
         <div className={cn("relative flex flex-col items-center justify-center pt-8 pb-8", className)}>
@@ -64,6 +66,7 @@ export function KittyBalanceCard({ className }: KittyBalanceCardProps) {
                 <FitText
                     text={formattedBalance}
                     maxPx={60}
+                    chars={chars}
                     className="text-center font-extrabold tracking-tight text-foreground leading-none"
                 >
                     {mainPart}

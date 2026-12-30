@@ -7,6 +7,8 @@ interface FitTextProps {
     text: string
     /** Font size when the text fits, in px. */
     maxPx: number
+    /** Length to count when `children` draws part of the text smaller; the length of `text` when absent. */
+    chars?: number
     className?: string
     /** Rich content to show instead of `text` (e.g. smaller decimals); size it in em. */
     children?: ReactNode
@@ -21,12 +23,12 @@ interface FitTextProps {
  * not come from its content (a block, a grid cell, a `flex-1 min-w-0` item, or
  * `w-full` in a centred flex column).
  */
-export function FitText({ text, maxPx, className, children }: FitTextProps) {
+export function FitText({ text, maxPx, chars, className, children }: FitTextProps) {
     return (
         <span className="@container block w-full min-w-0">
             <span
                 className={cn("block whitespace-nowrap", className)}
-                style={{ fontSize: fitFontSize(text, maxPx) }}
+                style={{ fontSize: fitFontSize(text, maxPx, chars) }}
             >
                 {children ?? text}
             </span>

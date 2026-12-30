@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAccount } from "@/lib/data/contexts/AccountContext";
 import { useSQLite } from "@/lib/data/contexts/SQLiteContext";
-import { formatCurrencyInPotList } from "@/lib/utils/format";
+import { formatCurrencyFullSign } from "@/lib/utils/format";
 import { PotIcon } from "@/components/common/IconTile";
 import { PotSheet, type PotInput } from "@/components/sheets/PotSheet";
 import { createPot } from "@/lib/data/actions/createPot";
@@ -135,7 +135,7 @@ export function PotSwitcher() {
                                             <div className="flex-1 min-w-0 text-left">
                                                 <p className="font-bold text-sm text-foreground truncate">{pot.name}</p>
                                                 <p className="text-xs text-muted-foreground">
-                                                    <span className="whitespace-nowrap">{formatCurrencyInPotList(pot.balance, pot.currency)}</span>
+                                                    <span className="whitespace-nowrap">{formatCurrencyFullSign(pot.balance, pot.currency)}</span>
                                                     {people !== null && ` · ${people} ${people === 1 ? "member" : "members"}`}
                                                 </p>
                                             </div>

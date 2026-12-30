@@ -53,6 +53,16 @@ const POTS: Pot[] = [
             { member: 'Kitty', type: 'EXPENSE', amount: 1e-2, description: 'Stamp', category: 'Utilities' },
         ],
     },
+    {
+        name: 'a Canadian dollar pot 12,345,678.90 in the red',
+        currency: 'CAD',
+        balance: '12,345,678',
+        transactions: [
+            { member: 'Haruto', type: 'DEPOSIT', amount: 87_654_321.1, description: 'Savings transfer' },
+            { member: 'Yui', type: 'EXPENSE', amount: 99_999_999.99, description: 'House', category: 'Rent', owed: true },
+            { member: 'Kitty', type: 'EXPENSE', amount: 1e-2, description: 'Stamp', category: 'Utilities' },
+        ],
+    },
 ];
 
 const WIDTHS = [360, 412];
@@ -143,6 +153,38 @@ async function expectAmountsFit(page: Page, testInfo: TestInfo, screen: string) 
     await page.screenshot({ path });
     await testInfo.attach(screen, { path, contentType: 'image/png' });
 }
+
+test.describe('the balance on Home at 360px', () => {
+    test.use({ viewport: { width: 360, height: 800 } });
+
+    test('is as large as its box allows, with the cents counted at half the size they are drawn', async ({ page }, testInfo) => {
+        await openApp(page);
+        const balance = page.getByRole('main').getByRole('heading', { level: 1 });
+        for (const { currency, cents, shown, fontSize } of [
+            { currency: 'CAD', cents: 21_270, shown: 'CA$212.70', fontSize: 59.4 },
+            { currency: 'GBP', cents: 120_000, shown: '£1,200.00', fontSize: 59.4 },
+            { currency: 'CAD', cents: -1_234_567_890, shown: '-CA$12,345,678.90', fontSize: 28.8 },
+            { currency: 'JPY', cents: 9_876_543_200, shown: '¥98,765,432', fontSize: 40.5 }, // no cents
+            { currency: 'USD', cents: 120_000, shown: 'US$1,200.00', fontSize: 46.9 },
+        ]) {
+            await execute(page, `UPDATE accounts SET currency = '${currency}', balance = ${cents}`);
+            await page.reload();
+            await expect(balance).toHaveText(shown);
+            const drawn = await balance.evaluate((heading) => {
+                const text = heading.querySelector('span > span')!;
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                return {
+                    fontSize: parseFloat(getComputedStyle(text).fontSize),
+                    room: heading.getBoundingClientRect().width - range.getBoundingClientRect().width,
+                };
+            });
+            expect(drawn.fontSize, shown).toBeCloseTo(fontSize, 1);
+            expect(drawn.room, `room left next to ${shown}`).toBeGreaterThanOrEqual(0);
+        }
+        await expectAmountsFit(page, testInfo, 'home, US$1,200.00');
+    });
+});
 
 for (const width of WIDTHS) {
     test.describe(`at ${width}px`, () => {

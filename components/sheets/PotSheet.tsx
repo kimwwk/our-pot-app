@@ -14,7 +14,7 @@ import { PotIcon } from "@/components/common/IconTile"
 import { IconPicker } from "@/components/common/IconPicker"
 import { POT_ICONS, potIcon } from "@/lib/constants/icon-sets"
 import { CURRENCIES } from "@/lib/constants/pot"
-import { currencySymbol } from "@/lib/utils/format"
+import { currencySymbol, formatCurrencyFullSign } from "@/lib/utils/format"
 
 export interface PotInput {
     name: string
@@ -32,6 +32,9 @@ interface PotSheetProps {
     /** Loading state for submit button */
     isSubmitting?: boolean
 }
+
+/** 1,500 with the full sign, so that no two currencies look the same: "JP¥1,500", "CN¥1,500". */
+const exampleAmount = (currency: string) => formatCurrencyFullSign(150000, currency).replace(/\.00$/, "")
 
 export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false }: PotSheetProps) {
     const [name, setName] = useState("")
@@ -133,7 +136,7 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
                         </p>
                         {currencyChanged && (
                             <p className="text-xs text-warning mt-1 text-center">
-                                Amounts keep their numbers: {currencySymbol(pot.currency)}1,500 becomes {currencySymbol(currency)}1,500. Nothing is converted.
+                                Amounts keep their numbers: {exampleAmount(pot.currency)} becomes {exampleAmount(currency)}. Nothing is converted.
                             </p>
                         )}
                     </div>
