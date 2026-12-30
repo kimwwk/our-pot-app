@@ -6,12 +6,13 @@
  * way a Play Store update does, and checks that every record survived the
  * candidate's migrations and that the upgraded schema matches a fresh install.
  * Then does the same for a phone where Android put back its own backup of the baseline.
+ * A crash of the candidate fails the check. A crash of the baseline is only attached to the report.
  */
 import fs from 'fs';
 import path from 'path';
-import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
+import { test, expect, type AndroidDevice, type Page, type TestInfo } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, readSchema, snapshotAll, wrongBalances, requiredEnv, APP_ID, type Row } from './app';
-import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { keepWholeLog, failOnCrashAndSaveDiagnostics, findCrash, forgetCrashes } from './diagnostics';
 import { addHousehold } from './household';
 import { backUpWithAndroid, deleteAndroidBackup } from './android-backup';
 import { addExpense } from '../ui';
@@ -27,7 +28,7 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-    await saveDiagnosticsOnFailure(testInfo);
+    await failOnCrashAndSaveDiagnostics(testInfo);
 });
 
 test.afterAll(async () => {
@@ -60,13 +61,29 @@ async function installedVersion() {
     return info.match(/versionName=(\S+)/)?.[1] ?? 'unknown';
 }
 
+/**
+ * A step in which only the baseline runs. The candidate cannot fix a crash of the baseline, so that is
+ * attached to the report and does not fail the test. A crash from before the step still does.
+ */
+async function baselineStep(testInfo: TestInfo, name: string, task: () => Promise<void>) {
+    await test.step(name, async () => {
+        const earlierCrash = await findCrash();
+        if (earlierCrash) throw earlierCrash;
+        await task();
+        const crash = await findCrash();
+        if (!crash) return;
+        await testInfo.attach(`the baseline crashed: ${name}`, { body: crash.message, contentType: 'text/plain' });
+        await forgetCrashes();
+    });
+}
+
 test('every record made with the baseline build survives installing the candidate over it', async ({}, testInfo) => {
     let page: Page;
     let before: Record<string, Row[]> = {};
     let after: Record<string, Row[]> = {};
     let upgradedSchema: string[] = [];
 
-    await test.step('fill the baseline build with data', async () => {
+    await baselineStep(testInfo, 'fill the baseline build with data', async () => {
         await uninstall(device);
         await install(device, requiredEnv('BASELINE_APK'));
         page = await launch(device);
@@ -112,6 +129,8 @@ test('every record made with the baseline build survives installing the candidat
         await testInfo.attach('schema-upgraded.json', { body: JSON.stringify(upgradedSchema, null, 2), contentType: 'application/json' });
         await testInfo.attach('schema-fresh-install.json', { body: JSON.stringify(freshSchema, null, 2), contentType: 'application/json' });
         expect(upgradedSchema).toEqual(freshSchema);
+        // The next test starts with the baseline: a crash of the candidate then would be taken for the baseline's.
+        await uninstall(device);
     });
 });
 
@@ -125,7 +144,7 @@ test("every record is there after Android put back the baseline's backup", async
         await expect(page.getByText('Farmers Market')).toBeVisible();
     };
 
-    await test.step('fill the baseline build with data and let Android back it up', async () => {
+    await baselineStep(testInfo, 'fill the baseline build with data and let Android back it up', async () => {
         await uninstall(device);
         await install(device, requiredEnv('BASELINE_APK'));
         page = await launch(device);
@@ -137,7 +156,7 @@ test("every record is there after Android put back the baseline's backup", async
     });
 
     // Versions up to 2.1.2-beta.6 do not open here, so this only records what happens.
-    await test.step('install the baseline again', async () => {
+    await baselineStep(testInfo, 'install the baseline again', async () => {
         await uninstall(device);
         await install(device, requiredEnv('BASELINE_APK'));
         const outcome = await launch(device).then(() => 'it opens', (error: Error) => error.message);

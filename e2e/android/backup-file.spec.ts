@@ -4,7 +4,7 @@
  */
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
 import { androidVersion, closeInBackground, connectDevice, install, uninstall, launch, listAppFiles, snapshotAll, waitForApp, whileDownloadsIsSlow, wrongBalances, requiredEnv, type Row } from './app';
-import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { keepWholeLog, failOnCrashAndSaveDiagnostics } from './diagnostics';
 import { addExpense, balanceHeading, fillInExpense, saveExpense } from '../ui';
 import { makeBackupFile } from './backup';
 import { addHousehold } from './household';
@@ -18,7 +18,7 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-    await saveDiagnosticsOnFailure(testInfo);
+    await failOnCrashAndSaveDiagnostics(testInfo);
 });
 
 test.afterAll(async () => {

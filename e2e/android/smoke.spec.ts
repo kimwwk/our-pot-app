@@ -20,7 +20,7 @@
  */
 import { test, expect, type AndroidDevice, type Page, type TestInfo } from '@playwright/test';
 import { APP_ID, callSqlite, connectDevice, execute, install, uninstall, launch, listAppFiles, makeUnreadable, stop, query, readSchema, wrongBalances, snapshotAll, requiredEnv, type Row } from './app';
-import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { keepWholeLog, failOnCrashAndSaveDiagnostics } from './diagnostics';
 import { addExpense, agreeToRestore, balanceHeading, chooseBackupFile, openRestore, restoreBackup, undoLastRestore } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
 import { exportAndReimport, makeBackupFile, makeBigBackupOfAnotherPhone, restoreLikeVersion2_1_1 } from './backup';
@@ -37,7 +37,7 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-    await saveDiagnosticsOnFailure(testInfo);
+    await failOnCrashAndSaveDiagnostics(testInfo);
 });
 
 test.afterAll(async () => {

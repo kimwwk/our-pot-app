@@ -1,5 +1,27 @@
 # Architecture & Design Decisions
 
+## [2026-12-30] An emulator test fails when the app crashed, even if the test went on
+
+**Context**: The emulator tests look for the app's page again when Android rebuilt or closed the app (see
+2026-12-19). After a real crash of the app they do the same, so a test could pass and hide the crash.
+
+**Decision**: After each test, `failOnCrashAndSaveDiagnostics()` (`e2e/android/diagnostics.ts`) reads Android's own
+log. Android writes one event for each crash (`am_crash`) and for each time an app stopped responding (`am_anr`),
+with the name of the app. A test with such an event for our app fails, with those lines and the stack trace in the
+message. `watch-for-crashes.ts` empties that log before the first test and reads it once more after the last one.
+
+**Alternatives**: `dumpsys activity exit-info` also lists crashes, but Android 10 does not have it, and Android
+forgets the list when the app is uninstalled, which most tests do. One check at the end of the run would be enough
+to fail it, but would not say in which test the app crashed.
+
+**Consequences**:
+- Crashes of other apps, and Android closing our app for another reason (`DEPENDENCY DIED`, low memory), do not
+  fail a test.
+- In the upgrade check, a crash of the old version is only attached to the report: the new version cannot fix it,
+  and it would block a beta. It only fails the check when the test cannot go on after it.
+- A new spec must call `failOnCrashAndSaveDiagnostics()` after each test. If it does not, a crash still fails the
+  run at the end.
+
 ## [2026-12-25] A slow backup does not hold up the app, and there is one at a time
 
 **Context**: On Android 10 and older the app copies a backup to the place the user chose (see 2026-12-19).

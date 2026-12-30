@@ -7,7 +7,7 @@
 import fs from 'fs';
 import { test, expect, type AndroidDevice, type Locator, type Page } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, requiredEnv } from './app';
-import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { keepWholeLog, failOnCrashAndSaveDiagnostics } from './diagnostics';
 import { putPhoneBack, setUpScreen } from './play-pictures/phone';
 import { addExpense } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
@@ -42,7 +42,7 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-    await saveDiagnosticsOnFailure(testInfo);
+    await failOnCrashAndSaveDiagnostics(testInfo);
     await stop(device);
 });
 
