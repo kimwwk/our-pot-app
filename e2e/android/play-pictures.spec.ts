@@ -12,7 +12,7 @@ import { test, expect, type AndroidDevice, type Locator, type Page } from '@play
 import { connectDevice, install, uninstall, launch, stop, query, requiredEnv } from './app';
 import { balanceHeading } from '../ui';
 import { mockAiApi, toolCalls, text } from '../web/ai-mock';
-import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { keepWholeLog, failOnCrashAndSaveDiagnostics } from './diagnostics';
 import { addOtherPots, fillPot, phoneDay } from './play-pictures/pot';
 import { putPhoneBack, setDate, setUpScreen } from './play-pictures/phone';
 
@@ -31,7 +31,7 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-    await saveDiagnosticsOnFailure(testInfo);
+    await failOnCrashAndSaveDiagnostics(testInfo);
 });
 
 test.afterAll(async () => {

@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
 import { connectDevice, install, uninstall, launch, stop, query, readSchema, snapshotAll, wrongBalances, requiredEnv, APP_ID, type Row } from './app';
-import { keepWholeLog, saveDiagnosticsOnFailure } from './diagnostics';
+import { keepWholeLog, failOnCrashAndSaveDiagnostics } from './diagnostics';
 import { addHousehold } from './household';
 import { backUpWithAndroid, deleteAndroidBackup } from './android-backup';
 import { addExpense } from '../ui';
@@ -27,7 +27,7 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async ({}, testInfo) => {
-    await saveDiagnosticsOnFailure(testInfo);
+    await failOnCrashAndSaveDiagnostics(testInfo);
 });
 
 test.afterAll(async () => {
