@@ -70,10 +70,10 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
             {/* Hero Preview - shows icon and pot name */}
-            <div className="py-8 flex flex-col items-center gap-2">
+            <div className="px-4 py-8 flex flex-col items-center gap-2">
                 <PotIcon icon={icon} size={64} />
                 <span className={cn(
-                    "text-lg font-medium transition-colors",
+                    "max-w-full text-center text-lg font-medium line-clamp-2 break-words transition-colors",
                     name ? "text-foreground" : "text-muted-foreground/40"
                 )}>
                     {name || "Pot name"}

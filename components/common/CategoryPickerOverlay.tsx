@@ -88,7 +88,8 @@ export function CategoryPickerOverlay({
                                         type="button"
                                     >
                                         <CategoryIcon icon={cat.icon} color={cat.color} size={44} />
-                                        <span className="text-xs font-medium text-center leading-tight">
+                                        {/* As wide as the card, over its padding: "Entertainment" and "Pharmaceuticals" stay in one piece. */}
+                                        <span className="max-w-[calc(100%+2rem)] text-xs font-medium text-center leading-tight break-words">
                                             {cat.name}
                                         </span>
                                         {selectedCategoryId === cat.id && (
