@@ -5,7 +5,7 @@
  * so only this test can check it. FitText.tsx takes it into account.
  */
 import fs from 'fs';
-import { test, expect, type AndroidDevice, type Page } from '@playwright/test';
+import { test, expect, type AndroidDevice, type Locator, type Page } from '@playwright/test';
 import { connectDevice, execute, install, launch, requiredEnv, stop, uninstall } from './app';
 import { failOnCrashAndSaveDiagnostics, keepWholeLog } from './diagnostics';
 import { putPhoneBack, setUpScreen } from './play-pictures/phone';
@@ -61,8 +61,10 @@ async function addPots(page: Page) {
     }).join('\n'));
 }
 
-/** Every amount on the screen that shrinks to fit its box (FitText.tsx), as it is drawn. */
-const shrinkingAmounts = (page: Page) => page.getByRole('main').locator('span.\\@container > span').evaluateAll(async (lines) => {
+/** Every amount on the screen that shrinks to fit its box: FitText.tsx. */
+const shrinkingAmounts = (page: Page) => page.getByRole('main').locator('span.\\@container > span');
+
+const measure = (amounts: Locator) => amounts.evaluateAll(async (lines) => {
     await document.fonts.ready;
     return lines.map((line) => {
         const range = document.createRange();
@@ -76,14 +78,17 @@ const shrinkingAmounts = (page: Page) => page.getByRole('main').locator('span.\\
     });
 });
 
-async function expectAmountsFit(page: Page, screen: string) {
-    const amounts = await shrinkingAmounts(page);
-    expect(amounts.length, `amounts on ${screen}`).toBeGreaterThanOrEqual(3);
+/** Once the amounts are there: "--" is shown until then. */
+async function expectAmountsFit(page: Page, screen: string, total: string) {
+    await expect(shrinkingAmounts(page).filter({ hasText: total })).toBeVisible();
+    const amounts = await measure(shrinkingAmounts(page));
+    expect(amounts.length, `amounts on ${screen}`).toBe(3);
     for (const { amount, width, box } of amounts) expect.soft(width, `the width of ${amount} on ${screen}`).toBeLessThanOrEqual(box);
     return amounts;
 }
 
 async function screenshot(name: string) {
+    await new Promise((resolve) => setTimeout(resolve, 1_000)); // the emulator's screen lags behind the page
     fs.writeFileSync(test.info().outputPath(`${name}.png`), await device.screenshot());
 }
 
@@ -104,15 +109,13 @@ test('amounts fit their box at every font size of the phone', async () => {
         for (const { name, balance, total } of POTS) {
             await openPot(page, name);
             await expect(balanceHeading(page)).toHaveText(balance);
-            await expect(page.getByText(total, { exact: true }).first()).toBeVisible();
-            const [{ fontSize }] = await expectAmountsFit(page, `Home at ${scale}`);
+            const [{ fontSize }] = await expectAmountsFit(page, `Home at ${scale}`, total);
             atDefault[balance] ??= fontSize;
             expect.soft(fontSize, `${balance} is not smaller at ${scale} than at the default`).toBeGreaterThanOrEqual(atDefault[balance] - 0.1);
             await screenshot(`${scale}-${name.replace(' ', '-')}-home`);
 
             await page.getByRole('link', { name: /Transactions/ }).click();
-            await expect(page.getByText(total, { exact: true }).first()).toBeVisible();
-            await expectAmountsFit(page, `Transactions at ${scale}`);
+            await expectAmountsFit(page, `Transactions at ${scale}`, total);
             await screenshot(`${scale}-${name.replace(' ', '-')}-transactions`);
             await page.getByRole('link', { name: /Home/ }).click();
         }

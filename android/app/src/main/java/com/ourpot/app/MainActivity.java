@@ -3,6 +3,7 @@ package com.ourpot.app;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.WebSettings;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -18,6 +19,18 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SaveFilePlugin.class);
         super.onCreate(savedInstanceState);
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), this::endAboveKeyboard);
+        letAmountsShrink();
+    }
+
+    /**
+     * The WebView makes text smaller than 8 px that size, and then enlarges it by the phone's font size
+     * setting. With a large font, an amount that shrinks to fit its box (FitText.tsx) could then not get
+     * small enough. Lower the limit by as much, so that on the screen it stays about 8 px.
+     */
+    private void letAmountsShrink() {
+        WebSettings settings = getBridge().getWebView().getSettings();
+        int textZoom = settings.getTextZoom(); // 130 when the phone's font is 1.3 times the default
+        if (textZoom > 100) settings.setMinimumFontSize(8 * 100 / textZoom);
     }
 
     /**
