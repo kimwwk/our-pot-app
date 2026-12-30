@@ -7,7 +7,8 @@ name: Android smoke test
 # every record after Android put back its own backup of it, on a reinstall or a
 # new phone. The full list is at the top of e2e/android/smoke.spec.ts.
 #
-# Check too that the phone's keyboard does not cover the text box in use.
+# Check too that the phone's keyboard does not cover the text box in use, and that
+# amounts fit their box when the phone's font is larger.
 #
 # A second job makes and restores a backup file on Android 10, where the app saves
 # it in another way, and checks the keyboard there. A third job checks the keyboard on
@@ -30,7 +31,7 @@ on:
         default: '29'
       tests:
         description: 'Which tests of e2e/android to run on Android 14'
-        default: 'smoke backup-file keyboard'
+        default: 'smoke backup-file keyboard large-font'
 
 concurrency:
   group: android-smoke-${{ github.event.pull_request.number || format('{0}-{1}-{2}', github.ref, inputs.older_api_level, inputs.tests) }}
@@ -55,7 +56,7 @@ jobs:
         include:
           - name: Emulator smoke test # a required check: keep the name
             api_level: '34'
-            tests: ${{ inputs.tests || 'smoke backup-file keyboard' }}
+            tests: ${{ inputs.tests || 'smoke backup-file keyboard large-font' }}
           - name: Backup on an older Android
             api_level: ${{ inputs.older_api_level || '29' }}
             tests: backup-file keyboard
