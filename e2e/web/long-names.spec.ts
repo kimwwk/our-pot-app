@@ -1,7 +1,7 @@
 /**
  * A pot and a category whose name is one long word, at the narrowest common
  * phone width: the name stays in its box on each screen that shows it, and it
- * can be read whole where a pot or a category is chosen.
+ * can be read whole at the top of the screen and where one is chosen.
  *
  * The same for a member: members.spec.ts. Screenshots are attached to the report.
  */
@@ -33,9 +33,12 @@ test.describe('a pot', () => {
     test('stays in its box at the top of the screen and in the list of pots', async ({ page }, testInfo) => {
         const top = page.getByRole('banner');
         const bell = top.getByRole('button', { name: 'notifications' });
+        const current = top.getByRole('button', { name: /^Current Pot/ });
         await expectNameFits(page, testInfo, 'top of the screen', [bell]);
+        await expectWholeName(current.getByText(LONG_WORD, { exact: true }));
+        expect((await bell.boundingBox())!.width, 'width of the bell').toBe(40);
 
-        await top.getByRole('button', { name: /^Current Pot/ }).click();
+        await current.click();
         const inList = (name: string) => top.getByRole('paragraph').filter({ hasText: new RegExp(`^${name}$`) });
         await expectNameFits(page, testInfo, 'list of pots', [top.getByText('check_circle')]);
         await expectWholeName(inList(LONG_WORD));
@@ -54,7 +57,11 @@ test.describe('a pot', () => {
 });
 
 test.describe('a category', () => {
-    test.beforeEach(({ page }) => change(page, `UPDATE categories SET name = '${LONG_WORD}' WHERE name = 'Groceries'`));
+    test.beforeEach(({ page }) => change(page, `
+        UPDATE categories SET name = '${LONG_WORD}' WHERE name = 'Groceries';
+        UPDATE categories SET name = 'Pharmaceuticals' WHERE name = 'Transport';
+        UPDATE categories SET name = 'Telecommunications' WHERE name = 'Utilities';
+    `));
 
     test('stays in its box in Manage Categories and where it is edited', async ({ page }, testInfo) => {
         await openSettings(page);
@@ -77,8 +84,10 @@ test.describe('a category', () => {
         await expectNameFits(page, testInfo, 'categories to choose from', [choice.locator('.lucide-check')]);
         await expectWholeName(choice.getByText(LONG_WORD));
 
-        // The widest of the categories a new pot starts with is not broken in two.
-        const lines = (name: string) => page.getByText(name, { exact: true }).evaluate((box) => box.getBoundingClientRect().height);
-        expect(await lines('Entertainment')).toBe(await lines('Rent'));
+        // A word that fits its card stays in one piece, a wider one is broken there.
+        const height = (name: string) => page.getByText(name, { exact: true }).evaluate((box) => box.getBoundingClientRect().height);
+        const line = await height('Rent');
+        expect(await height('Pharmaceuticals')).toBe(line);
+        expect(await height('Telecommunications')).toBe(2 * line);
     });
 });

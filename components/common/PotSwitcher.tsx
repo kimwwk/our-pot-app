@@ -79,7 +79,7 @@ export function PotSwitcher() {
                         Current Pot
                     </span>
                     <div className="flex max-w-full items-center gap-1">
-                        <span className="min-w-0 text-sm font-bold text-foreground line-clamp-2 break-words">{account.name}</span>
+                        <span className="min-w-0 text-sm font-bold text-foreground break-words">{account.name}</span>
                         <motion.span
                             animate={{ rotate: isOpen ? 180 : 0 }}
                             transition={{ duration: 0.2 }}
