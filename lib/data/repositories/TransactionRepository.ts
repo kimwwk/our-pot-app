@@ -1,5 +1,6 @@
 import { BaseRepository } from "./BaseRepository";
 import { Transaction } from "../types";
+import { currencyDecimals } from "@/lib/utils/format";
 
 export interface TransactionFilters {
     startDate?: string;
@@ -19,6 +20,18 @@ export interface PayerTotal {
     total: number;
 }
 
+/**
+ * SQL for a transaction's amount as it is shown in `currency`, for totals that
+ * are the sum of the entries on screen. Amounts in yen or won are shown whole,
+ * but one saved before its pot switched to yen can hold a fraction: ¥1,000.40
+ * reads ¥1,000 and counts as that. ROUND rounds halves as formatCurrency does.
+ */
+export function shownAmountSql(currency: string | undefined): string {
+    const coin = 10 ** (2 - currencyDecimals(currency));
+    return coin === 1 ? "amount" : `(CAST(ROUND(amount / ${coin}.0) AS INTEGER) * ${coin})`;
+}
+
+/** Totals add up the amounts as they are shown in the `currency` given; without one, as they are stored. */
 export class TransactionRepository extends BaseRepository {
 
     async getAllByAccount(accountId: string, filters?: TransactionFilters): Promise<Transaction[]> {
@@ -169,9 +182,9 @@ export class TransactionRepository extends BaseRepository {
         );
     }
 
-    async getContributionsByMember(memberId: string): Promise<number> {
+    async getContributionsByMember(memberId: string, currency?: string): Promise<number> {
         const result = await this.executeSingle<{ total: number | null }>(
-            `SELECT COALESCE(SUM(amount), 0) as total
+            `SELECT COALESCE(SUM(${shownAmountSql(currency)}), 0) as total
              FROM transactions
              WHERE member_id = ?
              AND type = 'DEPOSIT'
@@ -181,9 +194,9 @@ export class TransactionRepository extends BaseRepository {
         return result?.total || 0;
     }
 
-    async getOwedByMember(memberId: string): Promise<number> {
+    async getOwedByMember(memberId: string, currency?: string): Promise<number> {
         const result = await this.executeSingle<{ total: number | null }>(
-            `SELECT COALESCE(SUM(amount), 0) as total
+            `SELECT COALESCE(SUM(${shownAmountSql(currency)}), 0) as total
              FROM transactions
              WHERE member_id = ?
              AND type = 'EXPENSE'
@@ -195,9 +208,9 @@ export class TransactionRepository extends BaseRepository {
     }
 
     /** The pot's live transactions summed by payer, type and status (for member balances). */
-    async getTotalsByPayer(accountId: string): Promise<PayerTotal[]> {
+    async getTotalsByPayer(accountId: string, currency?: string): Promise<PayerTotal[]> {
         return this.executeQuery<PayerTotal>(
-            `SELECT member_id, type, status, SUM(amount) AS total
+            `SELECT member_id, type, status, SUM(${shownAmountSql(currency)}) AS total
              FROM transactions
              WHERE account_id = ? AND deleted_at IS NULL
              GROUP BY member_id, type, status`,
@@ -207,16 +220,17 @@ export class TransactionRepository extends BaseRepository {
 
     // TODO: Optimize this method - currently fetches all transactions to calculate stats
     // Consider adding indexes or caching for better performance at scale
-    async getPotLevelStats(accountId: string): Promise<{
+    async getPotLevelStats(accountId: string, currency?: string): Promise<{
         totalSpent: number;
         totalFunded: number;
         firstTransactionDate: string | null;
         lastTransactionDate: string | null;
     }> {
+        const amount = shownAmountSql(currency);
         const totals = await this.executeSingle<{ spent: number | null; funded: number | null }>(
             `SELECT
-                COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0) as spent,
-                COALESCE(SUM(CASE WHEN type = 'DEPOSIT' THEN amount ELSE 0 END), 0) as funded
+                COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN ${amount} ELSE 0 END), 0) as spent,
+                COALESCE(SUM(CASE WHEN type = 'DEPOSIT' THEN ${amount} ELSE 0 END), 0) as funded
              FROM transactions
              WHERE account_id = ?
              AND deleted_at IS NULL`,

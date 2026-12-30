@@ -31,10 +31,10 @@ export function useMemberStats(memberId: string | null | undefined): MemberStats
                 const repo = new TransactionRepository(db);
 
                 // Calculate contributed (sum of DEPOSITs)
-                const contributed = await repo.getContributionsByMember(memberId);
+                const contributed = await repo.getContributionsByMember(memberId, account.currency);
 
                 // Calculate owed by kitty (sum of pending_reimbursement EXPENSEs)
-                const owedByKitty = await repo.getOwedByMember(memberId);
+                const owedByKitty = await repo.getOwedByMember(memberId, account.currency);
 
                 setStats({
                     contributed,

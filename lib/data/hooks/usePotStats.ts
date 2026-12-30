@@ -32,7 +32,7 @@ export function usePotStats() {
         try {
             setIsLoading(true);
             const repo = new TransactionRepository(db);
-            const data = await repo.getPotLevelStats(account.id);
+            const data = await repo.getPotLevelStats(account.id, account.currency);
             setStats({
                 ...data,
                 balance: data.totalFunded - data.totalSpent,

@@ -34,7 +34,7 @@ export function ToReimburseCard() {
         let count = 0;
 
         for (const member of humanMembers) {
-          const owed = await repo.getOwedByMember(member.id);
+          const owed = await repo.getOwedByMember(member.id, account.currency);
           if (owed > 0) {
             total += owed;
             count++;

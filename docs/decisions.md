@@ -1,5 +1,25 @@
 # Architecture & Design Decisions
 
+## [2026-12-30] Yen totals add up the entries as they are shown
+
+**Context**: A pot that switched to yen can hold amounts with a fraction, such as ¥1,000.40. The list
+shows ¥1,000, but totals added up the exact amounts and rounded the result: two of those and a ¥500
+top-up read "+¥2,501" above entries that make ¥2,500. More entries can be more yen off.
+
+**Decision**: In a currency without decimals (yen, won), every total adds up each entry as it is shown.
+- In SQL with `shownAmountSql` (`TransactionRepository.ts`), in the month bar with `shown`
+  (`member-balances.ts`). That covers Home, the list of pots, Transactions and a member's sheet.
+- Nothing stored changes, also not the balance the triggers keep. `AccountRepository` corrects that
+  balance when it reads a pot. Back in a currency with decimals, a pot shows its exact amounts again.
+- Pots in other currencies run the same queries as before.
+
+**Alternatives considered**:
+- *Round the stored amounts once*: rejected. It changes the user's records and cannot be undone.
+- *Show the fraction for these entries*: rejected. Yen has none.
+
+**Consequences**: A total can differ from the exact stored sum by up to half a yen per entry with a
+fraction. A new total has to use one of the two functions.
+
 ## [2026-12-30] Dollar signs are those of 2.1.1 again
 
 **Context**: #16 gave every currency its short sign, so a pot in US dollars and
@@ -733,8 +753,8 @@ fixed at 0 and no way to reach it.
   whole cents); the coins left over go one each to members in the order they
   were added (`created_at`, then `id`), so the shares add up to what was spent
   exactly. A member who carries one more coin sees "+¥1 rounding". A yen amount
-  saved with decimals before its pot switched to yen keeps its fraction in the
-  first member's share.
+  saved with decimals before its pot switched to yen counts as it is shown (see
+  "Yen totals add up the entries as they are shown", 2026-12-30).
 - Balance = paid in − share. A plus is what the pot owes them; a minus is what
   they owe it. Who owes whom lists each member against the pot, as in the
   brief's screen 01. It says "The pot owes Ken", not "holds for Ken", because
