@@ -29,12 +29,3 @@ export async function logEvent(name: string, params?: AnalyticsParams): Promise<
     console.warn("[analytics] logEvent failed:", error)
   }
 }
-
-export async function setScreen(screenName: string): Promise<void> {
-  if (!isNative) return
-  try {
-    await FirebaseAnalytics.setCurrentScreen({ screenName })
-  } catch (error) {
-    console.warn("[analytics] setCurrentScreen failed:", error)
-  }
-}
