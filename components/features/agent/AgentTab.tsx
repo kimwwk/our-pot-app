@@ -36,7 +36,7 @@ const trySayingSuggestions = [
 
 export function AgentTab() {
   const { db, isInitialized } = useSQLite();
-  const { account, accounts, reloadAccount } = useAccount();
+  const { account, accounts, isLoading, reloadAccount } = useAccount();
   const changeSetContext = useChangeSet();
 
   // Each visit to the tab is a new conversation, unless the last one is unfinished.
@@ -173,14 +173,19 @@ export function AgentTab() {
     );
   }
 
+  // Not seen while another pot is opening, or in Chat, which does not say it.
+  const lastStep = agentChat.lastStepIn(account.id, activeMode === "direct" && !isLoading);
+  const approvalFailed = lastStep?.did === "approval_failed";
+  // The proposal keeps the error of an approval that failed, also when the user has gone on to something else.
+  const lastError = approvalFailed ? changeSetContext.lastError : null;
   const agentState = deriveAgentState({
     chatStatus: status as "submitted" | "streaming" | "ready" | "error",
     changeSetStatus: changeSetContext.status,
-    lastError: changeSetContext.lastError,
+    lastError,
   });
 
   // An approval that failed is always said: here if AgentStateIndicator and BrokenOffNotice, which also say it, do not show.
-  const failedApproval = agentChat.approvalFailed() && !brokeOff && (gaveUp || agentState === "idle") ? agentChat.lastStep : null;
+  const failedApproval = approvalFailed && !brokeOff && (gaveUp || agentState === "idle") ? lastStep : null;
   const notice = decision ?? failedApproval;
 
   return (
@@ -391,8 +396,8 @@ export function AgentTab() {
         <AgentStateIndicator
           chatStatus={status as "submitted" | "streaming" | "ready" | "error"}
           changeSetStatus={changeSetContext.status}
-          lastError={changeSetContext.lastError}
-          lastStep={agentChat.lastStep}
+          lastError={lastError}
+          lastStep={lastStep}
         />
       )}
 
@@ -421,7 +426,7 @@ export function AgentTab() {
       {brokeOff && (
         <BrokenOffNotice
           isFailure={status === "error"}
-          lastStep={agentChat.lastStep}
+          lastStep={lastStep}
           isNoteInField={unansweredNote !== null}
           onSendAgain={() => agentChat.sendAgain()}
         />
