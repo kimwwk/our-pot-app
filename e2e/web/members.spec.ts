@@ -317,6 +317,9 @@ test.describe('a name that is one long word', () => {
         await expect(person).toBeHidden();
         await contributor.click();
         await expectNameFits(page, testInfo, 'add funds', [person.locator('.lucide-check')]);
+        // Two long names can start the same: here the whole name is there to read, on as many lines as it needs.
+        const hidden = await person.getByText(LONG_WORD, { exact: true }).evaluate((name) => name.scrollHeight - name.clientHeight);
+        expect(hidden, 'height of the name that is cut off').toBe(0);
     });
 
     test('stays in its box on the card of an AI proposal', async ({ page }, testInfo) => {
