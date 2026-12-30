@@ -6,7 +6,8 @@
  * behind them is tested case by case in lib/data/__tests__/member-balances.test.ts.
  * Screenshots are attached to the report.
  */
-import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { test, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { mockAiApi, text, toolCalls } from './ai-mock';
 import { execute, openApp, query } from './app';
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
@@ -237,4 +238,104 @@ test('tapping a person in Manage Members shows their last entries, and paying th
     await expect(peopleOnHome(page)).toHaveText([ON_HOME[0], ON_HOME[1], 'KeKen¥90,000']);
     // Already taken off before, so the total stays the same.
     await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(TOTAL);
+});
+
+/** One word, wider than any place that shows it. */
+const LONG_WORD = 'Wolfeschlegelsteinhausenbergerdorffmaximiliana';
+
+/** Each place that draws the long name outside the screen or outside a box around it. */
+function longNamesOutOfTheirBox(page: Page): Promise<string[]> {
+    return page.evaluate((name) => {
+        const problems: string[] = [];
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+            const element = walker.currentNode.parentElement!;
+            if (!walker.currentNode.textContent!.includes(name) || element.closest('.sr-only')) continue;
+            const range = document.createRange();
+            range.selectNodeContents(walker.currentNode);
+            // Text that is cut off with an ellipsis ends where its box does.
+            const cutOff = getComputedStyle(element).textOverflow === 'ellipsis' || getComputedStyle(element).webkitLineClamp !== 'none';
+            const drawn = (cutOff ? element : range).getBoundingClientRect();
+            for (let box: HTMLElement | null = element; box; box = box.parentElement) {
+                const edge = box === document.body ? { left: 0, right: window.innerWidth } : box.getBoundingClientRect();
+                if (drawn.left < edge.left - 0.5 || drawn.right > edge.right + 0.5) {
+                    problems.push(`${Math.round(drawn.left)} to ${Math.round(drawn.right)} runs out of <${box.tagName.toLowerCase()} class="${box.className}">`);
+                    break;
+                }
+            }
+        }
+        return problems;
+    }, LONG_WORD);
+}
+
+test.describe('a name that is one long word', () => {
+    test.beforeEach(async ({ page }) => {
+        await openApp(page);
+        await fillPot(page);
+        await execute(page, `UPDATE members SET name = '${LONG_WORD}' WHERE id = 'member-ken'`);
+        await page.reload();
+        await openApp(page);
+    });
+
+    /** `beside`: what shares a row with the name and has to stay on screen. */
+    async function expectNameFits(page: Page, testInfo: TestInfo, screen: string, beside: Locator[] = []) {
+        for (const item of beside) await expect.soft(item, `beside the name on ${screen}`).toBeInViewport({ ratio: 1 });
+        await expect.soft.poll(() => longNamesOutOfTheirBox(page), { message: screen, timeout: 3_000 }).toEqual([]);
+        await attachScreenshot(page, testInfo, `long-name-${screen.replace(/\W+/g, '-')}`);
+    }
+
+    test('leaves the date of an entry on one line', async ({ page }, testInfo) => {
+        await page.getByRole('navigation').getByRole('link', { name: /Transactions/ }).click();
+        await page.getByRole('button', { name: /Nov/ }).first().click();
+        const dates = page.getByText(/^Nov \d+$/);
+        await expect(dates.first()).toBeVisible();
+        const heights = await dates.evaluateAll((all) => all.map((date) => date.getBoundingClientRect().height));
+        expect(new Set(heights).size, `heights of the dates: ${heights}`).toBe(1); // The Pot's and Ken's
+        await expectNameFits(page, testInfo, 'transactions');
+    });
+
+    test('stays in its box in Manage Members, in the sheets and where a payer is chosen', async ({ page }, testInfo) => {
+        await openManageMembers(page);
+        const edit = page.getByRole('button', { name: `Edit ${LONG_WORD}` });
+        await expectNameFits(page, testInfo, 'manage members', [edit, page.getByRole('button', { name: `Remove ${LONG_WORD}` })]);
+
+        await page.getByText(LONG_WORD, { exact: true }).click();
+        await expect(page.getByRole('dialog').getByText('Electricity bill')).toBeInViewport();
+        await expectNameFits(page, testInfo, 'member sheet');
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await edit.click();
+        await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue(LONG_WORD);
+        await expectNameFits(page, testInfo, 'edit member');
+
+        await openApp(page);
+        await page.getByRole('button', { name: /Add Funds/ }).click();
+        const contributor = page.getByRole('button', { name: /^Contributor/ });
+        const person = page.getByRole('button', { name: new RegExp(`^${LONG_WORD}`) });
+        await contributor.click();
+        await person.click();
+        await expect(person).toBeHidden();
+        await contributor.click();
+        await expectNameFits(page, testInfo, 'add funds', [person.locator('.lucide-check')]);
+        // Two long names can start the same: here the whole name is there to read, on as many lines as it needs.
+        const hidden = await person.getByText(LONG_WORD, { exact: true }).evaluate((name) => name.scrollHeight - name.clientHeight);
+        expect(hidden, 'height of the name that is cut off').toBe(0);
+    });
+
+    test('stays in its box on the card of an AI proposal', async ({ page }, testInfo) => {
+        const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
+        await mockAiApi(page, [
+            toolCalls({
+                toolName: 'createTransactionChangeRequest',
+                input: { type: 'EXPENSE', amount: 1200, merchant: 'Bakery', description: `Bread for ${LONG_WORD}`, categoryId: groceries.id, memberId: 'member-ken' },
+            }),
+            toolCalls({ toolName: 'confirmChangeSet', input: { title: `Bread for ${LONG_WORD}`, description: `${LONG_WORD} paid for bread` } }),
+            text('Proposed.'),
+        ]);
+        await page.getByRole('navigation').getByRole('link', { name: /Agent/ }).click();
+        await page.getByPlaceholder(/Paste notes/).fill('bread');
+        await page.getByRole('button', { name: /Parse/ }).click();
+        await expect(page.getByRole('button', { name: /Approve/ })).toBeVisible();
+        await expectNameFits(page, testInfo, 'ai proposal');
+    });
 });

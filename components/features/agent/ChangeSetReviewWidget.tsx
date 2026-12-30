@@ -116,7 +116,7 @@ export function ChangeSetReviewWidget({ onApprove, onReject, onDiscard, onModify
             {metadata?.description && (
               <div className="px-4 pb-3">
                 <div className="rounded-xl bg-muted/50 p-3 border border-border">
-                  <p className="text-sm text-foreground leading-relaxed">{metadata.description}</p>
+                  <p className="break-words text-sm text-foreground leading-relaxed">{metadata.description}</p>
                 </div>
               </div>
             )}

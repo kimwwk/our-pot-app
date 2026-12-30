@@ -56,7 +56,7 @@ export function TransactionItem({ transaction, category, member, currency = "GBP
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <span className="truncate">{member?.name || 'Unknown'}</span>
                         <span>•</span>
-                        <span>{formatDate(transaction.date)}</span>
+                        <span className="shrink-0">{formatDate(transaction.date)}</span>
                     </div>
                     {transaction.note && (
                         <span className="text-xs text-muted-foreground/60 mt-0.5 line-clamp-1">
