@@ -1,19 +1,43 @@
 import { BaseRepository } from "./BaseRepository";
 import { Account } from "../types";
+import { shownAmountSql } from "./TransactionRepository";
 
 export class AccountRepository extends BaseRepository {
 
     async getAll(): Promise<Account[]> {
-        return this.executeQuery<Account>(
+        const accounts = await this.executeQuery<Account>(
             `SELECT * FROM accounts WHERE deleted_at IS NULL ORDER BY created_at DESC`
         );
+        const shown: Account[] = [];
+        for (const account of accounts) shown.push(await this.withShownBalance(account));
+        return shown;
     }
 
     async getById(id: string): Promise<Account | null> {
-        return this.executeSingle<Account>(
+        const account = await this.executeSingle<Account>(
             `SELECT * FROM accounts WHERE id = ?`,
             [id]
         );
+        return account && this.withShownBalance(account);
+    }
+
+    /**
+     * The stored balance adds up the exact amounts. In a yen pot, add what
+     * showing each entry in whole yen changes, so the balance is the sum of the
+     * entries on screen. The database keeps the exact one.
+     */
+    private async withShownBalance(account: Account): Promise<Account> {
+        const shownAmount = shownAmountSql(account.currency);
+        if (shownAmount === "amount") return account;
+        const row = await this.executeSingle<{ difference: number }>(
+            `SELECT COALESCE(SUM(
+                CASE type WHEN 'DEPOSIT' THEN ${shownAmount} - amount WHEN 'EXPENSE' THEN amount - ${shownAmount} END
+             ), 0) AS difference
+             FROM transactions
+             WHERE account_id = ? AND deleted_at IS NULL`,
+            [account.id]
+        );
+        return { ...account, balance: account.balance + (row?.difference ?? 0) };
     }
 
     async create(account: Account): Promise<void> {

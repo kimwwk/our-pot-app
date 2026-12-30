@@ -22,6 +22,7 @@ import { MemberRepository } from '@/lib/data/repositories/MemberRepository';
 import { createPot } from '@/lib/data/actions/createPot';
 import { loadPotBalances, splitEqually, type PotBalances } from '@/lib/data/member-balances';
 import { useMemberBalances } from '@/lib/data/hooks/useMemberBalances';
+import { formatCurrency } from '@/lib/utils/format';
 import type { Account, Transaction } from '@/lib/data/types';
 
 jest.mock('@capacitor/core', () => ({ Capacitor: { getPlatform: jest.fn(() => 'android') } }));
@@ -231,6 +232,64 @@ describe('equal shares that do not divide evenly', () => {
         const shares = splitEqually(100050, 2, 'JPY');
         expect(shares).toEqual([50050, 50000]);
         expect(shares[0] + shares[1]).toBe(100050);
+    });
+});
+
+describe('a yen pot with amounts saved with decimals, before it switched to yen', () => {
+    /** The number the screens write for a stored amount, in hundredths again: ¥1,000.40 reads ¥1,000. */
+    const asShown = (amount: number) => yen(Number(formatCurrency(amount, 'JPY').replace(/[^\d-]/g, '')));
+    const sumShown = (...amounts: number[]) => amounts.reduce((sum, amount) => sum + asShown(amount), 0);
+
+    // Two of each: ¥0.40 twice is ¥0.80, which on its own would read ¥1 more than the two entries do.
+    const TOP_UPS = [100040, 100040, 50050];
+    const POT_PAID = [10040, 10040, 40];
+    const KEN_PAID = [20040, 20040, 33350];
+
+    async function fillPot() {
+        const mina = await addMember('Mina', '2026-01-01');
+        const ken = await addMember('Ken', '2026-01-02');
+        for (const amount of TOP_UPS) await topUp(ken, amount);
+        for (const amount of POT_PAID) await potPaid(amount);
+        for (const amount of KEN_PAID) await paidThemselves(ken, amount);
+        return { mina, ken };
+    }
+
+    it('has totals that are the sum of the entries as they are shown', async () => {
+        const { ken } = await fillPot();
+        const funded = sumShown(...TOP_UPS);
+        const spent = sumShown(...POT_PAID, ...KEN_PAID);
+        expect([funded, spent]).toEqual([yen(2_501), yen(934)]);
+
+        const pot = (await accounts.getById(potId))!;
+        expect(pot.balance).toBe(funded - spent);
+        expect((await accounts.getAll()).find(({ id }) => id === potId)!.balance).toBe(funded - spent);
+        expect(await transactions.getPotLevelStats(potId, 'JPY')).toMatchObject({ totalFunded: funded, totalSpent: spent });
+        expect(await transactions.getContributionsByMember(ken, 'JPY')).toBe(funded);
+        expect(await transactions.getOwedByMember(ken, 'JPY')).toBe(sumShown(...KEN_PAID));
+
+        const balances = await load();
+        expect(balances.spent).toBe(spent);
+        expect(byName(balances)).toEqual({
+            Mina: { paidIn: 0, ownPocket: 0, share: yen(467), balance: yen(-467) },
+            Ken: { paidIn: yen(2_501 + 734), ownPocket: yen(734), share: yen(467), balance: yen(2_768) },
+        });
+        await expectBalancesAddUp(balances);
+    });
+
+    it('keeps every amount and the balance stored as they were', async () => {
+        await fillPot();
+        await accounts.getAll();
+        await load();
+
+        const stored = (await db.query('SELECT amount FROM transactions ORDER BY rowid')).values.map((row) => row.amount);
+        expect(stored).toEqual([...TOP_UPS, ...POT_PAID, ...KEN_PAID]);
+        const exact = [...TOP_UPS, ...POT_PAID.map((n) => -n), ...KEN_PAID.map((n) => -n)].reduce((sum, n) => sum + n, 0);
+        expect((await db.query('SELECT balance FROM accounts WHERE id = ?', [potId])).values).toEqual([{ balance: exact }]);
+
+        // Back in a currency with decimals, nothing is lost.
+        await accounts.update(potId, { currency: 'GBP' });
+        expect((await accounts.getById(potId))!.balance).toBe(exact);
+        expect((await load()).spent).toBe([...POT_PAID, ...KEN_PAID].reduce((sum, n) => sum + n, 0));
     });
 });
 

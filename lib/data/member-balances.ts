@@ -186,6 +186,6 @@ function unknownMember(id: string): Member {
 /** The current pot's balances, read from the database. */
 export async function loadPotBalances(db: SQLiteDBConnection, account: Pick<Account, "id" | "currency">): Promise<PotBalances> {
     const members = await new MemberRepository(db).getAllByAccountIncludingRemoved(account.id);
-    const totals = await new TransactionRepository(db).getTotalsByPayer(account.id);
+    const totals = await new TransactionRepository(db).getTotalsByPayer(account.id, account.currency);
     return computePotBalances(members, totals, account.currency);
 }

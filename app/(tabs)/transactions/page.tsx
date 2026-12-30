@@ -16,6 +16,7 @@ import { statusForNewExpense } from "@/lib/data/expense-status";
 import { generateId } from "@/lib/utils/ulid";
 import { toast } from "sonner";
 import { formatCurrency, toStoredAmount } from "@/lib/utils/format";
+import { shown } from "@/lib/data/member-balances";
 import { FitText } from "@/components/common/FitText";
 
 export default function TransactionsPage() {
@@ -73,21 +74,23 @@ export default function TransactionsPage() {
         refetch();
     };
 
-    // Calculate month stats
+    const currency = account?.currency || "GBP";
+
+    // Calculate month stats, from the amounts as the list shows them
     const monthStats = useMemo(() => {
         let spent = 0;
         let funded = 0;
 
         transactions.forEach(t => {
             if (t.type === 'EXPENSE') {
-                spent += Math.abs(t.amount);
+                spent += shown(Math.abs(t.amount), currency);
             } else if (t.type === 'DEPOSIT') {
-                funded += t.amount;
+                funded += shown(t.amount, currency);
             }
         });
 
         return { spent, funded, balance: funded - spent };
-    }, [transactions]);
+    }, [transactions, currency]);
 
     return (
         <div className="space-y-0">
