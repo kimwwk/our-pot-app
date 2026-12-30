@@ -1,10 +1,12 @@
-import { fitFontSize, CHAR_WIDTH_EM } from '../fit-text';
+/** @jest-environment jsdom */
+import { fitFontSize, readTextZoom, CHAR_WIDTH_EM } from '../fit-text';
 
-/** The font size fitFontSize gives inside a box `width` px wide. */
-function sizeIn(text: string, maxPx: number, width: number, chars?: number): number {
-    const match = fitFontSize(text, maxPx, chars).match(/^min\((\d+)px, ([\d.]+)cqw\)$/);
-    if (!match) throw new Error(`unexpected CSS: ${fitFontSize(text, maxPx)}`);
-    return Math.min(Number(match[1]), (Number(match[2]) / 100) * width);
+/** The font size on the screen inside a box `width` px wide, on a phone that enlarges fonts by `textZoom`. */
+function sizeIn(text: string, maxPx: number, width: number, chars?: number, textZoom = 1): number {
+    const css = fitFontSize(text, maxPx, chars);
+    const match = css.match(/^min\((\d+)px, calc\(([\d.]+)cqw \/ var\(--text-zoom, 1\)\)\)$/);
+    if (!match) throw new Error(`unexpected CSS: ${css}`);
+    return Math.min(Number(match[1]), (Number(match[2]) / 100) * width / textZoom) * textZoom;
 }
 
 describe('fitFontSize', () => {
@@ -33,6 +35,40 @@ describe('fitFontSize', () => {
     });
 
     it('copes with empty text', () => {
-        expect(fitFontSize('', 20)).toMatch(/^min\(20px, [\d.]+cqw\)$/);
+        expect(sizeIn('', 20, 312)).toBe(20);
+    });
+
+    it.each([1.3, 2])('still fits when the phone enlarges fonts by %d, and is not smaller than without', (textZoom) => {
+        expect(sizeIn('US$1,200.00', 60, 312, 9.5, textZoom)).toBeCloseTo(46.9, 1); // already as wide as its box
+        expect(sizeIn('£5', 60, 312, 2, textZoom)).toBeCloseTo(60 * textZoom); // room to grow
+    });
+});
+
+describe('readTextZoom', () => {
+    const page = document.documentElement;
+    afterEach(() => {
+        jest.restoreAllMocks();
+        page.removeAttribute('style');
+    });
+
+    /** A page without a font size of its own has the browser's default; Android's WebView enlarges either. */
+    function browserWith({ defaultFont = 16, enlargedBy = 1 }) {
+        jest.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+            const fontSize = parseFloat((element as HTMLElement).style.fontSize) || defaultFont;
+            return { fontSize: `${fontSize * enlargedBy}px` } as CSSStyleDeclaration;
+        });
+    }
+
+    it.each([1, 1.3, 2])('is %d when the phone enlarges fonts by that', (enlargedBy) => {
+        browserWith({ enlargedBy });
+        readTextZoom();
+        expect(page.style.getPropertyValue('--text-zoom')).toBe(String(enlargedBy));
+    });
+
+    it.each([12, 20])('is 1 in a browser with a default font of %dpx, and the page keeps that font', (defaultFont) => {
+        browserWith({ defaultFont });
+        readTextZoom();
+        expect(page.style.getPropertyValue('--text-zoom')).toBe('1');
+        expect(page.style.fontSize).toBe('');
     });
 });

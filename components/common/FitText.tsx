@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
-import { fitFontSize } from "@/lib/utils/fit-text"
+import { fitFontSize, readTextZoom } from "@/lib/utils/fit-text"
+
+if (typeof document !== "undefined") readTextZoom()
 
 interface FitTextProps {
     /** The text as shown, used to work out the size. */
@@ -16,8 +18,9 @@ interface FitTextProps {
 
 /**
  * One line of text that shrinks to fit the width of its box instead of
- * wrapping or overflowing it. Pure CSS: the outer span is a size container and
- * the font size never exceeds what `text` needs to fit it.
+ * wrapping or overflowing it, whatever font size the phone is set to. Pure CSS:
+ * the outer span is a size container and the font size never exceeds what `text`
+ * needs to fit it.
  *
  * It takes the full width of its parent, so its parent needs a width that does
  * not come from its content (a block, a grid cell, a `flex-1 min-w-0` item, or

@@ -161,7 +161,7 @@ test.describe('the balance on Home at 360px', () => {
         await openApp(page);
         const balance = page.getByRole('main').getByRole('heading', { level: 1 });
         for (const { currency, cents, shown, fontSize } of [
-            { currency: 'CAD', cents: 21_270, shown: 'CA$212.70', fontSize: 59.4 },
+            { currency: 'CAD', cents: 40_000, shown: 'CA$400.00', fontSize: 59.4 }, // the widest for its length
             { currency: 'GBP', cents: 120_000, shown: '£1,200.00', fontSize: 59.4 },
             { currency: 'CAD', cents: -1_234_567_890, shown: '-CA$12,345,678.90', fontSize: 28.8 },
             { currency: 'JPY', cents: 9_876_543_200, shown: '¥98,765,432', fontSize: 40.5 }, // no cents
@@ -170,6 +170,7 @@ test.describe('the balance on Home at 360px', () => {
             await execute(page, `UPDATE accounts SET currency = '${currency}', balance = ${cents}`);
             await page.reload();
             await expect(balance).toHaveText(shown);
+            await page.evaluate(() => document.fonts.ready.then(() => undefined));
             const drawn = await balance.evaluate((heading) => {
                 const text = heading.querySelector('span > span')!;
                 const range = document.createRange();
