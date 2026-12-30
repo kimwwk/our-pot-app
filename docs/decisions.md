@@ -1,5 +1,29 @@
 # Architecture & Design Decisions
 
+## [2026-12-30] Dollar signs are those of 2.1.1 again
+
+**Context**: #16 gave every currency its short sign, so a pot in US dollars and
+one in Canadian dollars both showed "$" in the list of pots, and yen and yuan
+both showed "¥". 2.1.1 told them apart, and the screens of 2.1.1 are the design.
+
+**Decision**: every place shows the sign 2.1.1 showed there.
+
+| Where | USD | CAD | AUD |
+|---|---|---|---|
+| Amounts, on every screen | US$ | CA$ | A$ |
+| Typing an amount: the amount itself, the quick amounts, "Add", "Save" and the message after adding a contribution | $ | CAD | AUD |
+| Currency picker | $ | C$ | A$ |
+
+GBP and EUR never changed. The currencies added after 2.1.1 keep their short
+sign (¥, $, kr) on the screens of one pot. In the list of pots they show Intl's
+full sign (JP¥, CN¥, HK$, SEK), so no two currencies look the same there.
+
+**Alternatives**: the full sign everywhere for every currency is less code, but
+a yen pot would show JP¥ on every screen, which no version ever did.
+
+**Consequences**: a pot in a currency added after 2.1.1 can show one sign in the
+list (JP¥) and a shorter one on its own screens (¥).
+
 ## [2026-12-30] An emulator test fails when the app crashed, even if the test went on
 
 **Context**: The emulator tests look for the app's page again when Android rebuilt or closed the app (see
@@ -1259,6 +1283,7 @@ The owner keeps their pot in yen (stock-take F-5, F-18).
 **Consequences**:
 - USD, CAD, AUD and other dollar pots now show "$" instead of "US$", "CA$",
   "A$"; pots in different dollar currencies look alike in the pot switcher.
+  (Undone on 2026-12-30: see "Dollar signs are those of 2.1.1 again".)
 - A yen amount stored with a fraction (typed under a 2-decimal currency
   before switching) shows rounded (¥1,234.56 shows ¥1,235). It is stored
   rounded only when someone changes that amount; saving an edit to anything

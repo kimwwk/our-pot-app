@@ -2,10 +2,13 @@ import {
     currencyDecimals,
     currencySymbol,
     formatCurrency,
+    formatCurrencyInPotList,
     formatDayInWords,
+    formatTypedCurrency,
     parseCurrency,
     toAmountInput,
     toStoredAmount,
+    typedCurrencySymbol,
 } from '../format';
 import { CURRENCIES, quickAmountsFor, DEFAULT_QUICK_AMOUNTS } from '@/lib/constants/pot';
 
@@ -41,8 +44,9 @@ describe('currencySymbol', () => {
         ['JPY', '¥'],
         ['CNY', '¥'],
         ['GBP', '£'],
-        ['USD', '$'],
-        ['CAD', '$'],
+        ['USD', 'US$'],
+        ['CAD', 'CA$'],
+        ['AUD', 'A$'],
         ['EUR', '€'],
         ['KRW', '₩'],
         ['INR', '₹'],
@@ -65,9 +69,10 @@ describe('formatCurrency', () => {
         // two-decimal currencies
         [1250, 'GBP', '£12.50'],
         [0, 'EUR', '€0.00'],
-        [9876543210, 'USD', '$98,765,432.10'],
+        [9876543210, 'USD', 'US$98,765,432.10'],
         [-1234567890, 'EUR', '-€12,345,678.90'],
-        [-1, 'CAD', '-$0.01'],
+        [-1, 'CAD', '-CA$0.01'],
+        [1250, 'AUD', 'A$12.50'],
         [1999, 'CHF', 'CHF\u00a019.99'], // Intl puts a no-break space after a letter symbol
     ])('%i in %s is %s', (cents, currency, shown) => {
         expect(formatCurrency(cents, currency)).toBe(shown);
@@ -80,6 +85,46 @@ describe('formatCurrency', () => {
 
     it('formats in pounds when no currency is given', () => {
         expect(formatCurrency(4250)).toBe('£42.50');
+    });
+});
+
+describe('formatCurrencyInPotList', () => {
+    it.each([
+        // as in 2.1.1
+        ['GBP', '£1,200.00'],
+        ['USD', 'US$1,200.00'],
+        ['EUR', '€1,200.00'],
+        ['CAD', 'CA$1,200.00'],
+        ['AUD', 'A$1,200.00'],
+        // currencies added after it
+        ['JPY', 'JP¥1,200'],
+        ['CNY', 'CN¥1,200.00'],
+        ['NZD', 'NZ$1,200.00'],
+        ['HKD', 'HK$1,200.00'],
+        ['SEK', 'SEK\u00a01,200.00'],
+    ])('a pot in %s shows %s', (currency, shown) => {
+        expect(formatCurrencyInPotList(120000, currency)).toBe(shown);
+    });
+
+    it('tells every currency a pot can be kept in from the others', () => {
+        const signs = CURRENCIES.map(({ code }) => formatCurrencyInPotList(0, code).replace(/[\d.\s]/g, ''));
+        expect(new Set(signs).size).toBe(CURRENCIES.length);
+    });
+});
+
+describe('the sign while typing an amount, as in 2.1.1', () => {
+    it.each([
+        ['GBP', '£', '£50.00'],
+        ['USD', '$', '$50.00'],
+        ['EUR', '€', '€50.00'],
+        ['CAD', 'CAD', 'CAD50.00'],
+        ['AUD', 'AUD', 'AUD50.00'],
+        // added after 2.1.1: the sign of the amounts
+        ['JPY', '¥', '¥50'],
+        ['CNY', '¥', '¥50.00'],
+    ])('%s is typed next to %s', (currency, symbol, shown) => {
+        expect(typedCurrencySymbol(currency)).toBe(symbol);
+        expect(formatTypedCurrency(5000, currency)).toBe(shown);
     });
 });
 

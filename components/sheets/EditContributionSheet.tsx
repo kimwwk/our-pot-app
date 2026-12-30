@@ -24,7 +24,7 @@ import { TransactionRepository } from "@/lib/data/repositories/TransactionReposi
 import { Transaction } from "@/lib/data/types"
 import { toast } from "sonner"
 import { isCalendarDate } from "@/lib/utils"
-import { formatCurrency, parseCurrency, toAmountInput, toStoredAmount } from "@/lib/utils/format"
+import { formatTypedCurrency, parseCurrency, toAmountInput, toStoredAmount } from "@/lib/utils/format"
 
 interface EditContributionSheetProps {
     transactionId: string | null
@@ -248,7 +248,7 @@ export function EditContributionSheet({ transactionId, isOpen, onClose, onSucces
                         <SheetActions
                             onCancel={onClose}
                             onSubmit={handleUpdate}
-                            submitLabel={amount ? `Save ${formatCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Save Changes"}
+                            submitLabel={amount ? `Save ${formatTypedCurrency(parseCurrency(amount, currency), currency).replace(/\.00$/, "")}` : "Save Changes"}
                             canSubmit={!!canSubmit}
                             isSubmitting={isSaving}
                             submittingLabel="Saving..."

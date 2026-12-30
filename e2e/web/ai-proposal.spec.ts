@@ -44,7 +44,7 @@ async function askTheAgent(page: Page, note: string) {
 
 test('nothing is written while the proposal waits for review, and approving applies it', async ({ page }) => {
     await openApp(page);
-    await expect(balanceHeading(page)).toHaveText('$0.00');
+    await expect(balanceHeading(page)).toHaveText('CA$0.00');
     const ledgerBefore = await snapshot(page, LEDGER_TABLES);
     await mockAiApi(page, proposeTwoExpenses(await groceriesId(page)));
 
@@ -65,9 +65,9 @@ test('nothing is written while the proposal waits for review, and approving appl
 
     // Home shows the new balance without restarting the app, and so does the pot list.
     await page.getByRole('link', { name: /Home/ }).click();
-    await expect(balanceHeading(page)).toHaveText('-$57.50');
+    await expect(balanceHeading(page)).toHaveText('-CA$57.50');
     await page.getByRole('button', { name: /Current Pot/ }).click();
-    await expect(page.getByRole('button', { name: /Our Pot -\$57\.50/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Our Pot -CA\$57\.50/ })).toBeVisible();
 });
 
 test('discarding the proposal leaves the ledger unchanged and keeps the proposal, as rejected', async ({ page }) => {
@@ -124,14 +124,14 @@ test('after leaving the tab and coming back, the AI gets what the user asks for 
     await page.getByRole('link', { name: /Home/ }).click();
     await expect(balanceHeading(page)).toBeVisible();
     await page.getByRole('link', { name: /Agent/ }).click();
-    await expect(card).toContainText('$45.50');
+    await expect(card).toContainText('CA$45.50');
     expect(requests).toHaveLength(1);
 
     await page.getByRole('button', { name: 'Request Changes' }).click();
     await page.getByPlaceholder('Tell the AI what to change...').fill('It was 54.50');
     await page.getByRole('button', { name: 'Send' }).click();
 
-    await expect(card).toContainText('$54.50');
+    await expect(card).toContainText('CA$54.50');
     await expect(card.getByRole('listitem')).toHaveCount(1);
     expect(requests).toHaveLength(3);
     expect(JSON.stringify(requests[1])).toContain('It was 54.50');
@@ -179,7 +179,7 @@ test('a request that hangs never locks the tab, and one without a connection can
     await expect(page.getByText('Your note is back in the text field. Tap Parse to send it again.')).toBeVisible();
     await expect(note).toHaveValue('Groceries 45.50 at Loblaws');
     await page.getByRole('button', { name: /Parse/ }).click();
-    await expect(card).toContainText('$45.50');
+    await expect(card).toContainText('CA$45.50');
 
     await page.route('**/api/chat', (route) => route.abort('internetdisconnected'), { times: 1 });
     await page.getByRole('button', { name: 'Request Changes' }).click();
@@ -190,7 +190,7 @@ test('a request that hangs never locks the tab, and one without a connection can
     await expect(page.getByText('Your message and the suggestion are kept:')).toBeVisible();
     await expect(page.getByText('“It was 54.50”')).toBeVisible();
     await page.getByRole('button', { name: 'Send again' }).click();
-    await expect(card).toContainText('$54.50');
+    await expect(card).toContainText('CA$54.50');
     await expect(card.getByRole('listitem')).toHaveCount(1);
     expect(requests).toHaveLength(3); // the AI got the note once, and then what to change
     expect(JSON.stringify(requests[0]).split('Groceries 45.50 at Loblaws')).toHaveLength(2);
@@ -206,7 +206,7 @@ test('a request that hangs never locks the tab, and one without a connection can
     await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeHidden();
     await note.fill('And 12 more');
     await page.getByRole('button', { name: /Parse/ }).click();
-    await expect(card).toContainText('$12.00');
+    await expect(card).toContainText('CA$12.00');
     expect(requests).toHaveLength(4);
     expect(JSON.stringify(requests[3])).toContain('approved and applied successfully');
 });
@@ -392,7 +392,7 @@ test.describe('an expense the AI says a member paid', () => {
 
         // The web build keeps the database in memory until the app saves it, so stay in the app.
         await page.getByRole('link', { name: /Home/ }).click();
-        const owedOnHome = page.getByRole('main').getByText('To be paid back $25.00');
+        const owedOnHome = page.getByRole('main').getByText('To be paid back CA$25.00');
         await owedOnHome.evaluate((row) => row.scrollIntoView({ block: 'center' })); // clear of the bottom bar
         await expect(page.getByRole('main').getByText('Needs to top up')).toHaveCount(0);
         await attachScreenshot(page, testInfo, '360-home-to-be-paid-back');
@@ -400,7 +400,7 @@ test.describe('an expense the AI says a member paid', () => {
         await page.getByRole('link', { name: /Settings/ }).click();
         await page.getByRole('button', { name: /Manage Members/ }).click();
         await page.getByText('Ken', { exact: true }).click();
-        const reimburse = page.getByRole('button', { name: 'Reimburse $25.00' });
+        const reimburse = page.getByRole('button', { name: 'Reimburse CA$25.00' });
         await expect(reimburse).toBeInViewport();
         await attachScreenshot(page, testInfo, '360-member-detail-owed');
         await reimburse.click();

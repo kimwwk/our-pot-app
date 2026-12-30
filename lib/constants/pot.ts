@@ -1,6 +1,8 @@
 export interface Currency {
     code: string;
     name: string;
+    /** Sign in the currency picker, as in 2.1.1; the sign of the amounts when absent. */
+    symbol?: string;
     /** Contribution shortcuts in the main unit; DEFAULT_QUICK_AMOUNTS when absent. */
     quickAmounts?: number[];
 }
@@ -12,9 +14,9 @@ export interface Currency {
  */
 export const CURRENCIES: Currency[] = [
     { code: "GBP", name: "British Pound" },
-    { code: "USD", name: "US Dollar" },
+    { code: "USD", symbol: "$", name: "US Dollar" },
     { code: "EUR", name: "Euro" },
-    { code: "CAD", name: "Canadian Dollar" },
+    { code: "CAD", symbol: "C$", name: "Canadian Dollar" },
     { code: "AUD", name: "Australian Dollar" },
     { code: "NZD", name: "New Zealand Dollar" },
     { code: "JPY", name: "Japanese Yen", quickAmounts: [10000, 30000, 50000, 100000] },

@@ -123,7 +123,7 @@ export function PotSheet({ isOpen, onClose, onSubmit, pot, isSubmitting = false 
                                             : "bg-muted/50 text-muted-foreground hover:bg-muted active:scale-95"
                                     )}
                                 >
-                                    <span className="text-sm font-semibold">{currencySymbol(c.code)}</span>
+                                    <span className="text-sm font-semibold">{c.symbol ?? currencySymbol(c.code)}</span>
                                     <span className="text-[10px] font-medium">{c.code}</span>
                                 </button>
                             ))}

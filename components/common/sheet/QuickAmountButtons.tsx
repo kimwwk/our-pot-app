@@ -1,7 +1,7 @@
 "use client"
 
 import { cn } from "@/lib/utils"
-import { formatCurrency } from "@/lib/utils/format"
+import { formatTypedCurrency } from "@/lib/utils/format"
 import { quickAmountsFor } from "@/lib/constants/pot"
 import { FitText } from "@/components/common/FitText"
 
@@ -37,7 +37,7 @@ export function QuickAmountButtons({
             {(amounts ?? quickAmountsFor(currency)).map((value) => {
                 const isSelected = selectedAmount === value
                 // Presets are whole amounts: "$50", not "$50.00"
-                const label = formatCurrency(value * 100, currency).replace(/\.00$/, "")
+                const label = formatTypedCurrency(value * 100, currency).replace(/\.00$/, "")
                 return (
                     <button
                         key={value}
