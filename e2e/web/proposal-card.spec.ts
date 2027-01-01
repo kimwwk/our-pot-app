@@ -117,7 +117,7 @@ for (const width of [320, 360]) {
             await expect(entries(page)).toHaveCount(4);
             expect(await sentences(page)).toEqual([
                 'Will be added: new category Presents and celebrations.',
-                expect.stringMatching(/^Will be added: The Really Long Name .*, ¥98,765,432, Yesterday \d+ \w+( \d{4})?, Groceries, paid by Maximiliana.*\.$/),
+                expect.stringMatching(/^Will be added: The Really Long Name .*, ¥98,765,432, Yesterday \d+ \w+, Groceries, paid by Maximiliana.*\.$/),
                 expect.stringMatching(/^Will be changed: Coffee, .*; name from Coffee to The Really Long Name .*, amount from ¥\d+ to ¥123,456,789, date from Yesterday .*\.$/),
                 expect.stringMatching(/^Will be deleted: The Really Long Name .*, ¥98,765,432, .*, not paid back yet\.$/),
             ]);
