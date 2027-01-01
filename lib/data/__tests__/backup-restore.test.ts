@@ -213,6 +213,18 @@ describe('a good backup', () => {
         expect(await userData(db)).toEqual(await userData(other));
     });
 
+    it('is restored with both members when two in one pot have the same name', async () => {
+        const other = await otherPhone();
+        await other.run(`UPDATE members SET name = 'kim' WHERE name = 'Alex O''Brien'`);
+        const db = await thisPhone();
+
+        await restoreFile(db, await backupOf(other));
+
+        expect(await userData(db)).toEqual(await userData(other));
+        const names = await db.query('SELECT name FROM members WHERE account_id = ? AND deleted_at IS NULL ORDER BY name', [V2_1_1.homePot]);
+        expect(names.values.map(({ name }) => name)).toEqual(['Kim', 'The Pot', 'kim']);
+    });
+
     it('is described by what the user will see: removed records are not counted', async () => {
         const other = await otherPhone();
         const live = async (table: string) => (await other.query(`SELECT COUNT(*) AS n FROM ${table} WHERE deleted_at IS NULL`)).values[0].n;

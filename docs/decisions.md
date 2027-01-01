@@ -1,5 +1,25 @@
 # Architecture & Design Decisions
 
+## [2027-01-01] Two members of a pot can't get the same name
+
+**Context**: Two people called "Sarah" in one pot can't be told apart on Home, and the AI finds who paid
+by name (BUG-008). Nothing stopped a second one from being added.
+
+**Decision**: The form that adds and renames members refuses a name that another member of the pot has.
+- Spaces around the name and upper or lower case make no difference. "The Pot" is taken too. People who
+  were removed from the pot and members of other pots don't count.
+- A member can always keep their own name. So in a pot that already has two Sarahs, both still work.
+- The rule is `isMemberNameTaken` (`lib/data/member-name.ts`), used by `MemberSheet`. That form is the
+  only place where a person's name is typed. The AI has no tool for members.
+- The form sends a name once. Two quick taps on "Add Member" used to add the person twice.
+
+**Alternatives considered**:
+- *A UNIQUE constraint in the database*, as BUG-008 suggests: rejected. It needs a migration that would
+  fail on pots that already have two people with one name, and restoring their backups would fail.
+- *The same check in `MemberRepository`*: rejected for now, as the form is the only one that would use it.
+
+**Consequences**: A new way to add or rename members has to call `isMemberNameTaken` itself.
+
 ## [2026-12-30] Yen totals add up the entries as they are shown
 
 **Context**: A pot that switched to yen can hold amounts with a fraction, such as ¥1,000.40. The list

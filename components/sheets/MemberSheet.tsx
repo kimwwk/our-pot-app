@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { AnimatedSheet } from "@/components/common/AnimatedSheet"
 import {
     FormCard,
@@ -9,6 +9,7 @@ import {
 } from "@/components/common/sheet"
 import { MemberAvatar } from "@/components/common/MemberAvatar"
 import { cn } from "@/lib/utils"
+import { isMemberNameTaken } from "@/lib/data/member-name"
 import { Member } from "@/lib/data/types"
 
 interface MemberSheetProps {
@@ -17,18 +18,23 @@ interface MemberSheetProps {
     onSubmit: (member: { name: string }) => void
     /** Pass member to edit, or undefined for add mode */
     member?: Member | null
+    /** Everyone in the pot, The Pot itself included: two of them can't have the same name */
+    members: Member[]
     /** Decides the avatar; see Member.position */
     position: number
 }
 
-export function MemberSheet({ isOpen, onClose, onSubmit, member, position }: MemberSheetProps) {
+export function MemberSheet({ isOpen, onClose, onSubmit, member, members, position }: MemberSheetProps) {
     const [name, setName] = useState("")
+    // The button can still be tapped while the sheet slides away: that must not add the person twice.
+    const isSubmitted = useRef(false)
 
     const isEditMode = !!member
 
     // Initialize form when member changes or sheet opens
     useEffect(() => {
         if (isOpen) {
+            isSubmitted.current = false
             if (member) {
                 setName(member.name)
             } else {
@@ -37,13 +43,15 @@ export function MemberSheet({ isOpen, onClose, onSubmit, member, position }: Mem
         }
     }, [isOpen, member])
 
+    const isNameTaken = isMemberNameTaken(name, members, member)
+    const canSubmit = name.trim().length > 0 && !isNameTaken
+
     const handleSubmit = () => {
-        if (!name.trim()) return
+        if (!canSubmit || isSubmitted.current) return
+        isSubmitted.current = true
         onSubmit({ name: name.trim() })
         onClose()
     }
-
-    const canSubmit = name.trim().length > 0
 
     return (
         <AnimatedSheet isOpen={isOpen} onClose={onClose}>
@@ -80,6 +88,7 @@ export function MemberSheet({ isOpen, onClose, onSubmit, member, position }: Mem
                 onSubmit={handleSubmit}
                 submitLabel={isEditMode ? "Save Changes" : "Add Member"}
                 canSubmit={canSubmit}
+                errorMessage={isNameTaken ? "Someone in this pot already has this name." : undefined}
             />
         </AnimatedSheet>
     )
