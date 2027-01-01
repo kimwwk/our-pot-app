@@ -6,8 +6,9 @@
 by name (BUG-008). Nothing stopped a second one from being added.
 
 **Decision**: The form that adds and renames members refuses a name that another member of the pot has.
-- Spaces around the name and upper or lower case make no difference. "The Pot" is taken too. People who
-  were removed from the pot and members of other pots don't count.
+- Extra spaces, upper or lower case, and another way to write the same letters (an accent stored on its
+  own, full-width "Ｋｉｍ") make no difference. Only the comparison ignores them: a name is stored as typed.
+- "The Pot" is taken too. People who were removed from the pot and members of other pots don't count.
 - A member can always keep their own name. So in a pot that already has two Sarahs, both still work.
 - The rule is `isMemberNameTaken` (`lib/data/member-name.ts`), used by `MemberSheet`. That form is the
   only place where a person's name is typed. The AI has no tool for members.

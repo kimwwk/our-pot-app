@@ -24,6 +24,8 @@ beforeEach(async () => {
     trip = (await createPot(db.asPlugin, { name: 'Trip', emoji: '✈️', currency: 'JPY' })).accountId;
     await add('sarah', 'Sarah', home);
     await add('zoe', 'Zoë', home);
+    await add('mary', 'Mary Ann', home);
+    await add('kim', 'Kim', home);
     await add('ken', 'Ken', trip);
 });
 
@@ -33,7 +35,12 @@ const add = (id: string, name: string, account_id: string) =>
 const takenForNew = async (name: string) => isMemberNameTaken(name, await members.getAllByAccount(home));
 const takenFor = async (id: string, name: string) => isMemberNameTaken(name, await members.getAllByAccount(home), await members.getById(id));
 
-it.each(['Sarah', 'sarah', 'SARAH', '  Sarah ', 'ZOË', 'The Pot', ' the pot'])('refuses a new member "%s"', async (name) => {
+it.each([
+    'Sarah', 'sarah', 'SARAH', '  Sarah ', 'ZOË', 'The Pot', ' the pot',
+    'Mary  Ann', // two spaces
+    'Zoe\u0308', // the letter, then its accent
+    'Ｋｉｍ', // full-width letters
+])('refuses a new member "%s"', async (name) => {
     expect(await takenForNew(name)).toBe(true);
 });
 
