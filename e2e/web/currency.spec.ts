@@ -8,6 +8,9 @@ import { execute, openApp, query, snapshot, wrongBalances, LEDGER_TABLES } from 
 import { mockAiApi, text, toolCalls } from './ai-mock';
 import { addExpense, balanceHeading } from '../ui';
 
+/** Today as the app stores it: YYYY-MM-DD on the phone's calendar. The UTC day can be in another month. */
+const todayOnThePhone = () => new Date().toLocaleDateString('en-CA');
+
 async function changeCurrency(page: Page, name: string) {
     await page.getByRole('link', { name: /Settings/ }).click();
     await page.getByRole('button', { name: /Name & Currency/ }).click();
@@ -158,7 +161,7 @@ test('saving an edit that leaves the amount alone keeps a yen amount stored with
     const [account] = await query(page, 'SELECT id FROM accounts');
     const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
     const stamp = new Date().toISOString();
-    const today = stamp.slice(0, 10);
+    const today = todayOnThePhone();
     await execute(page, `
         UPDATE accounts SET currency = 'JPY';
         INSERT INTO members (id, account_id, name, role, is_kitty, created_at, updated_at)
@@ -202,7 +205,7 @@ test('totals of a yen pot are the sum of the entries on screen, also with amount
     const [account] = await query(page, 'SELECT id FROM accounts');
     const [groceries] = await query(page, `SELECT id FROM categories WHERE name = 'Groceries'`);
     const stamp = new Date().toISOString();
-    const today = stamp.slice(0, 10);
+    const today = todayOnThePhone();
     const entry = (name: string, type: string, amount: number, status = 'completed') => `('tx-${name}', '${account.id}', 'member-haruto',
         ${type === 'EXPENSE' ? `'${groceries.id}'` : 'NULL'}, '${type}', ${amount}, '${name}', '${name}', '${today}', '${status}', '${stamp}', '${stamp}')`;
     await execute(page, `

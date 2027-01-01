@@ -15,8 +15,12 @@ test.use({ launchOptions: { args: ['--font-render-hinting=none'] } });
 
 const LONG_NAME = 'The Really Long Name Supermarket & Delicatessen of Saint-Barthélemy';
 
+// The app's clock stands at 1 January: yesterday is in another year, so the card shows its longest dates.
+const TODAY = new Date(2027, 0, 1, 12);
+test.beforeEach(({ page }) => page.clock.setFixedTime(TODAY));
+
 function daysAgo(days: number) {
-    const date = new Date();
+    const date = new Date(TODAY);
     date.setDate(date.getDate() - days);
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
@@ -27,7 +31,7 @@ async function openPot(page: Page, currency: string) {
     const [pot] = await query(page, 'SELECT id FROM accounts');
     const [kitty] = await query(page, 'SELECT id FROM members WHERE is_kitty = 1');
     const categories = Object.fromEntries((await query(page, 'SELECT id, name FROM categories')).map((c) => [String(c.name), String(c.id)]));
-    const stamp = new Date().toISOString();
+    const stamp = TODAY.toISOString();
     const entry = (id: string, member: unknown, category: string, amount: number, name: string, date: string, status: string) =>
         `INSERT INTO transactions (id, account_id, member_id, category_id, type, amount, merchant, description, date, status, created_at, updated_at)
             VALUES ('${id}', '${pot.id}', '${member}', '${categories[category]}', 'EXPENSE', ${amount}, '${name}', '${name}', '${date}', '${status}', '${stamp}', '${stamp}');`;
@@ -117,8 +121,8 @@ for (const width of [320, 360]) {
             await expect(entries(page)).toHaveCount(4);
             expect(await sentences(page)).toEqual([
                 'Will be added: new category Presents and celebrations.',
-                expect.stringMatching(/^Will be added: The Really Long Name .*, ¥98,765,432, Yesterday \d+ \w+, Groceries, paid by Maximiliana.*\.$/),
-                expect.stringMatching(/^Will be changed: Coffee, .*; name from Coffee to The Really Long Name .*, amount from ¥\d+ to ¥123,456,789, date from Yesterday .*\.$/),
+                expect.stringMatching(/^Will be added: The Really Long Name .*, ¥98,765,432, Yesterday 31 Dec 2026, Groceries, paid by Maximiliana.*\.$/),
+                expect.stringMatching(/^Will be changed: Coffee, .*; name from Coffee to The Really Long Name .*, amount from ¥\d+ to ¥123,456,789, date from Yesterday 31 Dec 2026 to .*\.$/),
                 expect.stringMatching(/^Will be deleted: The Really Long Name .*, ¥98,765,432, .*, not paid back yet\.$/),
             ]);
             expect(await runsOut(page, 1)).toEqual([]);
