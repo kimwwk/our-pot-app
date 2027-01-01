@@ -140,6 +140,42 @@ test('people are added, renamed and removed in Manage Members, and Home follows'
     await expect(page.getByText('CA$0.00 · 1 member', { exact: true })).toBeVisible(); // without Mina, and without The Pot itself
 });
 
+test('a name that someone in the pot already has is refused, for a new person and for a rename', async ({ page }, testInfo) => {
+    await openApp(page);
+    await fillPot(page);
+    await openManageMembers(page);
+    const sheet = page.getByRole('dialog');
+    const name = sheet.getByRole('textbox');
+    const save = sheet.getByRole('button', { name: /^(Add|Save)/ });
+    const taken = sheet.getByText('Someone in this pot already has this name.');
+    const refused = async (picture: string) => {
+        await expect(taken).toHaveCSS('opacity', '1');
+        await save.click();
+        await expect(sheet).toHaveCSS('transform', 'none'); // open, and no longer sliding in
+        await attachScreenshot(page, testInfo, picture);
+    };
+
+    await page.getByRole('button', { name: 'Add member', exact: true }).click();
+    await name.fill('mina ');
+    await refused('name-taken-add-360');
+    await name.fill('Mina K');
+    await expect(taken).toBeHidden();
+    await save.click();
+    await expect(page.getByRole('button', { name: 'Edit Mina K' })).toBeVisible();
+    await expect(sheet).toBeHidden();
+
+    await page.getByRole('button', { name: 'Edit Ken' }).click();
+    await name.fill('Mina');
+    await refused('name-taken-rename-360');
+    await name.fill('KEN'); // Ken's own name
+    await expect(taken).toBeHidden();
+    await save.click();
+    await expect(page.getByRole('button', { name: 'Edit KEN' })).toBeVisible();
+
+    const people = await query(page, 'SELECT name FROM members WHERE is_kitty = 0 ORDER BY name');
+    expect(people.map((person) => person.name)).toEqual(['Jo', 'KEN', 'Mina', 'Mina K']);
+});
+
 test('Home shows what each person topped up, who needs to top up, and who is to be paid back', async ({ page }, testInfo) => {
     await openApp(page);
     await fillPot(page);

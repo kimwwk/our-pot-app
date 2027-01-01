@@ -275,6 +275,7 @@ export function ManageMembersSheet({
                         }}
                         onSubmit={editingMember ? handleUpdate : handleCreate}
                         member={editingMember}
+                        members={members}
                         position={editingMember?.position ?? nextPosition}
                     />
 
